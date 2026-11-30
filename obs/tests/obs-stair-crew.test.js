@@ -28,7 +28,7 @@ test('floor changes walk the stair tower between every pair of decks and arrive'
     assert(arrived,`${from}->${to} arrives`);assert(used&&!climbed,`${from}->${to} uses the stairs`);
     assert.equal(actor.floor,to);assert.equal(actor.y,FLOORS[to].y);assert.equal(actor.x,target.x);
     assert(maxStep<.05,`${from}->${to} moves continuously (${maxStep.toFixed(3)} m/frame)`);
-    assert.equal(stairs.count,0,'leaves the stair traffic');
+    assert.equal(stairs.walkers.size,0,'leaves the stair traffic');
   }
 });
 
@@ -94,16 +94,20 @@ test('a walker held outside a deck crossing for 3 s walks on into it instead of 
   // The droid stands in the middle deck's crossing on its way down while the
   // crew arrives there from below: each waits for the other. The crew (first
   // on the stairs) goes on after 3 s and must then reach the crossing.
+  // (Inside it the crew then stops behind the standing droid instead of walking
+  // through it: the droid has stopped for a reason of its own, not for the crew.)
   const stairs=new CabinStairs({quickest:false}),crew={},droid={},up=stairTrip(2,1),down=stairTrip(0,2,{fromZ:1.48});
   stairs.enter(crew,'crew',up,10.9);stairs.enter(droid,'droid',down,14.1);
   let waited=0;
   for(let i=0;i<60*8;i++){
     stairs.update(1/60);const before=stairs.walker(crew).t;
     stairs.advance(crew,.008,1/60);stairs.walker(droid).waiting+=1/60; // the droid stands in the crossing
-    if(stairs.walker(crew).t===before)waited+=1/60;
+    if(stairs.walker(crew).t===before&&before<=10.9+.35)waited+=1/60;
   }
   assert(waited>2.9&&waited<3.6,`waits about 3 s (${waited.toFixed(2)} s)`);
   assert(stairs.walker(crew).t>10.9+.35,`then walks on (${(stairs.walker(crew).t-10.9).toFixed(2)} m in 8 s)`);
+  const a=stairs.position(stairs.walker(crew)),b=stairs.position(stairs.walker(droid));
+  assert(Math.hypot(a.x-b.x,a.z-b.z)>.35,'and does not walk into the droid');
 });
 
 test('the crew keeps a real stair cadence at cabin speed and slows down to it before the flights',()=>{
@@ -291,7 +295,7 @@ test('trips and people who are not on a trip keep off each other',async()=>{
   // in the cabin: Milo walking past the tower gives way to the droid coming off the stairs
   {
     const stairs=new CabinStairs({quickest:false}),droid={},actor=new CrewMotion({floor:2,x:700-10.9/.022}),down=stairTrip(0,2,{fromZ:1.48,toZ:1.48});
-    actor.stairs=stairs;stairs.bodies=cabinBodies({actor});
+    actor.stairs=stairs;stairs.bodies=cabinBodies({actor,crewDepth:()=>.78});
     stairs.enter(droid,'droid',down,down.exitStart+.2);actor.goTo({floor:2,x:700-12.4/.022});
     const {advanceCabinTraffic}=await import('../src/obs/state.js');
     const cat={motion:{blocksCrew:()=>false},update(){}};let closest=9,waited=0;

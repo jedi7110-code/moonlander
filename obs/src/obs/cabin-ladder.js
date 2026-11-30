@@ -7,7 +7,7 @@ import {ACCESS_LADDER,ladderApproachDepth} from './layout.js';
 import {LADDER_LANDING} from './pace.js';
 
 export const CABIN_LADDER={rungBase:.12,depth:ACCESS_LADDER.depth,transfer:LADDER_LANDING.height};
-export const ladderTimeAtHeight=height=>(height-CABIN_LADDER.rungBase)/(2*LADDER.spacing)*LADDER.duration;
+const ladderTimeAtHeight=height=>(height-CABIN_LADDER.rungBase)/(2*LADDER.spacing)*LADDER.duration;
 const SOLE=new THREE.Vector3(0,-.107,.12);
 // The top and middle decks leave the ladder well open up to their bridge at
 // 0.91 m in front of the rungs. Mount and dismount there with the toes
@@ -57,16 +57,14 @@ function ladderTurn(u,span,startYaw,angle,deck){
 
 // Solve in the torso's coordinates while the sole targets stay in the cabin.
 // Interpolating leg rotations lets both feet float down and drags a planted foot.
-function placeLandingFoot({leg,knee,boot},ankle,bodyRotation,cabinRotation,footYaw=Math.PI,entry=null){
+function placeLandingFoot({leg,knee,boot},ankle,bodyRotation,cabinRotation,footYaw,entry){
   const offset=ankle.clone().sub(leg.position),distance=offset.length(),axis=offset.clone().normalize();
   const a=knee.position.length(),b=boot.position.length(),reach=THREE.MathUtils.clamp(distance,Math.abs(a-b)+1e-6,a+b-1e-6);
   const along=(a*a+reach*reach-b*b)/(2*reach);
-  const pole=new THREE.Vector3(-(entry?.side??0)*.12*(entry?.blend??0),0,-1).applyQuaternion(cabinRotation).applyQuaternion(bodyRotation.clone().invert());
-  if(entry){
-    const cabinAxis=axis.clone().applyQuaternion(bodyRotation).applyQuaternion(cabinRotation.clone().invert());
-    const bend=new THREE.Vector3(0,-cabinAxis.z,cabinAxis.y).normalize().applyQuaternion(cabinRotation).applyQuaternion(bodyRotation.clone().invert());
-    pole.lerpVectors(bend,pole,entry.blend);
-  }
+  const pole=new THREE.Vector3(-entry.side*.12*entry.blend,0,-1).applyQuaternion(cabinRotation).applyQuaternion(bodyRotation.clone().invert());
+  const cabinAxis=axis.clone().applyQuaternion(bodyRotation).applyQuaternion(cabinRotation.clone().invert());
+  const bend=new THREE.Vector3(0,-cabinAxis.z,cabinAxis.y).normalize().applyQuaternion(cabinRotation).applyQuaternion(bodyRotation.clone().invert());
+  pole.lerpVectors(bend,pole,entry.blend);
   pole.addScaledVector(axis,-pole.dot(axis)).normalize();
   const joint=axis.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
   leg.quaternion.setFromUnitVectors(knee.position.clone().normalize(),joint.clone().normalize());

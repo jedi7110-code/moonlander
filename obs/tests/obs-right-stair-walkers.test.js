@@ -32,7 +32,7 @@ test('Milo takes the right tower between LEVEL 3 and LEVEL 2 from the right half
     }
     assert(arrived&&actor.floor===to,`${from}->${to} from x=${startX} arrives`);
     assert.equal(trip?.side,side,`${from}->${to} from x=${startX} by the ${side>0?'right':'left'} tower`);
-    assert(maxStep<.05,`continuous (${maxStep.toFixed(3)} m/frame)`);assert.equal(stairs.count,0);
+    assert(maxStep<.05,`continuous (${maxStep.toFixed(3)} m/frame)`);assert.equal(stairs.walkers.size,0);
   }
 });
 

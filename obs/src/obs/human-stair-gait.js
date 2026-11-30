@@ -22,7 +22,7 @@ import {animateMilo} from './characters.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {sampleWalk,miloWalkData} from './mocap-walk.js';
 import {CREW_WALK_SPEED} from './pace.js';
-import {STAIRS,STAIR_SEGMENTS,STAIR_ROUTE_LENGTH,stairPoint,EXIT_START,HUMAN_EXIT,humanExitPoint} from './stair-route.js';
+import {STAIRS,STAIR_FLIGHTS as flights,STAIR_ROUTE_LENGTH,STAIR_LANE,stairPoint,EXIT_START,HUMAN_EXIT,humanExitPoint,flightX,treadHeight} from './stair-route.js';
 
 const V=(...v)=>new THREE.Vector3(...v),UP=V(0,1,0);
 const clamp=THREE.MathUtils.clamp,mix=THREE.MathUtils.lerp;
@@ -31,7 +31,7 @@ const smoother=t=>{t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10);};
 const L=STAIR_ROUTE_LENGTH,T=STAIRS.tread,RISE=STAIRS.rise;
 
 export const HUMAN_STAIR_GAIT=Object.freeze({
-  lane:.32,spread:.10,turnSpread:.035, // half the step width; extra on a curve
+  lane:STAIR_LANE,spread:.10,turnSpread:.035, // half the step width; extra on a curve
   foot:{heel:.101,toe:.183,sole:.107}, // ankle to heel / toe / sole of the laced boot mesh
   natural:.45,          // floor step length (m), a calm 0.66 m/s walk
   toeGap:.05,           // up: toe stops this far short of the next riser
@@ -62,11 +62,6 @@ export const HUMAN_STAIR_GAIT=Object.freeze({
 });
 const G=HUMAN_STAIR_GAIT;
 
-const flights=STAIR_SEGMENTS.filter(s=>s.kind==='flight').map(s=>{
-  const run=Math.abs(s.b[0]-s.a[0]);return{...s,sign:Math.sign(s.b[0]-s.a[0]),run,cos:run/s.length};
-});
-const flightX=(f,d)=>f.a[0]+f.sign*d;
-const treadHeight=(f,d)=>d<0?f.a[1]:d>=f.run-1e-9?f.b[1]:f.a[1]+Math.min(9,Math.floor(d/T+1e-9)+1)*RISE;
 // route distance of the point at flight coordinate d on the route's centre line
 const routeAt=(f,d)=>d<0?f.start+d:d>f.run?f.end+(d-f.run):f.start+d/f.cos;
 const toTravel=(s,dir)=>dir>0?s:L-s,toS=toTravel;
@@ -74,11 +69,11 @@ const toTravel=(s,dir)=>dir>0?s:L-s,toS=toTravel;
 // Lane point at a walking distance along the route in the walking direction.
 // Beyond the route ends the floor continues straight: the walk starts
 // mid-stride and, after the route, walks G.exit further out and stops.
-export function travelFrame(travel,direction){
+function travelFrame(travel,direction){
   const f=laneFrame(toS(clamp(travel,0,L),direction),direction),extra=travel<0?travel:Math.max(0,travel-L);
   return {...f,x:f.x+f.dx*extra,z:f.z+f.dz*extra};
 }
-export function laneFrame(s,direction){
+function laneFrame(s,direction){
   s=clamp(s,0,L);
   if(s>=EXIT_START){
     // the crew exit path is already on the lane and in the walking direction
@@ -93,7 +88,7 @@ export function laneFrame(s,direction){
 // Height of the highest stair or floor surface under (x,z) that is not above
 // `below` (flights are stacked, so the one overhead is ignored); `floor` is
 // the walking level away from the flights.
-export function groundAt(x,z,below,floor){
+function groundAt(x,z,below,floor){
   let best=floor;
   for(const f of flights){
     if(Math.abs(z-f.a[2])>STAIRS.width/2+.1)continue;
@@ -108,9 +103,8 @@ export function groundAt(x,z,below,floor){
 // flightGap(t), stop}. The study walks the whole route and stops after a
 // short walk-off; cabin trips (stair-trip.js) hand over to the cabin walk at
 // their end, so their footfalls simply continue past it.
-const flightByStart=new Map(flights.map(f=>[f.start,f]));
 const studyPaths={};
-export function studyPath(direction){
+function studyPath(direction){
   const dir=direction>0?1:-1;
   if(studyPaths[dir])return studyPaths[dir];
   const order=(dir>0?flights:[...flights].reverse()).map(f=>({flight:f,t0:toTravel(dir>0?f.start:f.end,dir),t1:toTravel(dir>0?f.end:f.start,dir)}));
@@ -151,7 +145,7 @@ const HIP_DROP=.3; // hips lowered per metre a step lands further from the last 
 // driving the cabin walk with it (steps.distance(t)) keeps both walks in step,
 // so they can be blended and the cabin walk can take over on the floor.
 function buildSchedule(path,walk=null){
-  const steps=[],up=path.direction>0,P=path.length,order=path.flights.map(x=>flightByStart.get(x.flight.start));
+  const steps=[],up=path.direction>0,P=path.length,order=path.flights.map(x=>x.flight);
   const at=(t,ground,base,yaw,extra={})=>({t,ground,base,yaw,...extra});
   const C=walk?cabinWalkCycle():null,natural=walk?C.step:G.natural;
   const frameAt=travel=>path.frame(travel),E=path.stop?P+G.exit:P+3*natural;
@@ -244,17 +238,14 @@ function buildSchedule(path,walk=null){
     const end=frameAt(E),settle=travelOf(walked(E)-G.lead.stop);
     pending={lead:G.lead.floor};fill(last,settle);pending=null;
     steps.push(at(settle,end.y,end,end.yaw,{w:walked(E)}),at(E,end.y,end,end.yaw,{w:walked(E)}));
-  }else if(walk){
-    // keep walking past the end; the steps lengthen to the cabin walk's as
-    // the walker picks its cabin speed up again
+  }else{
+    // (a cabin trip) keep walking past the end; the steps lengthen to the
+    // cabin walk's as the walker picks its cabin speed up again
     // (the lead grows with the steps, by no more than LEAD_STEP a step)
     for(let x=countOf(last)+1,n=0;n<2||tOfCount(x)<=E;x++,n++){
       const t=tOfCount(x),from=steps.at(-1);
       steps.push(floorStep(t,from.lead+clamp(leadFor(walked(t)-walked(from.t))-from.lead,-LEAD_STEP,LEAD_STEP)));
     }
-  }else{
-    // keep walking past the end: the cabin walk takes over there
-    fill(last,E);steps.push(floorStep(travelOf(walked(E)-G.lead.floor)));
   }
   steps.laneAt=w=>frameAt(travelOf(w));
   steps.forEach((step,k)=>{
@@ -313,11 +304,6 @@ function footPose(step,pitch){
   const along=-pivot*c+sole*s,upv=sole*c+pivot*s;
   return {ankle:V(a.x+fx*(pivot+along),a.y-sole+upv,a.z+fz*(pivot+along)),pitch,yaw};
 }
-export function soleExtremes(pose){
-  const {heel,toe,sole}=G.foot,fx=Math.sin(pose.yaw),fz=Math.cos(pose.yaw),c=Math.cos(pose.pitch),s=Math.sin(pose.pitch);
-  const point=along=>V(pose.ankle.x+fx*(along*c-sole*s),pose.ankle.y-sole*c-along*s,pose.ankle.z+fz*(along*c-sole*s));
-  return {heel:point(-heel),toe:point(toe)};
-}
 function stancePitch(step,v){
   const contact=G.contact[step.in]*(1-smooth(v/G.settle[step.in]));
   // the heel leaves as early as the surface it stands on allows (a floor step
@@ -357,7 +343,7 @@ function buildSwing(from,to){
 
 const schedules=new Map();
 // schedule for a path, or for the study route in a direction (+1 / -1)
-// (`walk`: {speed, entry, key} as made by tripWalk below; see buildSchedule).
+// (`walk`: {speed, entry, mirror} as made by tripWalk below; see buildSchedule).
 // The study's two schedules are kept; of the cabin trips' (one per trip,
 // speed and arrival phase) only the WALK_SCHEDULES used last.
 const WALK_SCHEDULES=48,walkSchedules=new Map();
@@ -365,10 +351,13 @@ export function humanSchedule(path,walk=null){
   if(typeof path==='number')path=studyPath(path);
   path=path.mirrorOf??path; // a right-tower trip walks the left one's footfalls, reflected
   if(!walk){
+    // (only the study's walks, which stop at their end, are built without a cabin walk)
+    if(!path.stop)throw new TypeError('humanSchedule: a cabin trip needs its walk {speed, entry, mirror}');
     if(!schedules.has(path.key))schedules.set(path.key,buildSchedule(path));
     return schedules.get(path.key);
   }
-  const key=`${path.key}|${walk.key}`;let steps=walkSchedules.get(key);
+  // (keyed by everything the schedule is built from, so that it does not depend on which call came first)
+  const key=`${path.key}|${walk.speed}:${walk.entry}:${Boolean(walk.mirror)}`;let steps=walkSchedules.get(key);
   if(steps)walkSchedules.delete(key);else steps=buildSchedule(path,walk);
   walkSchedules.set(key,steps);
   if(walkSchedules.size>WALK_SCHEDULES)walkSchedules.delete(walkSchedules.keys().next().value);
@@ -384,7 +373,7 @@ const WALK_PHASES=32;
 function tripWalk({speed=CREW_WALK_SPEED*.022,entry=0}={},mirror=false){
   const {cycle}=cabinWalkCycle(),phase=((entry/cycle)%1+1)%1,bin=Math.round(phase*WALK_PHASES)%WALK_PHASES;
   let shift=phase-bin/WALK_PHASES;shift-=Math.round(shift);
-  return {speed,entry:bin/WALK_PHASES*cycle,mirror,key:`${speed.toFixed(3)}:${bin}${mirror?':m':''}`,base:entry-(bin/WALK_PHASES+shift)*cycle,shift:shift*cycle};
+  return {speed,entry:bin/WALK_PHASES*cycle,mirror,base:entry-(bin/WALK_PHASES+shift)*cycle,shift:shift*cycle};
 }
 // The cabin walk's distance counter at travel t of a trip: it continues from
 // `entry` and follows the trip's footfalls (see buildSchedule).
@@ -520,12 +509,12 @@ function solveLeg(rig,target,pole,bootWorld){
 export function poseHumanStairs(root,agent,time){
   return poseHumanSample(root,sampleHumanStairs(agent),time,{moving:agent.wait!==Infinity&&!agent.waiting,waiting:agent.waiting,walkDistance:agent.s});
 }
-export function poseHumanPath(root,path,t,time,{walk=null,...options}={}){
+function poseHumanPath(root,path,t,time,{walk=null,...options}={}){
   return poseHumanSample(root,sampleHumanPath(path,t,walk),time,{walkDistance:t,...options});
 }
-function poseHumanSample(root,sample,time,{moving=true,waiting=false,walkDistance=0,skipAnimate=false}={}){
+function poseHumanSample(root,sample,time,{moving=true,waiting=false,walkDistance=0}={}){
   const {pelvis,feet}=sample,yaw=pelvis.yaw;
-  if(!skipAnimate)animateMilo(root,{moving,waiting,climbing:false,facing:1,walkYaw:yaw,walkStyle:'legacy',walkDistance,time,dt:1/60});
+  animateMilo(root,{moving,waiting,climbing:false,facing:1,walkYaw:yaw,walkStyle:'legacy',walkDistance,time,dt:1/60});
   const {body,legs,arms}=root.userData;
   body.position.set(0,-.075,0);body.quaternion.identity();
   root.position.set(pelvis.x,pelvis.y-.895,pelvis.z);root.rotation.set(0,yaw,0);

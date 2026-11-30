@@ -22,7 +22,7 @@ test('Lucy changes decks by the stair tower and arrives at her destination',()=>
     });
     assert(arrived,`${from}->${to} arrives`);assert(used&&!portal,`${from}->${to} by the stairs`);
     assert.equal(motion.floor,to);assert.equal(motion.y,FLOORS[to].y);assert.equal(motion.x,500);
-    assert(maxStep<.03,`${from}->${to} continuous (${maxStep.toFixed(3)})`);assert.equal(stairs.count,0);
+    assert(maxStep<.03,`${from}->${to} continuous (${maxStep.toFixed(3)})`);assert.equal(stairs.walkers.size,0);
   }
 });
 

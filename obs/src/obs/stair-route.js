@@ -2,7 +2,7 @@ import * as THREE from 'three';
 const V=(...v)=>new THREE.Vector3(...v),clamp=THREE.MathUtils.clamp;
 import {CABIN_FLOOR_Y} from './layout.js';
 
-export const STAIRS=Object.freeze({right:-13.3,left:-15.91,outerLeft:-17.76,front:1.6,back:-.3,width:1.4,radius:.95,tread:.29,risers:20,rise:(CABIN_FLOOR_Y[0]-CABIN_FLOOR_Y[1])/20,headroom:2.10});
+export const STAIRS=Object.freeze({right:-13.3,left:-15.91,outerLeft:-17.76,front:1.6,back:-.3,width:1.4,radius:.95,tread:.29,rise:(CABIN_FLOOR_Y[0]-CABIN_FLOOR_Y[1])/20});
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>t*t*(3-2*t);
 const segments=[];
@@ -19,9 +19,19 @@ line([STAIRS.right,CABIN_FLOOR_Y[0],STAIRS.front],[-11.85,CABIN_FLOOR_Y[0],STAIR
 let offset=0;
 export const STAIR_SEGMENTS=Object.freeze(segments.map(s=>{const out={...s,start:offset,end:offset+s.length};offset+=s.length;return Object.freeze(out);}));
 export const STAIR_ROUTE_LENGTH=offset;
+// The four flights, with their direction along x, horizontal run and run/slope ratio.
+export const STAIR_FLIGHTS=Object.freeze(STAIR_SEGMENTS.filter(s=>s.kind==='flight').map(s=>{
+  const run=Math.abs(s.b[0]-s.a[0]);return Object.freeze({...s,sign:Math.sign(s.b[0]-s.a[0]),run,cos:run/s.length});
+}));
+// Flight coordinate d (0 at the first riser, uphill along the flight, `run` at the last riser):
+// x of a point and height of the tread (or landing) under it.
+export const flightX=(f,d)=>f.a[0]+f.sign*d;
+export const treadHeight=(f,d)=>d<0?f.a[1]:d>=f.run-1e-9?f.b[1]:f.a[1]+Math.min(9,Math.floor(d/STAIRS.tread+1e-9)+1)*STAIRS.rise;
+// Walkers keep this far right of the route centre line.
+export const STAIR_LANE=.32;
 // The top flight is at the rear. Start the robot on its approach, instead of
 // walking toward the guarded front edge where no downward stair exists.
-export const ROBOT_ROUTE_LENGTH=STAIR_SEGMENTS.filter(s=>s.kind==='flight').at(-1).end+.55;
+export const ROBOT_ROUTE_LENGTH=STAIR_FLIGHTS.at(-1).end+.55;
 export const stairRouteLength=id=>id==='robot'?ROBOT_ROUTE_LENGTH:STAIR_ROUTE_LENGTH;
 
 // Continuous floor path at the upper exit instead of the route's cusp (the
@@ -58,10 +68,10 @@ export function walkPoint(distance){
 // at constant speed. Up: off the last flight, across to the front aisle; down:
 // the same in reverse into the top of the last flight.
 export const HUMAN_EXIT=(()=>{
-  const R=.70,lane=.32,top=stairPoint(STAIR_ROUTE_LENGTH),start=stairPoint(EXIT_START);
+  const R=.70,lane=STAIR_LANE,top=stairPoint(STAIR_ROUTE_LENGTH),start=stairPoint(EXIT_START);
   const path=(from,to,heading)=>{
     const shift=to.z-from.z,run=Math.abs(to.x-from.x);
-    return {from,heading,sz:Math.sign(shift),cross:Math.abs(shift)-2*R,run:run-2*R,R,y:top.y,length:Math.PI*R+Math.abs(shift)-2*R+run-2*R};
+    return {from,heading,sz:Math.sign(shift),cross:Math.abs(shift)-2*R,R,y:top.y,length:Math.PI*R+Math.abs(shift)-2*R+run-2*R};
   };
   return {
     up:path({x:start.x,z:start.z-lane},{x:top.x,z:top.z-lane},1),
@@ -102,15 +112,18 @@ export function stairContact(distance,direction=1,lateral=0){
   return {...p,x:p.x+dz*lateral,z:p.z-dx*lateral,dx,dz,yaw:Math.atan2(dx,dz)};
 }
 
-export function stairFoot(distance,direction,side,{cycle=.65,stance=.62,forward=0,lane=.32,spread=.10,lift=.16,phase=side<0?.5:0}={}){
-  const travel=direction>0?distance:STAIR_ROUTE_LENGTH-distance;
-  const q=(travel+forward)/cycle+phase,index=Math.floor(q),u=q-index;
-  const plantTravel=(index-phase)*cycle+cycle*.28;
-  const swing=u<stance?0:(u-stance)/(1-stance);
-  const a=stairContact(direction>0?plantTravel:STAIR_ROUTE_LENGTH-plantTravel,direction,lane+side*spread);
-  const b=stairContact(direction>0?plantTravel+cycle:STAIR_ROUTE_LENGTH-plantTravel-cycle,direction,lane+side*spread);
-  const t=smooth(swing);
+// An alternating step: the foot on `side` (-1 left, half a cycle later) plants at `plant` of every
+// cycle of travel and swings in an arc of height `lift` to the next plant during the last 1-stance of
+// it. contact(plant,ahead) is where the foot stands at travel plant+ahead.
+export function alternatingFoot(travel,side,{cycle,stance,lift,plant=.28},contact){
+  const phase=side<0?.5:0,q=travel/cycle+phase,index=Math.floor(q),u=q-index;
+  const plantTravel=(index-phase)*cycle+cycle*plant,swing=u<stance?0:(u-stance)/(1-stance);
+  const a=contact(plantTravel,0),b=contact(plantTravel,cycle),t=smooth(swing);
   return {x:mix(a.x,b.x,t),y:mix(a.y,b.y,t)+Math.sin(Math.PI*swing)*lift,z:mix(a.z,b.z,t),planted:u<stance,phase:u,swing};
+}
+export function stairFoot(distance,direction,side,{cycle=.65,stance=.62,spread=.10,lift=.16}={}){
+  const travel=direction>0?distance:STAIR_ROUTE_LENGTH-distance;
+  return alternatingFoot(travel,side,{cycle,stance,lift},(plant,ahead)=>stairContact(direction>0?plant+ahead:STAIR_ROUTE_LENGTH-plant-ahead,direction,STAIR_LANE+side*spread));
 }
 
 // Crew pace on the flights from measured stair cadence with one tread per
@@ -122,7 +135,7 @@ export function stairFoot(distance,direction,side,{cycle=.65,stance=.62,forward=
 export const HUMAN_PACE=Object.freeze({up:.52/.66,down:.60/.66,blend:.9,floor:.66,landing:.72});
 export function humanPace(distance,direction){
   let gap=Infinity,cos=1;
-  for(const s of STAIR_SEGMENTS)if(s.kind==='flight'){const g=Math.max(s.start-distance,0,distance-s.end);if(g<gap){gap=g;cos=Math.abs(s.b[0]-s.a[0])/s.length;}}
+  for(const s of STAIR_FLIGHTS){const g=Math.max(s.start-distance,0,distance-s.end);if(g<gap){gap=g;cos=s.cos;}}
   const w=1-smooth(Math.min(1,gap/HUMAN_PACE.blend));
   // the route speed on a flight is measured along the slope; on the floor next
   // to it the target is the same horizontal speed, so the walker does not
@@ -134,7 +147,7 @@ export function humanPace(distance,direction){
   let turn=1;const seg=STAIR_SEGMENTS.find(s=>distance>=s.start&&distance<s.end);
   if(distance>=EXIT_START)turn=(STAIR_ROUTE_LENGTH-EXIT_START)/(direction>0?HUMAN_EXIT.up:HUMAN_EXIT.down).length;
   else if(seg?.kind==='turn'){
-    const p=stairPoint(distance),dx=p.dx*direction,dz=p.dz*direction,r=Math.hypot(p.x+dz*.32-seg.x,p.z-dx*.32-.65);
+    const p=stairPoint(distance),dx=p.dx*direction,dz=p.dz*direction,r=Math.hypot(p.x+dz*STAIR_LANE-seg.x,p.z-dx*STAIR_LANE-.65);
     turn=STAIRS.radius/r;
   }
   return turn*(1+w*(flight-1));

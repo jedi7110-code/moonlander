@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HUMAN_STAIR_GAIT as G,humanSchedule,sampleHumanStairs,soleExtremes} from '../studies/stairs/human-gait.js';
+import {Vector3} from 'three';
+import {HUMAN_STAIR_GAIT as G,humanSchedule,sampleHumanStairs} from '../studies/stairs/human-gait.js';
 import {STAIRS,STAIR_SEGMENTS,STAIR_ROUTE_LENGTH as L,EXIT_START,humanPace} from '../studies/stairs/route.js';
 
 const flights=STAIR_SEGMENTS.filter(s=>s.kind==='flight');
@@ -8,6 +9,12 @@ const T=STAIRS.tread,UPPER=.435,LOWER=Math.hypot(.425,.013),REACH=UPPER+LOWER;
 const knee=d=>180-Math.acos(Math.max(-1,Math.min(1,(UPPER**2+LOWER**2-d*d)/(2*UPPER*LOWER))))*180/Math.PI;
 const inFlight=s=>flights.some(f=>s>f.start+.3&&s<f.end-.3);
 const flightD=(f,x)=>(x-f.a[0])*Math.sign(f.b[0]-f.a[0]);
+// heel and toe points of a boot sole ({ankle, pitch, yaw}; + pitch = heel up, about the toe)
+function soleExtremes(pose){
+  const {heel,toe,sole}=G.foot,fx=Math.sin(pose.yaw),fz=Math.cos(pose.yaw),c=Math.cos(pose.pitch),s=Math.sin(pose.pitch);
+  const point=along=>new Vector3(pose.ankle.x+fx*(along*c-sole*s),pose.ankle.y-sole*c-along*s,pose.ankle.z+fz*(along*c-sole*s));
+  return {heel:point(-heel),toe:point(toe)};
+}
 
 // Walk the whole route at the traffic speed (60 fps), then the walk-off
 // (StairTraffic raises exit by 0.6/s), and collect every frame.

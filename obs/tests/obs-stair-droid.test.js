@@ -29,7 +29,7 @@ test('the droid walks the stair tower between decks and arrives where the ladder
     }
     assert(done(),`${from}->${to} finishes`);assert(used&&!climbed,`${from}->${to} by the stairs`);
     assert.equal(routine.position.floor,to);assert(Math.abs(routine.position.y-DROID_FLOORS[to])<1e-9);
-    assert(maxStep<.06,`${from}->${to} continuous (${maxStep.toFixed(3)} m/frame)`);assert.equal(stairs.count,0);
+    assert(maxStep<.06,`${from}->${to} continuous (${maxStep.toFixed(3)} m/frame)`);assert.equal(stairs.walkers.size,0);
   }
 });
 
