@@ -5,7 +5,7 @@ import {createCatTurn,sampleCatTurn,angleDelta} from './cat-turn.js';
 import {APPROVED_RESTS,approvedRestRelease} from './cat-approved-rest.js';
 import {BUNK_PHASE_SECONDS} from './bunk-visit.js';
 import {actorWalkway,LOUNGE_TABLE_PASSAGE} from './cabin-walkway.js';
-import {worldActor,nextActor} from './curtis-traffic.js';
+import {worldActor,nextActor,CAT_CLEARANCE} from './curtis-traffic.js';
 import {CabinMouseChase} from './mouse-chase.js';
 import {humanTripDistance,humanTripStride} from './human-stair-gait.js';
 import {MiloWalker} from './milo-gait.js';
@@ -503,28 +503,38 @@ export class CatMotion extends CrewMotion {
     // On the stair tower the stair traffic keeps the distances.
     if(this.onStairs)return null;
     const segment=this.queue[0];
-    let min=this.x,max=this.x,seconds=0,active=false;
-    if(this.hop){min=CAT_SOFA.floorX;max=CAT_SOFA.seatX;seconds=1;active=this.hop.up||this.hop.started||this.hop.phase!=='prepare';}
+    let min=this.x,max=this.x,seconds=0,active=false,sofa=false;
+    if(this.hop){min=CAT_SOFA.floorX;max=CAT_SOFA.seatX;seconds=1;sofa=true;active=this.hop.up||this.hop.started||this.hop.phase!=='prepare';}
     else if(this.portal&&!this.hidden){seconds=this.portal.duration-this.portal.age;active=this.portal.age>0;}
     else if(segment?.type==='depth'&&Math.abs(segment.z-this.z)>.001){
       if(Math.min(this.z,segment.z)>CABIN_AISLE.catZ-.08&&!segment.started)return null;
-      seconds=Math.abs(segment.z-this.z)/(this.walkSpeed*.022)+.4;active=Boolean(segment.started)||this.z<CABIN_AISLE.catZ-.08;
-      if(this.floor===CAT_SOFA.floor&&this.destination?.x>=CAT_SOFA.seatX){max=CAT_SOFA.seatX;seconds+=1;}
+      // (in progress once she has stepped, or while she stands in the aisle; standing at the bowl,
+      // behind the aisle, she has not begun: she waits for whoever is in the way, see atBowlSpot)
+      seconds=Math.abs(segment.z-this.z)/(this.walkSpeed*.022)+.4;active=Boolean(segment.started)||(this.z<CABIN_AISLE.catZ-.08&&!this.atBowlSpot);
+      if(this.floor===CAT_SOFA.floor&&this.destination?.x>=CAT_SOFA.seatX){max=CAT_SOFA.seatX;seconds+=1;sofa=true;}
     }else if(!this.onSofa&&!this.portal&&this.z<CABIN_AISLE.catZ-.08){active=true;}
     else return null;
     const clearance=!this.busy?60:CABIN_AISLE.crossingClearance;
-    return{min:min-clearance,max:max+clearance,seconds,active};
+    return{min:min-clearance,max:max+clearance,from:min,to:max,seconds,active,sofa};
   }
   crewInCrossing(actor,seconds){
     const crossing=this.crossing;
     if(!crossing||!actor||actor.floor!==this.floor||Math.abs(actor.y-this.y)>45)return false;
     const target=actor.queue[0]?.type==='walk'?actor.queue[0].x:actor.x;
     const end=actor.x+Math.sign(target-actor.x)*Math.min(Math.abs(target-actor.x),Math.max(actor.walkSpeed*seconds,actor.reach??0));
+    // Someone standing where he stays (no walk ahead) is in the way only as close as a body: she
+    // passes him at CAT_CLEARANCE, the distance the visitor keeps from her too. (Should he set
+    // off towards her crossing, his first step reaches into the band and holds him.) Not on the
+    // way up to the sofa: the crew's lounge seat is there, and his authored way in and out of it
+    // (brain.loungeEntry/loungeExit) runs between the seat and the aisle away from actor.x, and
+    // no hold stops it; there the whole band counts.
+    if(end===actor.x&&!crossing.sofa)return Math.max(crossing.from-actor.x,actor.x-crossing.to,0)*.022<CAT_CLEARANCE;
     return Math.max(actor.x,end)>=crossing.min&&Math.min(actor.x,end)<=crossing.max;
   }
   // Standing at the bowl, behind the crew aisle in the galley's corner: in nobody's way on the aisle
   // (the droid, which comes up to the bowl itself, still waits for her).
-  get atBowl(){return !this.busy&&this.floor===CAT_BOWL.floor&&Math.abs(this.x-CAT_BOWL.approachX)<1&&Math.abs(this.z-CAT_BOWL.depth)<.05;}
+  get atBowlSpot(){return this.floor===CAT_BOWL.floor&&Math.abs(this.x-CAT_BOWL.approachX)<1&&Math.abs(this.z-CAT_BOWL.depth)<.05;}
+  get atBowl(){return !this.busy&&this.atBowlSpot;}
   blocksCrew(actor,dt){return Boolean(this.crossing?.active&&!this.atBowl&&this.crewInCrossing(actor,dt));}
   droidInCrossing(droid,seconds){
     const crossing=this.crossing;if(!crossing||!droid?.position)return false;
@@ -831,6 +841,16 @@ export class CatRoutine {
     // Keep normal crossing reservations for standing crew and the droid.
     const joiningSeatedHost=this.mode==='joinPlay'&&hostSeated&&this.playHost.actor===actor;
     this.motion.update(dt,joiningSeatedHost?null:actor,droid);
+    // Held before her way up to or down from the sofa by the crew (in the lounge: his way in and
+    // out of his seat runs past her landing, see crewInCrossing), she would wait as long as he sits
+    // there. After CAT_GIVE_WAY.after she settles where she is instead (on the seat she cannot give
+    // way, CM-14) and decides afresh when that rest ends.
+    const m=this.motion;
+    this.sofaHeld=m.waitingForCrew&&m.crossing?.sofa?(this.sofaHeld??0)+dt:0;
+    if(this.sofaHeld>=CAT_GIVE_WAY.after){
+      this.sofaHeld=0;m.hop=null;m.queue=[];m.onArrive=null;m.destination=null;m.onDestination=null;m.waitingForCrew=false;
+      this.rest('look',this.between(6,13));return;
+    }
     if(this.motion.portal)this.motion.heading=this.motion.passagePose.yaw;
     if(this.motion.turn)return;
     if((actor?.waitingForCat||droid?.waitingForCat)&&!this.motion.busy&&!this.motion.onSofa&&this.motion.z!==CAT_PORT.walkZ&&!this.pendingMove){

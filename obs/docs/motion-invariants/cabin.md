@@ -85,7 +85,7 @@ The status column gives the result of 32 seeds × 30 minutes (seeds 1..32). The 
 | WAIT-60 | No actor keeps a waiting flag up for more than 60 s in a row (see [what counts as waiting](#what-counts-as-waiting)). | 60 s; the cabin traffic test uses 45 s for a mutual hold | holds; longest: Lucy 57.9 s (seed 28, t=472.6 s), Curtis 49.7 s, droid 31.9 s, Milo 28.0 s |
 | STALL-60 | An actor with somewhere to go does not stay within 5 cm of one point for more than 60 s (see [what counts as somewhere to go](#what-counts-as-somewhere-to-go)). This also catches a hold that flickers on and off every tick, which WAIT-60 cannot see. | 60 s, 5 cm | holds; longest: Lucy 59.8 s (seed 28, t=472.7 s), Curtis 50.3 s, Milo 28.8 s, droid 15.5 s |
 | MUTUAL-HOLD | Two actors never hold each other at the same time for longer than the pair allows (see [the pairs](#mutual-hold-pairs)). | Milo/Lucy 0 s and droid/Lucy 0 s (state.js:571-572, survey CM-09); Milo/Curtis 45 s (obs-curtis-cabin-traffic); Milo/droid 10 s (`ROBOT_DETOUR.limit`); droid/Curtis 45 s; Lucy/Curtis 45 s | holds; longest: Milo/Curtis 0.7 s |
-| CLEARANCE | Two bodies on the same level (height difference under 1.0 m) keep a minimum horizontal centre-to-centre distance, which depends on the pair (see [the allowances](#clearance-allowances)). | per pair | **fails for Milo/Lucy** (5 seeds); every other pair holds |
+| CLEARANCE | Two bodies on the same level (height difference under 1.0 m) keep a minimum horizontal centre-to-centre distance, which depends on the pair (see [the allowances](#clearance-allowances)). | per pair | **fails for Milo/Lucy** (5 seeds; the bowl case, fixed since: CABIN-CAT-01, see below); every other pair holds |
 | TELEPORT | No body moves further in one tick than its speed allows (see [the step bounds](#teleport-step-bounds)). | per actor | **fails for Lucy** (6 seeds); Milo, Curtis and the droid hold |
 | LADDER-MUTEX | Any two ladder users have remaining vertical sweeps that do not conflict (`ladderPathsConflict` is false, so they are at least `LADDER_BODY_CLEARANCE` = 2.10 m apart). Curtis and the droid never climb without a claim (`step.kind==='climb' && age>0` implies `ladderClaim`). Milo holds no claim; he counts as a user from the moment he may set off along a climb (`climbing`, and either he is off the deck or not held by Curtis or the droid). | ladder-traffic.js | holds |
 | STAIR-SPACING | On one tower, a walker never comes closer than `STAIR_TRAFFIC.clearance` (1.0 m, or 0.7 m with Lucy) minus 5 cm to the walker in front of it going the same way in its lane (`across < width` 0.42 m, height difference under 1.2 m). This does not apply once either walker has been waiting for `patience` (20 s). | stair-traffic.js:33,152 | holds; closest gap 0.697 m (two walkers with Lucy, seed 4) |
@@ -179,37 +179,32 @@ because the actor appears or disappears:
 
 ## Failing today
 
-### CLEARANCE Milo/Lucy: Lucy leaves the bowl past Milo's feet
+### CLEARANCE Milo/Lucy: Lucy leaves the bowl past Milo's feet (fixed, CABIN-CAT-01)
 
-This fails in 5 of 32 seeds:
+Lucy stands at the bowl (world x −7.883, depth −0.20), behind the crew aisle. Milo walks up the
+aisle and stops close by (the bowl's `atBowl` exemption lets him). Her depth step back to her lane
+counted as a crossing already in progress from its first tick (`z < catZ − .08`), so it held Milo
+but never her, and she walked across the aisle through the place where he stood. On the merged
+hardening branch this was every Milo/Lucy clearance failure of 64 × 30 min (8 seeds, worst 0.158 m,
+seed 11 t=140.35 s) and of 16 × 120 min (5 seeds, worst 0.030 m, seed 16 t=2742.183 s).
 
-| Seed | Time | Distance |
-| --- | --- | --- |
-| 11 | 140.333 s | 0.145 m (worst) |
-| 16 | 733.717 s | 0.252 m |
-| 29 | 776.4 s | 0.231 m |
-| 10 | 864.75 s | 0.357 m (first at 864.4 s, 0.379 m) |
-| 27 | 915.717 s | 0.299 m |
+Fixed in `CatMotion.crossing`: standing at the bowl spot, her crossing is in progress only once she
+has stepped; until then she waits for whoever is in it. See cat-mouse.md, "Lucy and the crew in the
+whole-cabin soak", which also has the two related fixes (CABIN-CAT-02: a crew member standing still
+held her for the whole crossing band, up to 83.5 s; CABIN-CAT-03: a walker stepped into the stair
+lane just in front of another, the STAIR-SPACING 0.633 m of seed 17). The test file replays seeds
+11, 17 and 28.
 
-Every case is the same. Lucy stands at the bowl (world x −7.883, depth −0.20), behind the crew
-aisle in the galley corner. Milo walks along the aisle at depth 0.78 and comes to a stop close
-by: in seed 11 he stops at x −8.029. Then she starts her depth step back to her lane at 2.20.
-
-Her crossing counts as already in progress from the start (`crossing.active` is true because
-`z < catZ - .08`, state.js:494). So it holds Milo (`waitingForCat`) but never holds her: she
-waits only for a crossing that is not yet active (state.js:571). She therefore walks across the
-aisle through the place where he stands.
-
-The bowl's exemption from the crossing check (`atBowl`, state.js:509) lets him walk up to her
-while she eats. Nothing stops her from leaving while he stands there.
-
-Replay:
+Still failing for Milo/Lucy: **Milo's walk to the smoking ledge passes Lucy stopped at the foot of the
+left stair tower** (64 × 30 min: seed 12 t=1217.05 s, 0.295 m; 16 × 120 min: seeds 4 and 12). She
+has come off the stairs behind him and stopped at the stair traffic's arm's length (0.5 m); then the
+smoking visit's authored approach walks him from the aisle to the ledge (z 0.78 → −0.50) 0.3 m from
+her. `smoking-visit.js` has no hold. This is item 3 of the longer runs below; the test file keeps it
+as a `test.todo`.
 
 ```
-node scripts/motion-soak.mjs --seeds 11 --minutes 3 --trace 139..141 --every .0166667
+node scripts/motion-soak.mjs --seeds 12 --minutes 21 --trace 1210..1218
 ```
-
-The test file has this as a `test.todo`, which runs the counterexample.
 
 ### TELEPORT Lucy: the sofa hop snaps her back to the hop point
 
@@ -282,15 +277,23 @@ The failures found in the longer runs:
    separate from the bowl case. Seed 23 at t=4541.367 s: 0.109 m, with Milo held for the stairs
    at x −12.15 and Lucy walking at x −12.04. Seed 1 at t=3982.867 s: 0.331 m, with Milo smoking
    at the ledge at x −11.75 and Lucy passing at depth 0.29. The bowl case recurs in 17 more seeds,
-   down to 0.016 m (seed 4, t=5980.117 s).
+   down to 0.016 m (seed 4, t=5980.117 s). The bowl case is fixed (CABIN-CAT-01); the smoking-ledge
+   case is not (above).
 4. **STAIR-SPACING: Lucy behind Milo in one lane.** Seed 3 at t=4640.433 s: 0.367 m against
    0.65 m. Seed 10 at t=6343.167 s: 0.525 m. In both, Milo is on a deck-1 or deck-2 trip by the
    left tower.
    - Replay: `node scripts/motion-soak.mjs --seeds 3 --minutes 78 --trace 4639..4641 --every .0166667`.
+   - Fixed (CABIN-CAT-03): at a merge of two entry stretches the later walker now keeps its clearance
+     from the earlier one's way ahead (`CabinStairs.blockers`), so it can no longer step into the
+     lane just in front of it. No STAIR-SPACING failure in 64 × 30 or 16 × 120 min.
 5. **Long one-sided waits that end by themselves.** These are not mutual. They are bounded only
    by the other actor's activity (survey CM-28):
    - Lucy waits 119.8 s at the bowl crossing while Milo stands at the plant during a harvest
      delivery (seed 29, t≈4688-4808 s). The same thing happens for 60 s in seed 6 at t≈3754 s.
+     Fixed (CABIN-CAT-02): someone standing still holds her only within `CAT_CLEARANCE` (0.62 m)
+     of her crossing; the plant is 0.95 m from it. Her waits for the lounge (sofa crossings) end
+     after `CAT_GIVE_WAY.after` with a rest. Longest Lucy wait now: 49.0 s in 64 × 30 min, 40.4 s
+     in 16 × 120 min.
    - Curtis waits 106.2 s near the sofa at (6.507, 3.392, 1.294) with Lucy resting in her lane
      beside him (seed 25, t≈2285-2391 s). The cause has not been diagnosed.
    - Curtis waits 60.65 s at the top of the ladder for his first climb while Milo is walking on

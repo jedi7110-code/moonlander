@@ -428,3 +428,15 @@ main.js:58-64 and :470-484 do: `CabinStairs({right:true})`, `CrewMotion({planned
 `CabinBrain`, and `cabinBodies` with `crewDepth`. It ran 16 seeds x 30 minutes on the base and on the
 fixed code. All 16 trace hashes were identical. The longest stair wait was 0.7 s, there were no
 patience escapes, and no two bodies came within 0.25 m when one of them was on a trip (closest 0.64 m).
+
+## Merging entry stretches (whole-cabin soak, CABIN-CAT-03)
+
+The whole-cabin soak (`scripts/motion-soak.mjs`) found Milo stepping on to his trip where his entry
+stretch from the crew lane joins the flight 0.633 m in front of Lucy, who was already on hers
+(STAIR-SPACING, seed 17 t=190.817 s). `blockers` kept a walker behind anyone in front of it in its
+lane, but nothing kept a walker from stepping into the lane in front of another. `blockers` now also
+keeps the clearance from the next `STAIR_TRAFFIC.merge` (2.5 m) of the way of an earlier walker
+(lower `order`) going the same way by the same tower, except from a walker behind in its own lane
+and except when it already stands in that way (then the other waits for it). Being in `blockers`,
+these holds take part in the ring rule (`holds`). Property: `CABIN-CAT-03` in
+`tests/obs-pbt-cat-cabin-traffic.test.js`; details and mutation checks in cat-mouse.md.
