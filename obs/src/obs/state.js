@@ -138,8 +138,7 @@ export class CrewMotion {
       this.onArrive=onArrive||null;return;
     }
     if(target.loungeAccess&&target.floor!==this.floor){
-      // (the table-access lane is taken on the lounge's deck: the way there, then the rest from there)
-      this.loungeTableAccess=false;this.queue=[...this.planRoute(target).slice(0,-1),{type:'replan',target}];this.onArrive=onArrive||null;return;
+      this.loungeTableAccess=false;this.queue=this.routeTo(target);this.onArrive=onArrive||null;return;
     }
     if(target.loungeAccess)this.loungeTableAccess=true;
     else if(this.loungeTableAccess&&this.floor!==1)this.loungeTableAccess=false;
@@ -175,7 +174,13 @@ export class CrewMotion {
     }
     queue.push({type:'walk',x:target.x});return queue;
   }
-  stairsFallback(seg){this.queue=[...this.planRoute(seg.target,{ladder:true})];}
+  // The route to a target. The table-access lane is taken on the lounge's deck: a lounge-access
+  // errand from another deck goes the way there, then plans the rest from there.
+  routeTo(target,options){
+    const queue=this.planRoute(target,options);
+    return target.loungeAccess&&target.floor!==this.floor?[...queue.slice(0,-1),{type:'replan',target}]:queue;
+  }
+  stairsFallback(seg){this.queue=this.routeTo(seg.target,{ladder:true});}
   // Travel wanted on a stair trip this step. The trip is walked at the cabin
   // speed the walker arrived with (a change of health takes effect after it).
   stairTravel(seg,dt){const speed=seg.arrival.speed;return speed*seg.trip.pace(seg.t,speed)*dt;}
@@ -321,7 +326,9 @@ export class CrewMotion {
         if(this.stairs.blockedAtStart(this,next.trip)){this.stairsFallback(next);return;}
         // (the view takes up what little the two walks differ by at this moment)
         this.queue.shift();this.gait=null;this.poseSeam=true;next.t=past;this.stairStep(next,0);
-      }else if(next?.type==='replan'){this.x=seg.x;this.queue.shift();this.replan(next);}
+      // (on along a route planned from where this step took it, a little past the waypoint: put
+      // back on the waypoint, the root would go back within the tick)
+      }else if(next?.type==='replan'){this.queue.shift();this.replan(next);}
     }
   }
   // Out of a stair trip (walked in the plain cycle) into a planned walk that comes to rest.

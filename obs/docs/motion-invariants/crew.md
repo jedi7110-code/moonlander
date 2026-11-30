@@ -15,8 +15,8 @@ to replay it, and `PBT_RUNS=<n>` widens every run.
 
 Measured on `obs/src` against the branch base (12609da2). The deletion commit takes 2,297 bytes out
 of 15 files and adds 179 (the shared easing in `heading.js`, an import in `milo-pose-blend.js`):
-2,118 bytes net. The later bug fixes add 2,621 bytes (code and their comments), so `obs/src` ends
-503 bytes larger than the base. Byte counts per file are
+2,118 bytes net. The later bug fixes add 2,992 bytes (code and their comments; 371 of them from the
+review follow-up below), so `obs/src` ends 874 bytes larger than the base. Byte counts per file are
 exact; where a file holds several items they are listed together.
 
 | Item | File | Bytes removed (net) |
@@ -90,10 +90,10 @@ added and mutation-checked), COUNTEREXAMPLE-ACCEPTED (bound pinned in a test).
 | CREW-01 | `floor` ∈ {0,1,2}; off an entered stair trip or a climb, `y === FLOORS[floor].y` | PROVED (floor), PROPERTY-TESTED (height) | proof P1; `CREW-01..04, CREW-19` |
 | CREW-02 | Queue grammar: at most one stair trip, an entered one only at the head, a replan only last; while a gait runs the head is a walk or an unentered trip | PROPERTY-TESTED | `CREW-01..04, CREW-19` |
 | CREW-03 | After the last `goTo`, the crew stops within bounded time exactly at the target, and only the newest callback reports arrival, once | PROPERTY-TESTED | `CREW-01..04, CREW-19` |
-| CREW-04 | During one walk the root never goes back; waypoint/arrival snaps are forward and at most `CREW_GAIT.arrive` (0.5 px) | COUNTEREXAMPLE-ACCEPTED | `CREW-04: the snap …`; monotonicity in `CREW-01..04` |
+| CREW-04 | During one walk the root never goes back from tick to tick; within a tick the only correction of where the walk took it is the arrival snap, at most `CREW_GAIT.arrive` (0.5 px) | COUNTEREXAMPLE-FIXED (the waypoint snap went back up to 0.89 px), PROVED (arrival snap ≤ 0.5 px), COUNTEREXAMPLE-ACCEPTED (the arrival snap can go back, ≤ 0.5 px) | proof P7; `CREW-04: a waypoint is walked through without a snap …`; monotonicity in `CREW-01..04` |
 | CREW-05 | The root's speed after a new end under way stays near the walk's own speed | COUNTEREXAMPLE-FIXED (nearer ends), ACCEPTED (farther end while the feet close) | `CREW-05: …` |
 | CREW-06 | A stair trip ends at its station without walking past it | COUNTEREXAMPLE-ACCEPTED, EXHAUSTIVE over station pairs | `CREW-06: …` |
-| CREW-07 | A CabinBrain run depends only on its injected `random` | COUNTEREXAMPLE-FIXED | `CREW-07: …` |
+| CREW-07 | A CabinBrain run depends only on its injected `random` | COUNTEREXAMPLE-FIXED | `CREW-07: the cabin brain run …`, `CREW-07: the play or social want and the idle delay …` |
 | CREW-08 | A harvest parked with the robot is always delivered; an order given meanwhile runs after it | COUNTEREXAMPLE-FIXED | `CREW-08: …` |
 | CREW-09 | At most one visit object is live; `performing` has a station | PROPERTY-TESTED | `CREW-09, CREW-10` |
 | CREW-10 | Every need and `exercise` stays in [0,100] | PROVED | proof P2; `CREW-09, CREW-10` |
@@ -105,7 +105,7 @@ added and mutation-checked), COUNTEREXAMPLE-ACCEPTED (bound pinned in a test).
 | CREW-16 | A walk held up by the robot goes on after `ROBOT_DETOUR.limit` (`moment` if the robot waits) | COUNTEREXAMPLE-ACCEPTED | `CREW-16: …` and `CREW-16 (pinned counterexample)` |
 | CREW-17 | On the stair tower only the stair traffic holds the crew | COUNTEREXAMPLE-FIXED | `CREW-17: …` |
 | CREW-18 | Writes of the crew's place from outside CrewMotion leave no walk, turn, stair registration or lounge lane behind | COUNTEREXAMPLE-FIXED (latent) | `CREW-18: …` |
-| CREW-19 | The table-access lane is only taken on deck 1, and a lounge-access errand always takes it | COUNTEREXAMPLE-FIXED (latent) | `CREW-19: …`, `CREW-01..04, CREW-19` |
+| CREW-19 | The table-access lane is only taken on deck 1, and a lounge-access errand always takes it, also when jammed stairs send it to the ladder | COUNTEREXAMPLE-FIXED (latent, twice: see the review follow-up) | `CREW-19: … also by the ladder when the stairs jam`, `CREW-01..04, CREW-19` |
 | CREW-20 | MiloWalker ends in bounded time under any halts/retargets; pose channels finite, weights in [0,1], `u` non-decreasing; at the end `remaining` is 0 | COUNTEREXAMPLE-FIXED (`remaining`), PROPERTY-TESTED (the rest) | `CREW-20, CREW-21: …` |
 | CREW-21 | `stopReach ≥ stopDistance` (the traffic never looks shorter than the stop) | PROVED | proof P5; `CREW-20, CREW-21: …` |
 | CREW-22 | A turn before a walk lasts `turnSeconds(Δ)+turnSettle`, does not restart and does not move him | PROVED | proof P6; `CREW-22: …` |
@@ -168,6 +168,17 @@ change. When `left ≤ 0` the code sets `viewYaw = yaw` itself; on the next pass
 so no second turn starts and the gait starts in the same tick. The number of ticks is
 `⌈left/dt⌉`, so the turn ends within one tick of `turnSeconds(Δ)+turnSettle`.
 
+**P7 (CREW-04, the size of a correction).** Inside `CrewMotion`, `x` is written in six places: the
+constructor; `moveAlong` (the walk's own step); the stair trip's frames and its end (on the stair
+tower, not a walk on a deck); the gait-end snap in `walkOn`, which runs only when
+`|seg.x − x| ≤ CREW_GAIT.arrive` and then sets `x = seg.x`; and the standing snap in
+`advancePlanned`, under the same guard and with no gait running. Since the review follow-up removed
+`x = seg.x` from the replan waypoint, those two guarded snaps are the only writes during a walk on a
+deck other than the step itself, and each moves `x` by exactly `|seg.x − x| ≤ 0.5 px`. Writes from
+outside the class (`beginWakeUp`, the brain's lounge seating, the page's previews) are not walk
+corrections and are covered by CREW-18. The argument says nothing about the sign of a snap; the
+sign is the accepted counterexample below.
+
 ### Counterexamples: what was fixed and how
 
 - **CREW-05** (survey: nearer end at 1.5 s → 2.17–2.22 m/s). Two causes in `milo-gait.js`. A
@@ -182,7 +193,8 @@ so no second turn starts and the gait starts in the same tick. The number of tic
 - **CREW-07.** `CrewHealth` was built without the brain's `random`, and the 2D base brain drew the
   idle delay and the play/social want from `Math.random`. The brain now passes `random` to its
   health and, when its random is not `Math.random`, redraws those two values from it. On the page
-  (`random === Math.random`) the draws are exactly as before.
+  (`random === Math.random`) the draws are exactly as before. Four study pages inject a constant
+  random, and for them the fix is a deliberate behaviour change (see the review follow-up).
 - **CREW-08.** An order during the harvest's wait (chat, a critical-health trip to the medical bed,
   a hatch repair) called `reserveForCrew` for another station, which cleared the robot's hand-over
   callback: the harvest waited for ever and the order was never run. `_go` no longer asks the
@@ -203,14 +215,26 @@ so no second turn starts and the gait starts in the same tick. The number of tic
 - **CREW-19.** A lounge-access errand given on a stair trip lost its access lane, and one given from
   another deck set the lane there (where a later errand would first walk to the lounge passage's
   x on the wrong deck). The access lane is now taken by a replan on the lounge's deck, and a
-  non-access errand off deck 1 drops a stale flag. (Unreachable from the brain today.)
+  non-access errand off deck 1 drops a stale flag. (Unreachable from the brain today.) The first
+  version of this fix lost the lane again when jammed stairs sent such an errand to the ladder; see
+  the review follow-up.
 - **CREW-20.** A walk cancelled before its first foot left the floor kept its old `target`, so
   `remaining` reported the old distance after `done`. It now ends with `target = x`.
+- **CREW-04 (waypoint).** Walking on through the lounge-exit replan waypoint, the root was put back
+  onto the waypoint after the step had passed it (up to 0.89 px backwards within the tick). The
+  route is now re-planned from where the step took him; see the review follow-up.
 
 ### Counterexamples accepted, and why
 
-- **CREW-04.** The waypoint and arrival snaps move the root forward by up to 0.5 px (1.1 cm) in one
-  tick on top of the walker's own step. It is in the direction of travel and below a centimetre.
+- **CREW-04.** When a walk ends, the root is put exactly on its end if the walker stopped within
+  `CREW_GAIT.arrive` (0.5 px, 1.1 cm) of it. That correction is at most 0.5 px by its guard (P7),
+  but it is not always forward: when Milo walks on through the lounge-exit waypoint into an end
+  just beyond it, closer than his stopping distance, the walker stops a little past the end and the
+  snap puts him back. 6,000 sampled walks on deck 1 show it in about one walk in 2,000, by up to
+  0.45 px (1 cm); the base branch shows the same (up to 0.28 px in the same samples). Not snapping
+  would leave him off the station by that much, and stopping at the waypoint first would add a
+  visible stop-and-start, so the snap stays; the test pins it at 0.5 px and allows it only as the
+  walk ends.
 - **CREW-06.** Coming out of a stair trip in stride, a station that lies closer to the trip's end
   than the stopping distance (only the smoking station, from the galley or the console) is passed
   by up to 0.45 m; Milo stops, turns on the spot and walks back. The test checks every
@@ -240,6 +264,54 @@ so no second turn starts and the gait starts in the same tick. The number of tic
   fail; the fix is in `main.js`.
 - Curtis waits up to 62 s in one of 64 soak runs (seed 14), on the base branch as well.
 
+### Review follow-up
+
+An independent review found four problems in the first version of this work. Each was reproduced
+before it was acted on.
+
+1. **CREW-19, the stair-to-ladder fallback lost the access lane (real, fixed).** The first fix
+   queued `[...planRoute(target).slice(0,-1), replan]` for a lounge-access errand from another
+   deck, but `stairsFallback` replaced the whole queue with `planRoute(target,{ladder:true})`, so
+   the replan that takes the lane was dropped. The reviewer's script showed all 26 stair routes
+   arriving with `loungeTableAccess=false`. Both now build their route with one method,
+   `routeTo(target, options)`, which ends a lounge-access errand from another deck with the replan
+   whatever the way (stairs or ladder); all 26 routes now arrive on the lane. The CREW-19 property
+   now also jams the stairs: someone stands at the entrance from a generated moment on (the check
+   while walking up, and the check before stepping on), or the stair traffic gives up near the
+   entrance once entered (`stuck`). Putting the old `stairsFallback` back fails it in both modes.
+   The statement "unreachable from the brain today" still holds for the errand itself.
+2. **CREW-07, the want draw was not covered (real, test added).** The 240 s brain traces never
+   idle the 30 s the 2D base brain waits before it asks for company. A second CREW-07 test keeps a
+   contented Milo idle for 170 s (about three wants), runs it under two different `Math.random`
+   seeds, and requires the same wants at the same times; across its seeds both `play` and `social`
+   must occur, and the idle delay after `_toIdle` must not depend on `Math.random`. Renaming the
+   `_setWant` override or the `_toIdle` override each makes it fail.
+3. **CREW-07 changes study pages that inject a constant random (real; kept as a deliberate
+   change).** `studies/cabin/study.js` passes `()=>.5`; `studies/pov/study.js`,
+   `studies/pov/windows.js` and `studies/milo/mirror-study.js` pass `()=>.9`. Their brains now draw
+   the incident time, the illness roll, the idle delay and the play/social want from that constant
+   (`()=>.5`: first incident at 2,700 s, idle delay 2.60 s, want `social`; `()=>.9`: 3,420 s,
+   3.56 s, `social`, and a roll of 0.9 never starts an illness). Only the POV study steps its brain
+   (`brain.update` is called in `main.js` and `studies/pov/study.js` only), so the cabin, windows
+   and mirror studies show no difference: their brains are built and drawn, never advanced, and
+   nothing reads those values without an update. On the POV study the differences are a constant
+   idle delay (it was 1.4–3.8 s), a call for company that is always `social` (the two kinds differ
+   only when someone answers the call, which that page cannot do), and, after 57 minutes, no
+   illness where there was a 35 % chance of a fever. That page already took its leisure and smoking
+   choices from the same constant, so it now gets the reproducibility the fix is for. Keeping the
+   old draws there would need a second random option only for study pages. The earlier report's
+   "page behaviour is unchanged" held only for `main.js`.
+4. **CREW-04, the snap's sign was not asserted (real; it also hid a defect).** Asserting the sign
+   found what the reviewer's measurement (gait ends only) could not: at the lounge-exit replan
+   waypoint the root was put back onto the waypoint after the step had already passed it, up to
+   0.89 px backwards in 196 of 600 sampled walks, with the walk going on. The net move of that tick
+   stayed forward, so the per-tick monotonicity check could not see it. The waypoint no longer
+   snaps: the route is re-planned from where the step took him, a fraction of a step past it,
+   where both lanes have the same depth. The arrival snap at a walk's end can still go back by up to
+   0.5 px (seen up to 0.45 px, on the base too); that is now stated and pinned (see CREW-04 above).
+   The test measures each correction on its own, signed along the walk's last move, and allows a
+   backward one only as the walk ends; putting the waypoint snap back fails it.
+
 ### Whole-cabin soak
 
 Script: `crew-soak.mjs` (below; production wiring as `main.js`: CabinStairs
@@ -253,8 +325,12 @@ Script: `crew-soak.mjs` (below; production wiring as `main.js`: CabinStairs
 | this branch, 16 seeds | 26.9 s | 26.7 s | 6 |
 | base, 48 seeds | 27.5 s | 27.3 s | 16 |
 | this branch, 48 seeds | 27.5 s | 27.2 s | 13 |
+| after the review follow-up, 16 seeds | 26.9 s | 26.7 s | 6 |
 
-No Milo wait reaches 60 s. Every close approach on this branch is of a kind the base also has
+After the review follow-up the 16 runs print exactly the same JSON lines as before it. A counting
+copy of the script shows the lounge-exit waypoint walked through in 4 of the 16 runs (seeds 3, 10,
+36 and 47, once each) and the stairs fallback in none, so the fallback change is covered by the
+tests only. No Milo wait reaches 60 s. Every close approach on this branch is of a kind the base also has
 (Milo–Curtis at the lounge, see above; Milo–robot while the robot crosses his lane; Milo–cat), and
 the closest Milo–robot and Milo–cat distances are larger than on the base (0.24 m against 0.16 m,
 0.08 m against 0.001 m). Individual events move in time because the walk's timing changed.

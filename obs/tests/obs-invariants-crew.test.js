@@ -8,7 +8,7 @@ import {MiloWalker} from '../src/obs/milo-gait.js';
 import {CrewMotion,CREW_GAIT,Supplies,CatRoutine,advanceCabinTraffic,ROBOT_DETOUR,FLOORS,getStation} from '../src/obs/state.js';
 import {STATIONS,LADDER_X,CABIN_AISLE} from '../src/obs/layout.js';
 import {CabinStairs} from '../src/obs/stair-traffic.js';
-import {actorWalkway} from '../src/obs/cabin-walkway.js';
+import {actorWalkway,LOUNGE_TABLE_PASSAGE} from '../src/obs/cabin-walkway.js';
 import {worldActor} from '../src/obs/curtis-traffic.js';
 import {CabinBrain} from '../src/obs/brain.js';
 import {DroidRoutine} from '../src/obs/droid-routine.js';
@@ -64,13 +64,19 @@ test('CREW-01..04, CREW-19: under any errands and holds the planned crew keeps i
 });
 
 // ---- CREW-19 (COUNTEREXAMPLE-FIXED): a lounge-access errand from another deck, or given on a stair
-// trip, takes the access lane on the lounge's deck and only there
-test('CREW-19: a lounge-access errand from anywhere arrives on the access lane, never carrying it on another deck',()=>{
-  forAll(gen.record({floor:gen.pick([0,2]),x:gen.float(160,1200),toX:gen.float(900,1100),first:gen.bool(),at:gen.float(0,20)}),({floor,x,toX,first,at})=>{
+// trip, takes the access lane on the lounge's deck and only there; also when the stairs are found
+// taken at the entrance (walking up to it, or about to step on) or jam once entered, and the
+// ladder is taken instead (stairsFallback; the reviewer's case lost the lane there)
+test('CREW-19: a lounge-access errand from anywhere arrives on the access lane, never carrying it on another deck, also by the ladder when the stairs jam',()=>{
+  forAll(gen.record({floor:gen.pick([0,2]),x:gen.float(100,1300),toX:gen.map(gen.tuple(gen.bool(),gen.float(0,1)),([near,u])=>near?160+100*u:900+200*u),first:gen.bool(),at:gen.float(0,20),
+    jam:gen.pick(['none','entrance','stuck']),jamAt:gen.float(0,8)}),({floor,x,toX,first,at,jam,jamAt})=>{
     const stairs=new CabinStairs({right:true}),actor=new CrewMotion({planned:true,floor,x});actor.stairs=stairs;
     const goal={floor:1,x:toX,loungeAccess:true};let t=0,given=!first;
+    if(jam==='entrance'){const blocked=stairs.blockedAtStart.bind(stairs);stairs.blockedAtStart=(a,trip)=>t>=jamAt||blocked(a,trip);}
+    // (jammed on the way in: the stair traffic gives up near the entrance, as STAIR_TRAFFIC.stuck does)
+    if(jam==='stuck'){const advance=stairs.advance.bind(stairs);stairs.advance=(a,want,step)=>{const r=advance(a,want,step);return t>=jamAt&&stairs.walker(a)?.t<.5?{...r,stuck:true}:r;};}
     if(first)actor.goTo({floor:1,x:200});else actor.goTo(goal);
-    while((actor.busy||!given)&&t<120){
+    while((actor.busy||!given)&&t<180){
       if(!given&&(t>=at||actor.onStairs)){given=true;actor.goTo(goal);}
       face(actor);stairs.update(dt);actor.update(dt);t+=dt;
       if(actor.loungeTableAccess&&!actor.onStairs)assert.equal(actor.floor,1,'access lane on another deck');
@@ -79,18 +85,34 @@ test('CREW-19: a lounge-access errand from anywhere arrives on the access lane, 
   },{runs:60});
 });
 
-// ---- CREW-04 (COUNTEREXAMPLE-ACCEPTED, pinned): the waypoint and arrival snaps are forward and
-// at most CREW_GAIT.arrive
-test('CREW-04: the snap onto a waypoint or the end of a walk is at most CREW_GAIT.arrive and never backwards',()=>{
-  forAll(gen.record({from:gen.float(300,1200),to:gen.float(300,1200),seat:gen.bool(.5)}),({from,to,seat})=>{
+// ---- CREW-04: within a tick the root is only ever put somewhere other than where the walk took it
+// by the arrival snap (x=seg.x when the gait ends within CREW_GAIT.arrive of its end). Each such
+// correction is measured on its own, signed along the walk's last move in the tick (moveAlong).
+// COUNTEREXAMPLE-FIXED: the replan waypoint (leaving the lounge's table-access lane) put the root
+// back onto the waypoint after the step had passed it, up to 0.89 px backwards with the walk going
+// on. COUNTEREXAMPLE-ACCEPTED, pinned: the arrival snap is at most CREW_GAIT.arrive (by its guard)
+// and is backwards when the walk could not stop short of its end, which happens walking on through
+// that waypoint into an end just beyond it (0.45 px seen in 6000 walks).
+const PASSAGE_EDGE=700+(LOUNGE_TABLE_PASSAGE.x-LOUNGE_TABLE_PASSAGE.halfWidth)/.022;
+test('CREW-04: a waypoint is walked through without a snap, and the arrival snap is at most CREW_GAIT.arrive, backwards only as a walk ends',()=>{
+  let snaps=0,largest=0,backwards=0;
+  forAll(gen.record({from:gen.float(300,1200),to:gen.map(gen.tuple(gen.bool(.3),gen.float(0,1)),([near,u])=>near?PASSAGE_EDGE+25*u:300+900*u),seat:gen.bool(.5)}),({from,to,seat})=>{
     // leaving the lounge's table-access lane goes by a replan waypoint (the survey's case)
     const actor=new CrewMotion({planned:true,floor:1,x:from});if(seat)actor.loungeTableAccess=true;actor.goTo({floor:1,x:to});
-    let t=0,worst=0;
-    while(actor.busy&&t<60){face(actor);const before=actor.x,expected=actor.gait?actor.gait.x:null;actor.update(dt);t+=dt;
+    let t=0,worst=0,last=null;
+    const snap=(x,ending)=>{if(!last||x===last.x)return;const size=(x-last.x)*last.direction;snaps++;largest=Math.max(largest,Math.abs(size));
+      assert.ok(Math.abs(size)<=CREW_GAIT.arrive+1e-9,`snapped by ${size.toFixed(3)} px`);
+      if(size<-1e-9){backwards++;assert.ok(ending,`put back ${(-size).toFixed(3)} px with the walk going on`);}};
+    const moveAlong=actor.moveAlong.bind(actor);
+    actor.moveAlong=(metres,direction)=>{snap(actor.x,false);moveAlong(metres,direction);last={x:actor.x,direction};};
+    while(actor.busy&&t<60){face(actor);const before=actor.x;last=null;actor.update(dt);snap(actor.x,!actor.gait);t+=dt;
+      // and no tick moves the root further than the walk's own speed plus one snap
       if(actor.gait||before!==actor.x)worst=Math.max(worst,Math.abs(actor.x-before)-CABIN*1.6*dt/.022);}
     assert.ok(worst<=CREW_GAIT.arrive+1e-9,`a jump of ${worst.toFixed(3)} px beyond the walk's own speed`);
     assert.equal(actor.x,to);
-  },{runs:60});
+  },{runs:80});
+  // (not vacuous: walks do end on a snap)
+  assert.ok(snaps>=30,`${snaps} snaps seen`);assert.ok(largest>0);
 });
 
 // ---- CREW-05 (COUNTEREXAMPLE-FIXED for nearer ends; a farther end given while the feet close is
@@ -155,6 +177,35 @@ test('CREW-07: the cabin brain run is a function of its injected random alone',(
   const schedule=mathSeed=>{const original=Math.random;Math.random=mulberry32(mathSeed);
     try{const brain=new CabinBrain(scene(),new CrewMotion(),{care:new Supplies(),random:mulberry32(5)});return brain.health.nextIncident;}finally{Math.random=original;}};
   assert.equal(schedule(11),schedule(22));
+});
+// (the runs above seldom idle the 30 s the 2D base brain waits before it asks for company, where it
+// draws play or social from Math.random: a contented Milo left alone asks every minute or so)
+function wantTrace(seed,mathSeed,seconds){
+  const original=Math.random;Math.random=mulberry32(mathSeed);
+  try{
+    const actor=new CrewMotion({planned:true}),care=new Supplies(),brain=new CabinBrain(scene(),actor,{care,random:mulberry32(seed)});
+    brain.health.nextIncident=Infinity;
+    const wants=[];let previous=null;
+    for(let i=0;i<seconds*60;i++){
+      for(const k of Object.keys(brain.needs))brain.needs[k]=95;brain.exercise=95;
+      face(actor);care.update(dt);actor.update(dt);brain.update(dt);
+      const kind=brain.want?.kind??null;if(kind!==previous){if(kind)wants.push(`${kind}@${(i/60).toFixed(2)}`);previous=kind;}
+    }
+    return wants;
+  }finally{Math.random=original;}
+}
+test('CREW-07: the play or social want and the idle delay are drawn from the injected random alone',()=>{
+  const kinds=new Set();
+  forAll(gen.int(1,1e6),seed=>{
+    const a=wantTrace(seed,11,170),b=wantTrace(seed,22,170);
+    assert.ok(a.length>=2,`only ${a.length} wants in 170 s`);assert.deepEqual(a,b);
+    for(const w of a)kinds.add(w.split('@')[0]);
+  },{runs:6});
+  assert.deepEqual([...kinds].sort(),['play','social'],'both wants drawn');
+  // the idle delay too
+  const delay=mathSeed=>{const original=Math.random;Math.random=mulberry32(mathSeed);
+    try{const brain=new CabinBrain(scene(),new CrewMotion(),{care:new Supplies(),random:mulberry32(9)});brain._toIdle();return brain.idleDelay;}finally{Math.random=original;}};
+  assert.equal(delay(11),delay(22));
 });
 
 // ---- CREW-08 (COUNTEREXAMPLE-FIXED): the harvest hand-over to the robot cannot be orphaned
