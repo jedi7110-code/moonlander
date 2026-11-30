@@ -37,7 +37,6 @@ function orientation(across,vertical){
   const y=vertical.clone().normalize(),x=across.clone().addScaledVector(y,-across.dot(y)).normalize(),z=new THREE.Vector3().crossVectors(x,y);
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));
 }
-function limbOrientation(a,b){return new THREE.Quaternion().setFromUnitVectors(down,b.clone().sub(a).normalize());}
 function solveLeg(leg,knee,boot,target,pole){
   const d=target.clone().sub(leg.position),length=d.length(),axis=d.clone().normalize();
   const upper=knee.position.length(),lower=boot.position.length(),angle=-hingeAngles(-length,0,upper,lower).upper;

@@ -1,4 +1,6 @@
 export const angleDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+// the two easings of the crew's motion: cubic smoothstep and quintic smootherstep, over 0..1
+export const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 export const headingEase=t=>{t=Math.max(0,Math.min(1,t));return t*t*t*(10+t*(-15+6*t));};
 
 // Seconds an ordinary turn through `delta` radians takes.

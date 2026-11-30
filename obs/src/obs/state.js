@@ -103,7 +103,7 @@ export class CrewMotion {
   constructor({floor=getStation('console').floor,x=360,walkSpeed=CREW_WALK_SPEED,climbSpeed=38*LADDER_PACE,planned=false}={}) {
     this.floor=floor;this.x=x;this.y=FLOORS[floor].y;this.walkSpeed=walkSpeed;this.climbSpeed=climbSpeed;
     this.walkDistance=0;
-    this.queue=[];this.onArrive=null;this.facing=1;this.symbol='';this.knockTime=0;this.commandVersion=0;
+    this.queue=[];this.onArrive=null;this.facing=1;this.commandVersion=0;
     this.planned=planned;this.gait=null;this.gaitDirection=1;this.turn=null;this.viewYaw=null;this.bouts=0;
   }
   // (a planned walk that has to give way to a climb or a new errand first comes to a stop)
@@ -112,8 +112,9 @@ export class CrewMotion {
   // walking a stair trip (between two decks by the left stair tower)
   get onStairs(){const s=this.queue[0];return s?.type==='stairs'&&s.entered?s:null;}
   onStairTrip(){return this.queue[0]?.type==='stairs';}
-  setSymbol(symbol){this.symbol=symbol;}
-  knock(){this.knockTime=.7;}
+  // (the 2D base brain shows a symbol over the actor and knocks: nothing in the cabin)
+  setSymbol(){}
+  knock(){}
   goTo(target,onArrive) {
     // Shared 2D brain callbacks still supply their original station objects.
     // Resolve named destinations to the 3D layout without changing the 2D data.
@@ -208,20 +209,22 @@ export class CrewMotion {
     if(this.planned)return Math.max(this.reach,1e-6);
     const s=this.queue[0],step=this.walkSpeed*Math.max(0,dt);
     if(s?.type!=='walk'||!this.curvedCrewWalk)return step;
-    const direction=Math.sign(s.x-this.x),limit=Math.min(Math.abs(s.x-this.x),step);
-    if(!limit)return 0;
+    const limit=Math.min(Math.abs(s.x-this.x),step);
+    return limit?this.walkwayDx(step,Math.sign(s.x-this.x),limit):0;
+  }
+  // px along the aisle (at most `limit`) that take `step` px of walking along the lane's
+  // curves from here. Solve the actual displacement, including tight turns at the table,
+  // rather than estimating their changing slope with one full step.
+  walkwayDx(step,direction,limit=step){
     const x=(this.x-700)*.022,from=actorWalkway(this,x).z;
     const distance=dx=>Math.hypot(dx,(actorWalkway(this,x+direction*dx*.022).z-from)/.022);
     if(distance(limit)<=step+1e-9)return limit;
-    // Solve the actual displacement, including tight turns at the table,
-    // rather than estimating their changing slope with one full step.
     let low=0,high=limit;
     for(let i=0;i<22;i++){const mid=(low+high)/2;if(distance(mid)>step)high=mid;else low=mid;}
     return low;
   }
 
   update(dt,hold=false) {
-    if(!hold)this.knockTime=Math.max(0,this.knockTime-dt);
     // (a planned walk that was being held up comes to its stop before it sets off again)
     this.heldFor=hold?CREW_GAIT.release:Math.max(0,(this.heldFor??0)-dt);
     this.advance(dt,hold||Boolean(this.planned&&this.gait?.halting&&this.heldFor>0));
@@ -244,14 +247,7 @@ export class CrewMotion {
     for(let i=1;i<=n;i++){const next=actorWalkway(this,a+(b-a)*i/n).z;sum+=Math.hypot((b-a)/n,next-z);z=next;}
     return sum;
   }
-  moveAlong(metres,direction){
-    if(!(metres>0))return;
-    const step=metres/.022,x=(this.x-700)*.022,from=actorWalkway(this,x).z;
-    const distance=dx=>Math.hypot(dx,(actorWalkway(this,x+direction*dx*.022).z-from)/.022);
-    let dx=step;
-    if(distance(step)>step+1e-9){let low=0,high=step;for(let i=0;i<22;i++){const mid=(low+high)/2;if(distance(mid)>step)high=mid;else low=mid;}dx=low;}
-    this.x+=direction*dx;
-  }
+  moveAlong(metres,direction){if(metres>0)this.x+=direction*this.walkwayDx(metres/.022,direction);}
   // which way along the aisle a stair trip sets off
   tripDirection(trip){return Math.sign(trip.frame(.2).x-trip.from.x)||1;}
   // Does the walk to this segment's end go on beyond it without stopping? (Into a stair trip,
@@ -260,12 +256,12 @@ export class CrewMotion {
     const next=this.queue[1];
     // (a trip that sets off the other way is entered from standing: stop at its start and turn)
     if(next?.type==='stairs')return !next.entered&&this.tripDirection(next.trip)===direction;
-    if(next?.type==='replan'){const target=getStation(next.target?.id)??next.target;return target?.floor===this.floor&&Math.sign(target.x-seg.x)===direction;}
+    if(next?.type==='replan')return next.target.floor===this.floor&&Math.sign(next.target.x-seg.x)===direction;
     return false;
   }
   replan(seg){
     if(seg.leaveLoungeAccess)this.loungeTableAccess=false;
-    const callback=this.onArrive;this.queue=this.planRoute(getStation(seg.target?.id)??seg.target);this.onArrive=callback;
+    const callback=this.onArrive;this.queue=this.planRoute(seg.target);this.onArrive=callback;
   }
   // One tick of a walk under way.
   walkOn(walker,seg,dt,hold){
@@ -359,8 +355,7 @@ export class CrewMotion {
     const seg=this.queue[0];if(!seg)return;
     if(seg.type==='stairs'){this.stairStep(seg,dt);return;}
     if(seg.type==='replan'){
-      if(seg.leaveLoungeAccess)this.loungeTableAccess=false;
-      const callback=this.onArrive;this.queue=this.planRoute(getStation(seg.target?.id)??seg.target);this.onArrive=callback;
+      this.replan(seg);
       if(this.walksThrough&&this.queue[0]?.type==='walk')this.advance(dt);
       return;
     }
@@ -392,7 +387,7 @@ export class CrewMotion {
 
 // A cat held by the visitor this long turns back this far along its lane
 // (kept inside the aisle, in pixels) to let him pass.
-export const CAT_GIVE_WAY=Object.freeze({after:2.5,distance:1.4,min:30,max:1370});
+const CAT_GIVE_WAY=Object.freeze({after:2.5,distance:1.4,min:30,max:1370});
 // s a cat waiting by a stair entrance waits before asking again
 const CAT_STAIR_RETRY=1;
 export class CatMotion extends CrewMotion {
@@ -645,9 +640,8 @@ export class Supplies {
     this.delivery=null;this.deliveryCount=0;this.lastDelivery=null;this.onPhase=null;this.onDeliver=null;
     this.catBowl=0;
   }
-  has(type){return type==='music'||this.supplies[type]>0;}
-  take(type){if(type==='music')return true;if(!this.has(type))return false;this.supplies[type]--;if(type==='food')this.preparedMeals=0;return true;}
-  fillCatBowl(){if(this.catBowl>0||!this.take('catfood'))return false;this.catBowl=1;return true;}
+  has(type){return this.supplies[type]>0;}
+  take(type){if(!this.has(type))return false;this.supplies[type]--;if(type==='food')this.preparedMeals=0;return true;}
   eatCatFood(){if(this.catBowl>0){this.catBowl--;return true;}return this.take('catfood');}
   get depleted(){return Object.keys(this.capacity).some(type=>!this.has(type));}
   get needsDelivery(){return Object.keys(this.capacity).some(type=>this.supplies[type]<this.capacity[type]);}

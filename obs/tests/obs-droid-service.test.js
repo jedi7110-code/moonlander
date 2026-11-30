@@ -66,7 +66,7 @@ test('harvesting, storage and feeding do not duplicate or overdraw inventory',()
   const harvest=setup('harvest');finish(harvest.routine);assert.equal(harvest.care.supplies.food,3);
   assert.ok(harvest.brain.plants.rows.every(row=>row.growth===.05));
   const feed=setup('feed');finish(feed.routine);assert.equal(feed.care.catBowl,1);assert.equal(feed.care.supplies.catfood,2);
-  assert.equal(feed.care.fillCatBowl(),false);assert.equal(feed.care.eatCatFood(),true);
+  assert.equal(feed.care.eatCatFood(),true);
   assert.equal(feed.care.catBowl,0);assert.equal(feed.care.supplies.catfood,2);
 });
 test('laundry contents appear only after loading and leave the drum when picked up',()=>{

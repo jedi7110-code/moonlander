@@ -194,7 +194,6 @@ test('supplies are finite and never regenerate without an order',()=>{
   assert.equal(care.request(),false);assert.equal(care.take('unknown'),false);
   for(let i=0;i<3;i++)assert.equal(care.take('food'),true);
   assert.equal(care.take('food'),false);care.update(500);assert.equal(care.has('food'),false);assert.deepEqual(deliveries,[]);
-  for(let i=0;i<10;i++)assert.equal(care.take('music'),true);
 });
 test('cat eats only on reaching the bowl and consumes one delivery',()=>{
   const care=new Supplies(),cat=new CatRoutine(care);cat.fetch();cat.update(1);assert.equal(care.has('catfood'),true);

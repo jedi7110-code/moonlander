@@ -36,8 +36,7 @@ export function sampleGrooming(seconds){
     // Finish the approach, then turn with small planted steps at the mirror.
     yaw:t<46?Math.PI+Math.PI/2*headingEase((t-4)/1.5):Math.PI*1.5+Math.PI/2*headingEase((t-46)/2),
     moving:(t>0&&t<4)||(t>48&&t<52),
-    walkWeight:s(t,0,.65)*(1-s(t,3.2,4))+s(t,48,48.65)*(1-s(t,51.2,52)),
-    walkDistance:(.78-VANITY.z)*(enter+leave),gait:t<4?entering.gait:t>48?leaving.gait:null,done:t===52};
+    gait:t<4?entering.gait:t>48?leaving.gait:null,done:t===52};
 }
 
 export function createVanity(m,metals){

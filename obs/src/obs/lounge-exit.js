@@ -3,6 +3,7 @@ import {LOUNGE_SEAT,LOUNGE_ACCESS,CABIN_AISLE,getStation} from './layout.js';
 import {hingeAngles} from './gym.js';
 import {applyAuthoredMiloTurn} from './milo-turn.js';
 import {solveHingeArm} from './arm-ik.js';
+import {headingEase} from './heading.js';
 
 export const LOUNGE_EXIT_SECONDS=8;
 export const LOUNGE_ENTRY_SECONDS=8;
@@ -23,11 +24,10 @@ export function applyLoungeEntry(root,entry){
   for(const prop of ['tablet','phones','toy'])root.userData.leisure[prop].visible=false;
 }
 const smooth=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
-const ease=t=>{t=THREE.MathUtils.clamp(t,0,1);return t*t*t*(10+t*(-15+6*t));};
 // Alternate the leading foot and the following foot. Each planted foot stays
 // still while the other takes a short lateral step; neither crosses the other.
 function passageSteps(age,start,end,count,from,to){
-  const p=THREE.MathUtils.clamp((age-start)/(end-start),0,1)*count,index=Math.min(count-1,Math.floor(p)),u=p===count?1:p-index,s=ease(u);
+  const p=THREE.MathUtils.clamp((age-start)/(end-start),0,1)*count,index=Math.min(count-1,Math.floor(p)),u=p===count?1:p-index,s=headingEase(u);
   const first=to.x<from.x?-1:1,span=to.clone().sub(from).multiplyScalar(2/count);
   const feet=[-1,1].map(side=>{
     const order=side===first?0:1,done=Math.max(0,Math.ceil((index-order)/2)),swing=index%2===order;

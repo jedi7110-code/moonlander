@@ -32,6 +32,7 @@
 import {sampleWalk,applyMocapSample,miloWalkData} from './mocap-walk.js';
 import {updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
+import {smooth,headingEase} from './heading.js';
 
 export const MILO_GAIT=Object.freeze({
   // step length = the cycle's step x (speed / the cycle's speed)^stepPower
@@ -76,7 +77,6 @@ export const MILO_GAIT=Object.freeze({
   naturalStep:miloWalkData.cycleDistance/2,
 });
 
-const smooth=x=>{const t=Math.min(1,Math.max(0,x));return t*t*(3-2*t);};
 const smoothArea=x=>{const t=Math.min(1,Math.max(0,x));return t*t*t-t*t*t*t/2;};      // integral of smooth from 0
 const lerp=(a,b,t)=>a+(b-a)*t;
 const other=foot=>foot==='Left'?'Right':'Left';
@@ -167,16 +167,14 @@ function stepShape(count,gait,vary){
 // together to standing with the feet together. `speed` is the long-walk
 // (cruising) speed in m/s.
 //   first      the foot that takes the first step
-//   stepLength steady step length to aim for (default: natural for the speed reached)
-//   bout       false: reach `speed` however short the walk
 //   vary       seed of the step-to-step variation, or false for none
 // In the plan, `footfalls` are where the feet land (m): [0] and [1] are the two
 // feet standing at the start (the first foot, then the other), the last two are
 // both feet at the end, and `count` steps lie between.
-export function planMiloWalk(distance,speed,{first='Left',stepLength=null,bout=true,vary=1,data=miloWalkData,gait=MILO_GAIT}={}){
+export function planMiloWalk(distance,speed,{first='Left',vary=1,data=miloWalkData,gait=MILO_GAIT}={}){
   if(!(distance>0)||!(speed>0))throw new Error('planMiloWalk needs a distance and a speed');
   const cycle=analyse(data),C=cycle.C,second=other(first);
-  const cruise=bout?boutSpeed(distance,speed,gait):speed,aim=stepLength??naturalStepLength(cruise,gait);
+  const cruise=boutSpeed(distance,speed,gait),aim=naturalStepLength(cruise,gait);
   // number of steps whose steady length comes closest to the one aimed for
   let best=null;
   for(let count=1;count<=Math.ceil(distance/aim)+3;count++){
@@ -376,7 +374,7 @@ export function poseMiloGait(root,state,{swing=true,breath=0,data=miloWalkData,g
 // MiloWalker follows a plan a tick at a time and can be given a new end while
 // it is under way: the footfalls already on the floor stay, the ones to come
 // are planned anew, and what changes in the pose is taken up over a moment.
-export const MILO_WALKER=Object.freeze({
+const MILO_WALKER=Object.freeze({
   blend:.25,         // s over which a change of plan is taken up
   weightRate:5,      // the walk weight changes at most this fast (1/s)
   brake:.55,         // the hips come to rest over this share of the way they would have gone on at their speed
@@ -388,7 +386,6 @@ export const MILO_WALKER=Object.freeze({
   plainSteps:2.2,    // steps on both sides of the place where the plain cycle takes over that are the cycle's own
 });
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-const smoother=x=>{const t=clamp(x,0,1);return t*t*t*(10+t*(-15+6*t));};
 
 function stopShape(n,gait){const shape=new Array(n).fill(1);if(n>=2)shape[n-1]=gait.lastStep;if(n>=3)shape[n-2]=gait.beforeLast;return shape;}
 // Steps that bring the walk to rest `gap` metres beyond the planted foot. The step under way
@@ -587,7 +584,7 @@ export class MiloWalker{
   }
   // The pose state of this moment (the plan's, and what is left of an earlier plan's).
   compose(){
-    const P=this.plan,g=P.gait,o=this.offsets,w=o?1-smoother(o.age/MILO_WALKER.blend):0;
+    const P=this.plan,g=P.gait,o=this.offsets,w=o?1-headingEase(o.age/MILO_WALKER.blend):0;
     const raw=stateAt(P,this.u,this.rate,this.walk),plain=clamp(this.at(P.plain)+(o?o.plain*w:0),0,1);
     // (in the plain cycle the root is not at the hips: they go a little ahead of it and behind it in each step)
     const forward=plain*raw.sample.Hips.z,x=raw.x-forward;
