@@ -1,0 +1,317 @@
+# Cabin motion invariants (cross-actor)
+
+These are the rules that the four moving actors (Milo, Curtis, the droid and Lucy) must keep
+**towards each other** when the whole cabin runs in its production configuration. The other
+motion areas are checked against them. `scripts/motion-soak.mjs` checks every rule on every
+fixed 1/60 s tick, and `tests/obs-cabin-invariants.test.js` is a short version of it that runs in
+the test suite.
+
+## How the soak runs the cabin
+
+The soak builds the cabin the way `src/obs/main.js` does: lines 58-64 and 117, then 386-409. It
+uses `CabinStairs({right:true})`, `CrewMotion({planned:true})`,
+`CatRoutine(care,{turns:true,mouseChase:true})`, `CabinBrain` with a scene stub, `DroidRoutine`,
+and `CurtisRoutine({planned:true})` with the stairs and the shared `cabinBodies`. Each tick does
+what the fixed step at main.js:476-481 does, in the same order:
+
+1. the opening mouse check;
+2. `stairs`, `care` and `airlock` update;
+3. `curtis.update`;
+4. `actor.waitingForVisitor = curtis.blocksCrew(...)`, then `actor.waitingForDroid = droid.blocksCrew(...)`;
+5. `advanceCabinTraffic`;
+6. `brain`, `droid` and `soundEvents` update;
+7. the brain's delayed-call timers.
+
+The soak has to stand in for some things the browser normally supplies:
+
+- **Randomness.** `Math.random` is replaced by a seeded generator for the whole run. The same
+  generator is also passed to `CatRoutine`, `CabinBrain`, `CurtisRoutine` and
+  `CabinSoundEvents`. In production all of these default to `Math.random`, so this still gives a
+  single random stream, as production has.
+- **Start-up.** The scene is activated at t=0: `brain.beginWakeUp({waitForActivation:true})`
+  then `releaseOpeningSleep()`. Curtis is `ready` at once, with no model download. The startup
+  lighting counts as done, and Lucy's run rig exists from t=0, so the opening mouse can appear as
+  it does in production.
+- **The renderer's feedback.** The only state the view writes back that affects motion is the
+  facing it reports (`actor.viewYaw` at view.js:486, `routine.viewYaw` at curtis-view.js:103).
+  The soak replaces it with the yaw the figure turns toward (characters.js:248), without the
+  view's smoothing. The turn-before-walk timings are therefore close to production but not
+  identical. `--no-view-yaw` leaves this out.
+- **Audio.** Audio is a silent stub. `CabinSoundEvents` still runs and still draws its random
+  numbers.
+
+Each actor's position is the one the traffic code itself uses:
+
+| Actor | Position used |
+| --- | --- |
+| Milo | `worldActor` with `crewDepth` (the smoking depth); the lounge pose from `loungeWorldPose` while he lounges |
+| Curtis | `trafficPosition` (his position plus the side-step `passOffset`) |
+| The droid | `position` |
+| Lucy | `worldCat` plus her `elevation` |
+| Any walker on a stair trip | its stair position, `stairs.position(walker)` |
+
+Some actors are left out of the checks at some times:
+
+- Curtis is absent while he is not `active`.
+- The droid is absent while it is docked.
+- Lucy is absent while she is hidden in a wall passage or during the scripted bunk wake-up.
+
+### Running and replaying
+
+```
+node scripts/motion-soak.mjs --seeds 1..32 --minutes 30          # summary table (parallel by seed)
+node scripts/motion-soak.mjs --seeds 1..32 --minutes 30 --json   # full result, with the first and worst counterexample per seed
+node scripts/motion-soak.mjs --seeds 11 --minutes 3 --trace 139..141 --every .0166667
+                                                                 # replay one seed and print every actor each tick in a window
+node --test tests/obs-cabin-invariants.test.js                   # short version, under 60 s
+```
+
+A counterexample is identified by its seed and its time. The run is deterministic: the test
+checks that one seed gives the same result twice. Run with `--trace` from a few seconds before
+the reported time to watch the counterexample happen.
+
+## The invariants
+
+Each check records one *episode* for each uninterrupted run of ticks in which a rule fails. For
+every episode it keeps the first counterexample and the worst one.
+
+The status column gives the result of 32 seeds × 30 minutes (seeds 1..32). The longer
+32 × 120-minute run is described [further down](#longer-runs-32-seeds--120-minutes).
+
+| Id | Statement | Bound and its source | Status (32 × 30 min) |
+| --- | --- | --- | --- |
+| EXCEPTION | No tick throws. | — | holds |
+| NAN | Every position (all four actors), every brain need, Lucy's needs, the clocks, the droid's battery and yaw, and Milo's and Lucy's headings stay finite. | — | holds |
+| WAIT-60 | No actor keeps a waiting flag up for more than 60 s in a row (see [what counts as waiting](#what-counts-as-waiting)). | 60 s; the cabin traffic test uses 45 s for a mutual hold | holds; longest: Lucy 57.9 s (seed 28, t=472.6 s), Curtis 49.7 s, droid 31.9 s, Milo 28.0 s |
+| STALL-60 | An actor with somewhere to go does not stay within 5 cm of one point for more than 60 s (see [what counts as somewhere to go](#what-counts-as-somewhere-to-go)). This also catches a hold that flickers on and off every tick, which WAIT-60 cannot see. | 60 s, 5 cm | holds; longest: Lucy 59.8 s (seed 28, t=472.7 s), Curtis 50.3 s, Milo 28.8 s, droid 15.5 s |
+| MUTUAL-HOLD | Two actors never hold each other at the same time for longer than the pair allows (see [the pairs](#mutual-hold-pairs)). | Milo/Lucy 0 s and droid/Lucy 0 s (state.js:571-572, survey CM-09); Milo/Curtis 45 s (obs-curtis-cabin-traffic); Milo/droid 10 s (`ROBOT_DETOUR.limit`); droid/Curtis 45 s; Lucy/Curtis 45 s | holds; longest: Milo/Curtis 0.7 s |
+| CLEARANCE | Two bodies on the same level (height difference under 1.0 m) keep a minimum horizontal centre-to-centre distance, which depends on the pair (see [the allowances](#clearance-allowances)). | per pair | **fails for Milo/Lucy** (5 seeds); every other pair holds |
+| TELEPORT | No body moves further in one tick than its speed allows (see [the step bounds](#teleport-step-bounds)). | per actor | **fails for Lucy** (6 seeds); Milo, Curtis and the droid hold |
+| LADDER-MUTEX | Any two ladder users have remaining vertical sweeps that do not conflict (`ladderPathsConflict` is false, so they are at least `LADDER_BODY_CLEARANCE` = 2.10 m apart). Curtis and the droid never climb without a claim (`step.kind==='climb' && age>0` implies `ladderClaim`). Milo holds no claim; he counts as a user from the moment he may set off along a climb (`climbing`, and either he is off the deck or not held by Curtis or the droid). | ladder-traffic.js | holds |
+| STAIR-SPACING | On one tower, a walker never comes closer than `STAIR_TRAFFIC.clearance` (1.0 m, or 0.7 m with Lucy) minus 5 cm to the walker in front of it going the same way in its lane (`across < width` 0.42 m, height difference under 1.2 m). This does not apply once either walker has been waiting for `patience` (20 s). | stair-traffic.js:33,152 | holds; closest gap 0.697 m (two walkers with Lucy, seed 4) |
+| VISIT-FINISH | Every pending movement ends within its bound (see [the bounds](#visit-bounds)). | 600 s for a Curtis visit and a droid job; 300 s for a Milo trip and a Lucy trip | holds; longest: Curtis visit 323 s, droid job 265 s, Lucy trip 142 s, Milo trip 79 s |
+
+### What counts as waiting
+
+| Actor | Waiting when |
+| --- | --- |
+| Milo | he is busy and any of `waitingForHatch`, `waitingForCat`, `waitingForDroid`, `waitingForVisitor`, `waitingForStairs` or `stairWaiting` is set, or his stair walker is waiting |
+| Curtis | he is active and `waiting` is set, or his stair walker is waiting |
+| The droid | it is undocked and `waiting` is set, or its stair walker is waiting |
+| Lucy | `waitingForCrew`, `waitingForDroid` or `visitorHold > 0` is set, she has a `stairWait`, or her stair walker is waiting |
+
+### What counts as somewhere to go
+
+| Actor | Has somewhere to go when |
+| --- | --- |
+| Milo | `busy` |
+| Curtis | active, with a `walk`, `stairs` or `climb` step |
+| The droid | undocked, with a `walk`, `stairs` or `climb` step |
+| Lucy | `busy`, not hidden, and not in the bunk wake-up |
+
+### Mutual-hold pairs
+
+Each pair is "holding each other" when the condition below is true in the same tick. The code
+attributes each of these holds to that particular other actor.
+
+| Pair | Both conditions true at once |
+| --- | --- |
+| Milo/Lucy | `actor.waitingForCat` and `cat.waitingForCrew` |
+| Droid/Lucy | `droid.waitingForCat` and `cat.waitingForDroid` |
+| Milo/Curtis | Milo is busy and `waitingForVisitor`, and Curtis is `waiting` |
+| Milo/droid | Milo is held by the droid (`waitingForDroid`, or `robotWait > 0`), and the droid is `waiting` with `crewWait > 0` |
+| Droid/Curtis | `curtis.blocksDroid(droid)`, the droid is `waiting`, and Curtis is `waiting` |
+| Lucy/Curtis | Lucy has `visitorHold > 0` and Curtis is `waiting` |
+
+### Clearance allowances
+
+The checks leave out:
+
+- anyone on the ladder;
+- Curtis in a seat step (`sit`, `relax` or `stand`) when paired with Milo or Lucy, because they
+  share the sofa;
+- Milo lounging with Lucy on the sofa.
+
+| Pair | Minimum distance | Source |
+| --- | --- | --- |
+| Milo/Curtis | 0.45 m | the "short of touching" allowance at curtis-routine.js:563-566; the nominal `CREW_CLEARANCE` is 0.72 m |
+| Milo/droid | 0.40 m | `ROBOT_DETOUR.brush`, and the droid's arm's-length stop with `robotWait` at droid-routine.js:346 |
+| Droid/Curtis | 0.63 m | `blocksDroid` uses 0.64 m; obs-curtis-traffic tests use ≥ 0.63 m |
+| Milo/Lucy, droid/Lucy, Lucy/Curtis | 0.38 m | `STAIR_TRAFFIC.body.cat`, the only body distance documented for the cat |
+
+Closest distances seen in 32 × 30 min:
+
+| Pair | Closest | Allowance |
+| --- | --- | --- |
+| Milo/Curtis | 0.713 m | 0.45 m |
+| Milo/droid | 0.422 m | 0.40 m |
+| Droid/Curtis | 0.640 m | 0.63 m |
+| Droid/Lucy | 0.640 m | 0.38 m |
+| Lucy/Curtis | 0.620 m | 0.38 m |
+| Milo/Lucy | **0.145 m** | 0.38 m |
+
+### TELEPORT step bounds
+
+Each bound is about twice the actor's fastest authored speed:
+
+| Actor | Bound per tick | Fastest authored speed | Largest step seen |
+| --- | --- | --- | --- |
+| Milo | 0.045 m | about 1.6 m/s, survey CREW-05 | 0.031 m |
+| Curtis | 0.045 m | about 2 m/s, survey CUR-CONT | 0.032 m |
+| The droid | 0.035 m | — | 0.015 m |
+| Lucy | 0.075 m | `RUN_SPEED` 2.64 m/s plus 0.06 m/tick in y and z, survey CM-02 | **1.389 m** |
+
+These moves are not checked, because a pose rather than the body position carries them, or
+because the actor appears or disappears:
+
+- Milo's and Curtis's ladder climbs;
+- Curtis's seat steps (`sit`, `relax`, `stand`);
+- Lucy appearing or hiding, and Curtis arriving or leaving.
+
+### Visit bounds
+
+| Movement | Bound | Counted while |
+| --- | --- | --- |
+| A Curtis visit | 600 s | he is `active` |
+| A droid job | 600 s | it is undocked |
+| A Milo trip | 300 s | he is `busy` |
+| A Lucy trip | 300 s | she is `busy` (not during the bunk wake-up) |
+
+## Failing today
+
+### CLEARANCE Milo/Lucy: Lucy leaves the bowl past Milo's feet
+
+This fails in 5 of 32 seeds:
+
+| Seed | Time | Distance |
+| --- | --- | --- |
+| 11 | 140.333 s | 0.145 m (worst) |
+| 16 | 733.717 s | 0.252 m |
+| 29 | 776.4 s | 0.231 m |
+| 10 | 864.75 s | 0.357 m (first at 864.4 s, 0.379 m) |
+| 27 | 915.717 s | 0.299 m |
+
+Every case is the same. Lucy stands at the bowl (world x −7.883, depth −0.20), behind the crew
+aisle in the galley corner. Milo walks along the aisle at depth 0.78 and comes to a stop close
+by: in seed 11 he stops at x −8.029. Then she starts her depth step back to her lane at 2.20.
+
+Her crossing counts as already in progress from the start (`crossing.active` is true because
+`z < catZ - .08`, state.js:494). So it holds Milo (`waitingForCat`) but never holds her: she
+waits only for a crossing that is not yet active (state.js:571). She therefore walks across the
+aisle through the place where he stands.
+
+The bowl's exemption from the crossing check (`atBowl`, state.js:509) lets him walk up to her
+while she eats. Nothing stops her from leaving while he stands there.
+
+Replay:
+
+```
+node scripts/motion-soak.mjs --seeds 11 --minutes 3 --trace 139..141 --every .0166667
+```
+
+The test file has this as a `test.todo`, which runs the counterexample.
+
+### TELEPORT Lucy: the sofa hop snaps her back to the hop point
+
+This fails in 6 of 32 seeds:
+
+| Seed | Time |
+| --- | --- |
+| 24 | 775.55 s |
+| 16 | 872.583 s |
+| 26 | 1326.8 s |
+| 13 | 1720.783 s |
+| 2 | 1733.15 s |
+| 20 | 1739.433 s |
+
+Every case is the same jump: 1.389 m in one tick, from (8.11, 3.392, 0.89) to
+(6.722, 3.422, 0.872).
+
+Curtis held Lucy on the way to the sofa. After `CAT_GIVE_WAY.after` (2.5 s), she was given a
+give-way walk of 1.4 m (state.js:550-554). The queued depth step and hop were left as they were,
+and they assume she stands at `CAT_SOFA.floorX` (1005 px). She steps in at 1068.6 px, and the
+hop flight interpolates from `floorX` (state.js:579-581). The first flight frame therefore puts
+her back by 63 px.
+
+This is the survey's CM-01/CM-02.
+
+Replay:
+
+```
+node scripts/motion-soak.mjs --seeds 24 --minutes 13 --trace 774..776
+```
+
+The test file has this as a `test.todo`, which runs seed 2 for 29 minutes.
+
+## Longer runs (32 seeds × 120 minutes)
+
+These runs were made with `node scripts/motion-soak.mjs --seeds 1..32 --minutes 120`. Each seed
+took 50-90 s of wall time with all cores in use. They turn up failures that 30 minutes
+does not reach:
+
+| Invariant | Seeds | Episodes | Worst |
+| --- | --- | --- | --- |
+| EXCEPTION, NAN, LADDER-MUTEX | — | 0 | still hold |
+| CLEARANCE milo-cat | 19 | 25 | 0.016 m (seed 4, t=5980.117 s) |
+| CLEARANCE milo-droid | 25, 26 | 2 | 0.138 m (seed 25, t=2497.65 s) |
+| TELEPORT cat | 12 | 16 | 1.389 m every time |
+| STAIR-SPACING (Lucy behind Milo) | 3, 10 | 2 | 0.367 m against 0.65 m (seed 3, t=4640.433 s) |
+| WAIT-60 / STALL-60 | 4, 6, 25, 29 | 7 | 1320 s (seed 6) |
+| MUTUAL-HOLD droid-curtis, milo-curtis | 6 | 2 | 1320 s |
+| VISIT-FINISH (Curtis, droid, Milo) | 6 | 3 | Curtis visit open 1553.7 s at the end of the run |
+
+The failures found in the longer runs:
+
+1. **Droid/Curtis deadlock at the deck-0 rear-room doorway (seed 6).** From t≈5879.5 s until the
+   end of the run, nobody moves. Curtis is walking out of the rear room at (-1.880, 6.784, 0.851).
+   The droid stands on its lane at (-2.006, 6.784, 1.480), going to the bowl with food. Their
+   centres are 0.640 m apart, which is exactly `blocksDroid`'s radius. Curtis holds for the droid
+   (it is an obstacle of r 0.64), and `curtis.blocksDroid` holds the droid. Neither ever moves.
+   Milo arrives later and is held behind Curtis (`waitingForVisitor`). The droid's job and
+   Curtis's visit never finish.
+   - Survey's DROID-CURTIS-GAP holds, at exactly 0.640 m, but the pair can lock at that distance.
+   - The Curtis/droid mutual hold (limit 45 s) first fails at t=5924.517 s.
+   - Replay: `node scripts/motion-soak.mjs --seeds 6 --minutes 99 --trace 5875..5885`.
+2. **The droid walks through Milo at the deck-2 rear-room doorway.** Seed 25 at t=2497.65 s:
+   0.138 m. Seed 26 at t=3122.95 s: 0.257 m. In both, the droid walks the depth walk at x −1.88
+   across the crew lane. Milo stands there, held for the stairs. This is the survey's
+   DROID-MILO-CLEARANCE: after `crewWait` reaches 1.5 s, the droid walks on whatever the distance,
+   because a held Milo counts as "not going to move".
+   - Replay: `node scripts/motion-soak.mjs --seeds 25 --minutes 42 --trace 2485..2498`.
+3. **Milo/Lucy clearance also fails at the foot of the left stair tower on deck 1.** This is
+   separate from the bowl case. Seed 23 at t=4541.367 s: 0.109 m, with Milo held for the stairs
+   at x −12.15 and Lucy walking at x −12.04. Seed 1 at t=3982.867 s: 0.331 m, with Milo smoking
+   at the ledge at x −11.75 and Lucy passing at depth 0.29. The bowl case recurs in 17 more seeds,
+   down to 0.016 m (seed 4, t=5980.117 s).
+4. **STAIR-SPACING: Lucy behind Milo in one lane.** Seed 3 at t=4640.433 s: 0.367 m against
+   0.65 m. Seed 10 at t=6343.167 s: 0.525 m. In both, Milo is on a deck-1 or deck-2 trip by the
+   left tower.
+   - Replay: `node scripts/motion-soak.mjs --seeds 3 --minutes 78 --trace 4639..4641 --every .0166667`.
+5. **Long one-sided waits that end by themselves.** These are not mutual. They are bounded only
+   by the other actor's activity (survey CM-28):
+   - Lucy waits 119.8 s at the bowl crossing while Milo stands at the plant during a harvest
+     delivery (seed 29, t≈4688-4808 s). The same thing happens for 60 s in seed 6 at t≈3754 s.
+   - Curtis waits 106.2 s near the sofa at (6.507, 3.392, 1.294) with Lucy resting in her lane
+     beside him (seed 25, t≈2285-2391 s). The cause has not been diagnosed.
+   - Curtis waits 60.65 s at the top of the ladder for his first climb while Milo is walking on
+     deck 1 (seed 4, t≈2899-2960 s). This is just over the bound.
+
+The survey's CUR-MILO-LIVELOCK and CUR-STOP-BOUND did not occur in these 32 × 120 minutes.
+STALL-60 and VISIT-FINISH would report either of them. CUR-MILO-CLEARANCE also did not occur:
+the closest Milo/Curtis distance was 0.649 m.
+
+## Survey findings this harness has to catch
+
+These were reported by the unit surveys. Their seeds come from survey scripts whose
+construction order differs from production (no opening-mouse draw, no airlock, no sound events,
+no timers, no view facing), so their seeds do not carry over to this harness.
+
+| Survey id | Checked here as |
+| --- | --- |
+| CUR-MILO-LIVELOCK (survey seed 23: the two-tick alternation next to the sofa) | STALL-60 for Milo and Curtis. WAIT-60 and MUTUAL-HOLD reset every tick in an alternation. Not seen in 32 × 120 min. |
+| CUR-MILO-CLEARANCE (survey seed 15, t≈6107 s, 0.343 m) | CLEARANCE milo-curtis, against 0.45 m. Not seen; the closest is 0.649 m. |
+| DROID-MILO-CLEARANCE (a unit repro: an idle Milo at the rear-room doorway, 0.005 m) | CLEARANCE milo-droid, against 0.40 m. Holds in 32 × 30 min (closest 0.422 m). **Reproduced** in 120-minute runs: seed 25, 0.138 m. |
+| CUR-STOP-BOUND / CUR-LIVENESS-VISIT (survey seed 11, t≈5434 s) | VISIT-FINISH for Curtis (600 s) and STALL-60. The runaway was not seen. VISIT-FINISH does fail, through the new droid/Curtis deadlock (seed 6). |
+| CM-01 / CM-02 (the sofa hop jump) | TELEPORT cat. Reproduced here. |
+| CM-09 (no mutual crew/cat or droid/cat wait) | MUTUAL-HOLD with a bound of 0 s. Holds. |
+| LADDER-MUTEX | LADDER-MUTEX. Holds. |
