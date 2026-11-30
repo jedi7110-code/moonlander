@@ -30,7 +30,7 @@ test('the visitor walks the stair tower from the lounge deck to the rear room an
   });
   assert(used,'used the stairs between decks');assert(inRoom,'reached the rear room');
   assert.equal(climbs,2,'the shaft only to come in and to leave');
-  assert(!c.active,'visit finished');assert.equal(stairs.count,0);
+  assert(!c.active,'visit finished');assert.equal(stairs.walkers.size,0);
   assert(maxStep<.08,`continuous (${maxStep.toFixed(3)} m/frame)`);
 });
 

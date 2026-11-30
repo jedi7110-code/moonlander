@@ -24,8 +24,9 @@ export const STAIR_TOWER=Object.freeze({
   innerLeft:STAIRS.outerLeft+.065, // inner face of the outer wall lining
 });
 const DECK_HEIGHT=STAIRS.rise*20;
-// Heights of a tower serving `levels` decks from the bottom one: its decks,
-// the top of its walls and the ceiling over its top deck. The full tower
+// Heights of a tower serving `levels` decks from the bottom one: its decks
+// and the ceiling over its top deck (its linings, ribs and columns end there
+// too). The full tower
 // reaches the cabin roof; a two-deck tower (the right one) ends under the
 // operations deck, whose floor slab becomes its roof.
 function towerLevels(levels){
@@ -34,9 +35,7 @@ function towerLevels(levels){
   // The walls end under the roof (cabin roof / deck slab), never inside it:
   // faces of two parts in one plane flicker when the camera moves.
   const ceiling=full?10.18:roofFloor-.33;
-  return {deckY,topLevel,topY:topLevel*DECK_HEIGHT,full,roofFloor,
-    wallTop:ceiling,  // linings, ribs and columns end here
-    ceiling};         // underside of the roof
+  return {deckY,topLevel,topY:topLevel*DECK_HEIGHT,full,roofFloor,ceiling};
 }
 
 // Unbatched tower, for a ship builder that batches its whole static root.
@@ -44,7 +43,7 @@ function towerLevels(levels){
 // LEVEL 2 only (built on the left and mirrored to the right end).
 export function createStairTowerGroup(materials,{levels=3}={}){
   const root=new THREE.Group();root.name=levels===3?'Left pressure stair tower / 20 risers per deck':'Two-deck pressure stair tower / 20 risers per deck';
-  const {deckY:DECK_Y,topLevel,topY,full,wallTop,roofFloor}=towerLevels(levels);
+  const {deckY:DECK_Y,topLevel,topY,full,ceiling:wallTop,roofFloor}=towerLevels(levels);
   // A deck: structure with the walking surface on top of it (stacked, not
   // sunk into it, and a few millimetres inside its edges where they show).
   const slab=(x0,x1,y,z0,z1,name)=>{
@@ -175,7 +174,7 @@ export function createStairTowerGroup(materials,{levels=3}={}){
 // Industrial fit-out: ribs, seams, pipe and cable runs and caged wall lamps.
 // Everything stays outside the walking paths (stair flights, turn landings and
 // the entrance arcs reach z>-1.09 and x>-17.2).
-function addTowerServices(root,m,levels=3){
+function addTowerServices(root,m,levels){
   const {rise,outerLeft,right,left}=STAIRS;
   const {rearWallZ:wall,innerLeft,deckFront}=STAIR_TOWER;
   const {deckY:DECK_Y,topLevel,ceiling:top}=towerLevels(levels),turnLandings=DECK_Y.slice(0,topLevel).map(y=>y+rise*10);
@@ -263,7 +262,7 @@ function addTowerServices(root,m,levels=3){
 const TUBE_LIGHT=Object.freeze({length:1.0,tubeZ:.10,guardZ:.05,guardRadius:.10,hoops:8});
 let hoopGeometry=null;
 const HOOP_BASIS=new THREE.Matrix4().makeBasis(new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,1),new THREE.Vector3(1,0,0));
-export function guardedTubeLight(parent,m,lens,{upright=false}={}){
+function guardedTubeLight(parent,m,lens,{upright=false}={}){
   const {length,tubeZ,guardZ,guardRadius,hoops}=TUBE_LIGHT,capX=length/2-.035,guardHalf=capX-.075;
   const group=new THREE.Group();group.name='Stair tower guarded tube light';parent.add(group);
   box(group,m.dark,0,0,.022,length,.14,.044).name='Tube light wall channel';
@@ -293,58 +292,42 @@ export function openCabinLeft(ship){return openStairTowerWall(ship.staticMesh);}
 // at the right end of LEVEL 3 and LEVEL 2. LEVEL 1 ends there in the airlock,
 // so the tower stops under it. Batched geometry is re-wound for the mirror
 // (materials.js batchStatic).
-export const RIGHT_STAIR_TOWER=Object.freeze({levels:2,floors:[1,2],cabinEdgeX:-STAIR_TOWER.cabinEdgeX});
 export function createRightStairTowerGroup(materials){
   const root=new THREE.Group();root.name='Right pressure stair tower / LEVEL 3 to LEVEL 2';
-  root.scale.x=-1;root.add(createStairTowerGroup(materials,{levels:RIGHT_STAIR_TOWER.levels}));
+  root.scale.x=-1;root.add(createStairTowerGroup(materials,{levels:2}));
   return root;
 }
-// Remove the right end wall below the operations deck where the right tower
-// meets the cabin (the mirror of openStairTowerWall). The airlock end of
-// LEVEL 1 and everything above it stays.
-export function openRightStairTowerWall(staticRoot,operationsFloor){
-  const removed=[];
-  for(const object of [...staticRoot.children]){
-    const bounds=new THREE.Box3().setFromObject(object);
-    if(bounds.isEmpty()||bounds.max.y>operationsFloor+.01)continue;
-    const oldWall=bounds.min.x>12.75&&bounds.max.x<14.1;
-    const rightHose=object.name==='Side wall thin service pipe'&&bounds.min.x>0;
-    const rightHoseClamp=bounds.max.x<12.89&&bounds.min.x>12.55&&
-      bounds.min.z>.73&&bounds.max.z<.87&&bounds.max.y-bounds.min.y<.10;
-    const height=bounds.max.y-bounds.min.y,braceRod=bounds.max.x<13.06&&bounds.max.x>12.9&&bounds.min.x>12.25&&
-      height>.6&&height<.9&&bounds.max.z-bounds.min.z<.12;
-    const ribBracket=bounds.max.x<12.8&&bounds.min.x>12.44&&bounds.min.z>-.8&&bounds.max.z<-.6&&
-      /pipe casing|brushed steel/i.test(object.material?.name??'');
-    const chain=/chain/i.test(object.material?.name??'');
-    if((oldWall||rightHose||rightHoseClamp||braceRod||ribBracket)&&!chain){staticRoot.remove(object);removed.push(object.name||object.type);}
-  }
-  return removed;
-}
-
 // Remove the old left wall where the tower meets the cabin, from the direct
 // children of an unbatched static root (matrices up to date).
-export function openStairTowerWall(staticRoot){
+export const openStairTowerWall=staticRoot=>openTowerWall(staticRoot,-1);
+// Remove the right end wall below the operations deck where the right tower
+// meets the cabin (the mirror). The airlock end of LEVEL 1 and everything
+// above it stays.
+export const openRightStairTowerWall=(staticRoot,operationsFloor)=>openTowerWall(staticRoot,1,operationsFloor);
+function openTowerWall(staticRoot,side,maxY=Infinity){
   const removed=[];
   for(const object of [...staticRoot.children]){
     const bounds=new THREE.Box3().setFromObject(object);
-    const oldWall=bounds.max.x<-12.75&&bounds.min.x>-14.1;
+    if(side>0&&(bounds.isEmpty()||bounds.max.y>maxY+.01))continue;
+    // x measured from the cabin centre toward this tower: near / far bound of the object
+    const near=side>0?bounds.min.x:-bounds.max.x,far=side>0?bounds.max.x:-bounds.min.x;
+    const oldWall=near>12.75&&far<14.1;
     // Each deck's exposed hose bundle used to terminate in the removed wall.
-    const leftHose=object.name==='Side wall thin service pipe'&&bounds.max.x<0;
-    const leftHoseClamp=bounds.min.x>-12.86&&bounds.max.x<-12.55&&
+    const hose=object.name==='Side wall thin service pipe'&&near>0;
+    // (the clamp's inner bound differs by 3 cm between the two ends)
+    const hoseClamp=far<(side>0?12.89:12.86)&&near>12.55&&
       bounds.min.z>.73&&bounds.max.z<.87&&bounds.max.y-bounds.min.y<.10;
     // The diagonal knee-brace rod of the removed wall section reaches into the
     // cabin; without the wall it would hang in the air at the doorway.
-    const height=bounds.max.y-bounds.min.y,braceRod=bounds.min.x>-13.06&&bounds.min.x<-12.9&&bounds.max.x<-12.25&&
+    const height=bounds.max.y-bounds.min.y,braceRod=far<13.06&&far>12.9&&near>12.25&&
       height>.6&&height<.9&&bounds.max.z-bounds.min.z<.12;
     // The rear rib beside the doorway keeps its column; the pipe brackets that
     // stick out of it toward the aisle would brush walkers on the turn landing.
-    const ribBracket=bounds.min.x>-12.8&&bounds.max.x<-12.44&&bounds.min.z>-.8&&bounds.max.z<-.6&&
+    const ribBracket=far<12.8&&near>12.44&&bounds.min.z>-.8&&bounds.max.z<-.6&&
       /pipe casing|brushed steel/i.test(object.material?.name??'');
     // The hanging chain beside the doorway stays whole (its links straddle the cut line).
     const chain=/chain/i.test(object.material?.name??'');
-    if((oldWall||leftHose||leftHoseClamp||braceRod||ribBracket)&&!chain){staticRoot.remove(object);removed.push(object.name||object.type);}
+    if((oldWall||hose||hoseClamp||braceRod||ribBracket)&&!chain){staticRoot.remove(object);removed.push(object.name||object.type);}
   }
-  // Keep the stair entrance and turning space clear of the small service bin.
-  // The landing enters through the clear forward aisle; rear fixtures stay clear.
   return removed;
 }

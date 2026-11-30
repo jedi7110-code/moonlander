@@ -28,6 +28,7 @@
 //   cross, the bystander therefore stops short and the walker on the trip
 //   goes by without stopping.
 import {nearestStairTrip} from './stair-trip.js';
+import {CABIN_FLOOR_Y} from './layout.js';
 
 export const STAIR_TRAFFIC=Object.freeze({
   clearance:{default:1.0,cat:.7}, // distance kept behind the walker in front (m)
@@ -52,7 +53,7 @@ const T=STAIR_TRAFFIC;
 // from the aisle, walkers leaving them for the aisle and (on the middle deck)
 // walkers passing between the outer decks. One kind of stream uses a deck's
 // crossing at a time; walkers of the same kind follow each other in file.
-const DECKS=[[0,6.784],[1,3.392],[2,0]];
+const DECKS=CABIN_FLOOR_Y.map((y,deck)=>[deck,y]);
 // (the crossing of a deck at either tower: `${side}:${deck}`, side -1 left, 1 right)
 const crossingDeck=p=>{const x=Math.abs(p.x),side=Math.sign(p.x);if(x<11.6||x>13.45)return null;for(const [deck,y] of DECKS)if(Math.abs(p.y-y)<.06)return `${side}:${deck}`;return null;};
 const role=(trip,crossing)=>{const deck=+crossing.split(':')[1];return trip.fromFloor===deck?'enter':trip.toFloor===deck?'exit':`through${trip.direction}`;};
@@ -77,21 +78,20 @@ export class CabinStairs {
   // (so the walker's way stays open and it need not stop for them). A walker
   // that has itself stopped for a bystander is only kept at T.body.space.
   // Nobody gives way for more than T.body.limit seconds in a row.
-  blocksBystander(agent,from,to,dt,small=false){
+  blocksBystander(agent,from,to,dt){
     let held=false;
     if(!this.walkers.has(agent)){
-      const shrink=small?T.body.space-T.body.cat:0;
       const gaps=p=>Math.abs(p.y-to.y)>T.height?null:[Math.hypot(from.x-p.x,from.z-p.z),Math.hypot(to.x-p.x,to.z-p.z)];
       for(const w of this.walkers.values()){
         const g=gaps(this.position(w));if(!g)continue;
         // its way ahead: someone already in it walks on to get out of it, someone outside stays out
         let before=Infinity,after=Infinity;
         for(let d=.1;d<=T.body.path;d+=.1){const a=gaps(w.trip.frame(w.t+d));if(a){before=Math.min(before,a[0]);after=Math.min(after,a[1]);}}
-        const inWay=before<T.body.clear-shrink,stopped=(w.bodyWait??0)>T.yieldAfter;
-        if(!inWay&&!stopped&&after<T.body.clear-shrink)held=true;
+        const inWay=before<T.body.clear,stopped=(w.bodyWait??0)>T.yieldAfter;
+        if(!inWay&&!stopped&&after<T.body.clear)held=true;
         // the walker itself: at giveWay; at arm's length when it has stopped for a bystander; and someone
         // clearing its way may brush past (the walker waits for them at arm's length meanwhile)
-        const r=(inWay?T.body.brush:stopped?T.body.space:T.body.giveWay)-shrink;
+        const r=inWay?T.body.brush:stopped?T.body.space:T.body.giveWay;
         if(g[1]<r&&g[1]<g[0]-1e-9)held=true;
       }
     }
@@ -112,7 +112,6 @@ export class CabinStairs {
     // scripted wake-up that clears the crew queue).
     for(const [agent] of this.walkers)if(agent.onStairTrip&&!agent.onStairTrip())this.walkers.delete(agent);
   }
-  get count(){return this.walkers.size;}
   walker(agent){return this.walkers.get(agent)??null;}
   position(walker){return walker.trip.frame(walker.t);}
   avoiding(agent){return (this.avoid.get(agent)??-Infinity)>this.time;}
@@ -226,7 +225,7 @@ export function ladderSeconds(trip,fromX,toX,{speed,climb,transfer}){
 }
 export const ladderQuicker=(trip,fromX,toX,walker)=>ladderSeconds(trip,fromX,toX,walker)<stairSeconds(trip,fromX,toX,walker.speed);
 
-export function cabinBodies({actor,droid=null,catMotion=null,curtis=null,crewDepth=()=>.78}){
+export function cabinBodies({actor,droid=null,catMotion=null,curtis=null,crewDepth}){
   return ()=>{
     const out=[{agent:actor,x:(actor.x-700)*.022,y:(870-actor.y)*.016,z:crewDepth(actor)}];
     if(droid&&!droid.docked)out.push({agent:droid,x:droid.position.x,y:droid.position.y,z:droid.position.z});

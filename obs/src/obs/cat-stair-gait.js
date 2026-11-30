@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import {animateLucy,LUCY} from './lucy.js';
 import {CAT_SCALE} from './layout.js';
-import {STAIRS,STAIR_SEGMENTS,STAIR_ROUTE_LENGTH,walkPoint as catPoint} from './stair-route.js';
+import {STAIRS,STAIR_FLIGHTS as flights,STAIR_ROUTE_LENGTH,STAIR_LANE,walkPoint as catPoint,flightX,treadHeight} from './stair-route.js';
 
 const V=(...v)=>new THREE.Vector3(...v),Q=()=>new THREE.Quaternion(),UP=V(0,1,0);
 const clamp=THREE.MathUtils.clamp,mix=THREE.MathUtils.lerp;
@@ -27,8 +27,7 @@ const L=STAIR_ROUTE_LENGTH,T=STAIRS.tread,RISE=STAIRS.rise;
 
 export const CAT_STAIR_GAIT=Object.freeze({
   natural:LUCY.stride*LUCY.modelScale*CAT_SCALE, // flat stride of the cabin walk (m per cycle)
-  tread:T,              // stride on a flight: one tread per cycle for every paw
-  lane:.32,             // right-hand lane offset shared with the other walkers
+  lane:STAIR_LANE,      // right-hand lane offset shared with the other walkers
   toe:.045,heel:.025,   // paw mesh reaches up to ~3.9 cm ahead of / 1.3-2.9 cm behind its contact
   riserBehind:.09,     // going down: room left to the riser behind the paw (elbow / hock clearance)
   clearance:{fore:.035,hind:.025},
@@ -43,18 +42,14 @@ export const CAT_STAIR_GAIT=Object.freeze({
   alignClear:.35,       // keep this much floor before/after a flight free of stride changes
 });
 
-const flights=STAIR_SEGMENTS.filter(s=>s.kind==='flight').map(s=>({...s,sign:Math.sign(s.b[0]-s.a[0]),run:Math.abs(s.b[0]-s.a[0])}));
-export function catFrame(s,direction){
+function catFrame(s,direction){
   const p=catPoint(clamp(s,0,L)),dx=p.dx*direction,dz=p.dz*direction;
   return {x:p.x+dz*CAT_STAIR_GAIT.lane,y:p.y,z:p.z-dx*CAT_STAIR_GAIT.lane,dx,dz,yaw:Math.atan2(dx,dz),kind:p.kind};
 }
 const toS=(travel,direction)=>direction>0?travel:L-travel;
-const flightGap=(f,s)=>Math.max(f.start-s,0,s-f.end);
-export function nearestFlight(s){let best=flights[0],gap=Infinity;for(const f of flights){const g=flightGap(f,s);if(g<gap){gap=g;best=f;}}return {flight:best,gap};}
 
 // ---- Walking paths (see human-stair-gait.js): the study route in one
 // direction, or a cabin stair trip. Travel t increases in walking order.
-const flightByStart=new Map(flights.map(f=>[f.start,f]));
 const studyPaths={};
 export function catStudyPath(direction){
   const dir=direction>0?1:-1;
@@ -66,17 +61,12 @@ export function catStudyPath(direction){
 function nearestOnPath(path,t){
   let best=null,gap=Infinity;
   for(const x of path.flights){const g=Math.max(x.t0-t,0,t-x.t1);if(g<gap){gap=g;best=x;}}
-  return {flight:flightByStart.get(best.flight.start),gap};
+  return {flight:best.flight,gap};
 }
 
 // ---- Stair geometry in a flight's own coordinate d (0 at the first riser,
 // increasing uphill along the flight, `run` at the last riser).
 const flightD=(f,x)=>(x-f.a[0])*f.sign;
-const flightX=(f,d)=>f.a[0]+f.sign*d;
-export function treadHeight(f,d){
-  if(d<0)return f.a[1];if(d>=f.run-1e-9)return f.b[1];
-  return f.a[1]+Math.min(9,Math.floor(d/T+1e-9)+1)*RISE;
-}
 const inFlightBand=(f,z)=>Math.abs(z-f.a[2])<=STAIRS.width/2+.12;
 // Paws stay off nosings and keep their toes clear of the next riser.
 function safeZone(f,d,ascending){
@@ -150,7 +140,6 @@ function buildPhase(path,gait){
     for(const w of windows){if(t>=w.from)offset=w.a+(w.b-w.a)*smooth((t-w.from)/(w.to-w.from));}
     table.phase[i]=raw[i]+offset;
   }
-  table.windows=windows;
   return table;
 }
 function phaseAt(table,travel){
@@ -249,7 +238,7 @@ function prepare(root){
     const ys=leg.samples.map(p=>p.y),ground=Math.min(...ys),stance=ys.map(y=>y<ground+.0015);
     let td=stance.findIndex((v,i)=>v&&!stance[(i-1+N)%N]);
     let count=stance.filter(Boolean).length;
-    leg.touchdown=td/N;leg.clipDuty=count/N;leg.duty=CAT_STAIR_GAIT.duty;leg.ankle=ground;
+    leg.touchdown=td/N;leg.duty=CAT_STAIR_GAIT.duty;leg.ankle=ground;
     leg.reach=leg.lengths.reduce((a,b)=>a+b,0)*(leg.rear?.98:.995);
     // Plant where the clip has the paw at mid-stance: identical to touchdown on a
     // straight floor, and symmetric about the girdle on treads and in turns.
@@ -361,13 +350,8 @@ function feetAt(rig,phase,path,weight){
     return {leg,...swingPoint(leg,a,b,u,weight),planted:false,swing:u,stance:1,next:b};
   });
 }
-// The stair study: the whole route; after it the cat walks off sideways.
-export function sampleCatStairs(root,agent){
-  const path=catStudyPath(agent.direction),travel=agent.direction>0?agent.s:L-agent.s;
-  return sampleCatPath(root,path,travel,agent.wait===Infinity?{exit:agent.exit??0}:{});
-}
 // Gait phase at travel t on a path (Walk cycles; walkDistance = phase x natural).
-export function catPathPhase(root,path,travel){
+function catPathPhase(root,path,travel){
   return path.mirrorOf?phaseAt(phaseTable(mirrorRig(prepare(root)),path.mirrorOf),travel):phaseAt(phaseTable(prepare(root),path),travel);
 }
 // Keep the nearest matching point in the repeating Walk clip. Whole cycles
@@ -419,7 +403,7 @@ export function poseCatStairs(root,agent,time,dt){
   return poseCatPath(root,path,travel,time,dt,{exit:agent.wait===Infinity?agent.exit??0:null,moving:agent.wait!==Infinity&&!agent.waiting});
 }
 export function poseCatPath(root,path,travel,time,dt,{exit=null,moving=true,phaseOffset=0}={}){
-  const rig=prepare(root),s=root.userData;
+  const rig=prepare(root);
   const sample=path.mirrorOf?mirrorCatSample(sampleCatPath(root,path.mirrorOf,travel,{exit,phaseOffset,rig:mirrorRig(rig)})):sampleCatPath(root,path,travel,{exit,phaseOffset});
   const {center,body,weight,feet}=sample;
   restore(rig.sampledBones);
@@ -432,7 +416,7 @@ export function poseCatPath(root,path,travel,time,dt,{exit=null,moving=true,phas
   // Contact markers show where the visible paws actually are.
   const marks=at=>feet.map(({leg,next,...f},i)=>{const p=at(leg,i);return {...f,x:p.x,y:p.y-leg.ankle,z:p.z,side:leg.side,rear:leg.rear};});
   const result={center,feet:marks((leg,i)=>flat[i].foot),pitch:0,stairWeight:weight,mode:'walk',maxReachError:0,body,walkDistance:sample.walkDistance};
-  if(weight===0){s.stairRequests=[];return result;}
+  if(weight===0){root.userData.stairRequests=[];return result;}
   root.position.set(center.x+center.dx*body.forward*weight,mix(center.y,body.y,weight),center.z+center.dz*body.forward*weight);
   root.rotation.set(-body.pitch*weight,center.yaw,0,'YXZ');root.updateMatrixWorld(true);
   const lateral=V(1,0,0).applyAxisAngle(UP,center.yaw);
@@ -455,6 +439,6 @@ export function poseCatPath(root,path,travel,time,dt,{exit=null,moving=true,phas
     leg.foot.updateWorldMatrix(false,true);
     requests.push({leg,f,target,error});
   });
-  root.updateMatrixWorld(true);s.stairRequests=requests;
+  root.updateMatrixWorld(true);root.userData.stairRequests=requests;
   return {...result,feet:marks(leg=>leg.foot.getWorldPosition(V())),pitch:body.pitch*weight,mode:weight===1?'stairs':'transition',maxReachError};
 }

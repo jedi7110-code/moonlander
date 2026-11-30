@@ -31,7 +31,7 @@ export function crewWalkway(x,floor,facing=1,avoidance=null,tableAccess=false){
     // to zero at the entrance and at the straight section past the table.
     const inner=LOUNGE_TABLE.width/2+.10,outer=LOUNGE_TABLE_PASSAGE.halfWidth;
     const t=Math.max(0,Math.min(1,(outer-Math.abs(x-LOUNGE_TABLE.x))/(outer-inner)));
-    const height=LOUNGE_TABLE.z+LOUNGE_TABLE.depth/2+.45-CABIN_AISLE.crewZ;
+    const height=LOUNGE_TABLE_PASSAGE.depth-CABIN_AISLE.crewZ;
     z+=height*t*t*t*(10+t*(-15+6*t));
     slope-=Math.sign(x-LOUNGE_TABLE.x)*height*30*t*t*(1-t)*(1-t)/(outer-inner);
     detouring=t>0;

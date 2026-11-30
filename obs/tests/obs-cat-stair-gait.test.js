@@ -4,14 +4,17 @@ import fs from 'node:fs';
 import {Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createLucy,animateLucy} from '../src/obs/lucy.js';
-import {CAT_STAIR_GAIT,sampleCatStairs,poseCatStairs,nearestFlight,treadHeight} from '../studies/stairs/cat-gait.js';
-import {STAIRS,STAIR_ROUTE_LENGTH,STAIR_SEGMENTS} from '../studies/stairs/route.js';
+import {CAT_STAIR_GAIT,sampleCatPath,catStudyPath,poseCatStairs} from '../studies/stairs/cat-gait.js';
+import {STAIRS,STAIR_ROUTE_LENGTH,STAIR_SEGMENTS,STAIR_FLIGHTS,treadHeight} from '../studies/stairs/route.js';
 
 async function cat(){
   const b=fs.readFileSync(new URL('../public/assets/obs/lucy/lucy-cabin.glb',import.meta.url));
   return createLucy(await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),''),{random:()=>.5});
 }
 const shared=await cat();
+// the stair study's cat at route position s (agents here are never past the end)
+const sampleCatStairs=(root,{s,direction})=>sampleCatPath(root,catStudyPath(direction),direction>0?s:STAIR_ROUTE_LENGTH-s);
+const nearestFlight=s=>{let flight=null,gap=Infinity;for(const f of STAIR_FLIGHTS){const g=Math.max(f.start-s,0,s-f.end);if(g<gap){gap=g;flight=f;}}return {flight,gap};};
 const flights=STAIR_SEGMENTS.filter(s=>s.kind==='flight');
 const id=f=>(f.leg?.rear??f.rear?'hind':'fore')+((f.leg?.side??f.side)>0?'L':'R');
 const d=(flight,x)=>(x-flight.a[0])*Math.sign(flight.b[0]-flight.a[0]);

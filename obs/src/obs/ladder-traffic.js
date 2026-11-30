@@ -3,7 +3,7 @@ import {FLOORS} from './layout.js';
 // Foot-to-foot clearance includes the taller climber's body and raised hands.
 // Routes are expressed as the remaining vertical sweep, not an entire shaft lock.
 export const LADDER_BODY_CLEARANCE=2.10;
-export const ladderHeight=y=>(870-y)*.016;
+const ladderHeight=y=>(870-y)*.016;
 
 export function crewLadderPath(actor){
   const y=Number.isFinite(actor?.y)?actor.y:FLOORS[actor?.floor]?.y;
