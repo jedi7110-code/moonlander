@@ -1,5 +1,5 @@
 import {BIKE,GYM_TRANSFER_SECONDS,GYM_POSE_END} from './gym-pose.js';
-const smooth=(t,a,b)=>{const x=Math.max(0,Math.min(1,(t-a)/(b-a)));return x*x*(3-2*x);};
+import {smooth} from './heading.js';
 export const GYM_TURN_SECONDS=1.6;
 export const GYM_TURN_DECAY=.45/GYM_TURN_SECONDS;
 export const GYM_MOUNT_SECONDS=GYM_TURN_SECONDS+GYM_TRANSFER_SECONDS;
@@ -12,7 +12,7 @@ export class GymVisit {
   }
   requestExit(){
     this.exitRequested=true;
-    if(this.phase==='cycle'){this.brakeSpeed=smooth(this.age,0,1.2);this.phase='brake';this.age=0;}
+    if(this.phase==='cycle'){this.brakeSpeed=smooth(this.age/1.2);this.phase='brake';this.age=0;}
   }
   update(dt){
     if(dt<=0||this.phase==='done')return;
@@ -35,7 +35,7 @@ export class GymVisit {
   }
   get pose(){
     const seconds=this.phase==='mount'?Math.max(0,this.age-GYM_TURN_SECONDS):this.phase==='dismount'?GYM_DISMOUNT_SECONDS-this.age:this.phase==='done'?0:GYM_DISMOUNT_SECONDS;
-    const turn=this.phase==='mount'?smooth(this.age,0,GYM_TURN_SECONDS):1;
+    const turn=this.phase==='mount'?smooth(this.age/GYM_TURN_SECONDS):1;
     // Turn in the aisle first, then use the exact five-second study transfer.
     // The rig's body offset keeps its world position continuous when the root
     // switches from the aisle frame to the machine frame.

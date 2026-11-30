@@ -1,13 +1,12 @@
 import {sampleGrooming,GROOMING_DURATION,VANITY} from './grooming.js';
-import {angleDelta,headingEase} from './heading.js';
+import {angleDelta,headingEase,smooth} from './heading.js';
 
 const clamp=t=>Math.max(0,Math.min(1,t));
-const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const turn=(from,to,t)=>from+angleDelta(from,to)*headingEase(t);
 export const GROOMING_TURN_SECONDS=2;
 export const GROOMING_VISIT_SECONDS=GROOMING_DURATION+2*GROOMING_TURN_SECONDS;
-export const HAIR_GROWTH_SECONDS=15*60;
-export const AUTO_GROOMING_SECONDS=20*60;
+const HAIR_GROWTH_SECONDS=15*60;
+const AUTO_GROOMING_SECONDS=20*60;
 
 // Count running seconds since the last completed haircut, independently of the
 // ship calendar. Pausing, board games and the grooming visit suspend this clock.

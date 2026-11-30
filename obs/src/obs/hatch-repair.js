@@ -1,6 +1,6 @@
 import {plannedPassage} from './station-step.js';
 import {CABIN_AISLE} from './layout.js';
-import {angleDelta,headingEase} from './heading.js';
+import {angleDelta,headingEase,smooth} from './heading.js';
 
 // Keep the working shoulder beside the new lock, on the crew-lane side.
 export const HATCH_REPAIR_DEPTH=CABIN_AISLE.crewZ+.14;
@@ -10,7 +10,6 @@ export const HATCH_REPAIR_PHASES={turnIn:1.4,approach:2.0,align:1.4,inspect:4,re
 export const OUTER_HATCH_REPAIR_PHASES={inspect:4,repair:10,verify:4,release:1.2};
 const order=Object.keys(HATCH_REPAIR_PHASES),outerOrder=Object.keys(OUTER_HATCH_REPAIR_PHASES);
 const clamp=t=>Math.max(0,Math.min(1,t));
-const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
 export const HATCH_REPAIR_LABELS={
   turnIn:['奥の船外ハッチへ向かう','Approaching the outer hatch'],approach:['奥の船外ハッチへ向かう','Approaching the outer hatch'],align:['奥の船外ハッチへ向かう','Approaching the outer hatch'],
@@ -65,9 +64,7 @@ export class HatchRepairVisit {
     const moving=['approach','return'].includes(phase);
     let grip=phase==='repair'?1:phase==='inspect'?smooth((this.age-(HATCH_REPAIR_PHASES.inspect-.45))/.45):phase==='verify'?1-smooth(this.age/.45):0;
     if(phase==='release'&&this.releaseFrom)grip=(this.releaseFrom.grip??0)*(1-smooth((this.age-.65)/.55));
-    if(this.hatch==='outer')return{phase,depth:CABIN_AISLE.crewZ,yaw:Math.PI/2,turn:null,reach,tool,twist,grip,moving:false,walkDistance:0,walkWeight:0};
-    return{phase,depth,yaw,turn,reach,tool,twist,grip,moving,gait:passage?.gait??null,
-      walkDistance:Math.abs(CABIN_AISLE.crewZ-HATCH_REPAIR_DEPTH)*smooth(u),
-      walkWeight:moving?smooth(this.age/.3)*smooth((duration-this.age)/.3):0};
+    if(this.hatch==='outer')return{phase,depth:CABIN_AISLE.crewZ,yaw:Math.PI/2,turn:null,reach,tool,twist,grip,moving:false};
+    return{phase,depth,yaw,turn,reach,tool,twist,grip,moving,gait:passage?.gait??null};
   }
 }

@@ -1,14 +1,13 @@
 import {plannedPassage} from './station-step.js';
 import {ASHTRAY,CABIN_AISLE} from './layout.js';
-import {angleDelta,headingEase} from './heading.js';
+import {angleDelta,headingEase,smooth} from './heading.js';
 
 const clamp=t=>Math.max(0,Math.min(1,t));
-const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
 const durations={turnIn:1.6,approach:2.8,settle:1.4,smoke:22,extinguish:3.8,turnOut:2.2,return:2.8,align:1.6};
 export const SMOKING_SECONDS=Object.values(durations).reduce((a,b)=>a+b,0);
 export const LOUNGE_SMOKING_SECONDS=durations.smoke+durations.extinguish;
-export const SMOKING_INTERVAL={min:8*60,max:15*60};
+const SMOKING_INTERVAL={min:8*60,max:15*60};
 const CIGARETTE_LIT_AT=3.45;
 
 // Running time, not calendar time or a per-frame lottery. Reset after returning
@@ -24,7 +23,7 @@ const weights=id=>['pocket','rest','mouth','ash'].map(key=>key===id?1:0);
 const blend=(a,b,t)=>a.map((n,i)=>mix(n,b[i],smooth(t)));
 const rests=weights('rest'),ash=weights('ash');
 const gestures=[[0,'pocket'],[1.4,'rest'],[2.8,'mouth'],[4.8,'mouth'],[6,'rest'],[8,'rest'],[9.3,'mouth'],[11,'mouth'],[12.3,'rest'],[13.3,'ash'],[14,'ash'],[15,'rest'],[15.5,'rest'],[16.8,'mouth'],[18.6,'mouth'],[20,'rest'],[22,'rest']];
-export function smokingGesture(time){
+function smokingGesture(time){
   let hand=rests;
   for(let i=1;i<gestures.length;i++)if(time<=gestures[i][0]){
     const [a,p]=gestures[i-1],[b,q]=gestures[i];hand=blend(weights(p),weights(q),(time-a)/(b-a));break;
@@ -72,7 +71,7 @@ export class SmokingVisit {
     if(phase==='smoke')gesture=smokingGesture(this.age);
     if(phase==='extinguish'){
       const source=this.finishFrom,t=this.age,release=smooth((t-2.3)/1.5);
-      gesture={...source,hand:blend(blend(source.hand,ash,t/1.4),rests,release),reach:1-release,
+      gesture={...source,hand:blend(blend(source.hand,ash,t/1.4),rests,release),reach:mix(source.reach,1,smooth(t/.55))*(1-release),
         lighter:source.lighter*(1-smooth(t/.8)),lid:(source.lid??0)*(1-smooth(t/.3)),flame:false,lit:source.lit&&t<1.8,inhale:false,exhale:false,
         cigarette:source.cigarette&&t<2.3,extinguish:smooth(t/1.4),tap:t>=1.4&&t<2.1?Math.sin(t*15)*.003:0,label:'灰皿で火を消す'};
     }
@@ -82,7 +81,6 @@ export class SmokingVisit {
     if(this.done){depth=CABIN_AISLE.crewZ;yaw=end;}
     if(turn){turn.progress=u;yaw=mix(turn.from,turn.to,headingEase(u));}
     const moving=phase==='approach'||phase==='return';
-    return{phase,depth,yaw,turn,gesture,moving,gait:passage?.gait??null,walkDistance:Math.abs(CABIN_AISLE.crewZ-ASHTRAY.standZ)*smooth(u),
-      walkWeight:moving?smooth(this.age/.32)*smooth((durations[phase]-this.age)/.32):0};
+    return{phase,depth,yaw,turn,gesture,moving,gait:passage?.gait??null};
   }
 }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {hingeAngles} from './gym.js';
+import {smooth} from './heading.js';
 
 export const WALK={cycleDistance:1.04,stance:.60,front:.312,clearance:.135,floor:.006};
-const smooth=t=>{t=THREE.MathUtils.clamp(t,0,1);return t*t*(3-2*t);};
 
 export function walkingFoot(distance,side){
   const phase=((distance/WALK.cycleDistance+(side<0?.5:0))%1+1)%1;

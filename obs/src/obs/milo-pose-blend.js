@@ -1,5 +1,6 @@
 import {updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
+import {headingEase} from './heading.js';
 
 // A safety net for hand-overs between two authored motions. Where one motion
 // ends in another pose than the next one starts in, the figure would change
@@ -18,7 +19,6 @@ export const MILO_POSE_BLEND=Object.freeze({
   // the figure's own frame: moved or turned faster than this (m/s, rad/s), it has been put somewhere else
   frame:{shift:3.5,turn:14},
 });
-const ease=t=>t*t*t*(10+t*(-15+6*t));
 
 export class MiloPoseBlend{
   constructor(root){
@@ -62,7 +62,7 @@ export class MiloPoseBlend{
     this.raw=raw;
     if(this.from){
       this.age+=dt;
-      const w=ease(Math.min(1,this.age/this.seconds));
+      const w=headingEase(Math.min(1,this.age/this.seconds));
       if(w>=1)this.from=null;
       else{
         this.joints.forEach(([joint],i)=>{joint.quaternion.copy(this.from[i].q.clone().slerp(raw[i].q,w));joint.position.lerpVectors(this.from[i].p,raw[i].p,w);});

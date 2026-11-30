@@ -1,7 +1,6 @@
 import {animatePocketShutter} from './shutter.js';
 
-const clamp=value=>Math.max(0,Math.min(1,value));
-const smooth=value=>{const t=clamp(value);return t*t*(3-2*t);};
+import {smooth} from './heading.js';
 
 export const HATCH_TRAVEL=1.90;
 export function hatchOpening(age){return smooth(age/.32)*(1-smooth((age-2.8)/.45));}

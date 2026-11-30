@@ -7,9 +7,9 @@ const cabinFloor=floor=>floor===0?DECK.HABITATION:floor===1?DECK.OPERATIONS:floo
 
 export const GYM={id:'gym',floor:2,x:840,need:'exercise',dur:16000};
 export const PLANT={id:'plant',floor:2,x:385,need:null,dur:9000};
-export const GROOMING={id:'grooming',floor:DECK.HABITATION,x:700-1.88/.022,need:null,dur:58000};
+const GROOMING={id:'grooming',floor:DECK.HABITATION,x:700-1.88/.022,need:null,dur:58000};
 export const ASHTRAY={x:-11.89,y:1.13,z:-.99,standZ:-.50,standOffsetX:.14};
-export const SMOKING={id:'smoking',floor:DECK.HABITATION,x:700+(ASHTRAY.x+ASHTRAY.standOffsetX)/.022,need:null,dur:38200};
+const SMOKING={id:'smoking',floor:DECK.HABITATION,x:700+(ASHTRAY.x+ASHTRAY.standOffsetX)/.022,need:null,dur:38200};
 export const MEDICAL={id:'medical',floor:DECK.OPERATIONS,x:912,need:null,dur:14000};
 export const CABIN_AISLE={crewZ:.78,catZ:2.20,deckBack:-1.81,deckFront:2.55,crossingClearance:48};
 // The rear panel stays in place; keep 25 cm behind the backs of the rungs.
@@ -35,8 +35,8 @@ export const LOUNGE_ASHTRAY={x:-.07,y:.80,z:-.29,scale:.60,wellY:.0054};
 export const LOUNGE_ACCESS={sideX:-1.45,gapZ:.43};
 export const CAT_SOFA={floor:DECK.HABITATION,floorX:1005,seatX:1035,approachZ:.89};
 export const EVA={id:'eva',floor:DECK.OPERATIONS,x:1111,need:null,dur:8000};
-export const AIRLOCK={id:'airlock',floor:DECK.OPERATIONS,x:1260,need:null,dur:8000};
-export const INNER_HATCH={id:'innerHatch',floor:DECK.OPERATIONS,x:990,need:null,dur:8000};
+const AIRLOCK={id:'airlock',floor:DECK.OPERATIONS,x:1260,need:null,dur:8000};
+const INNER_HATCH={id:'innerHatch',floor:DECK.OPERATIONS,x:990,need:null,dur:8000};
 export const EVA_PASSAGE={floor:DECK.OPERATIONS,x:1022,approach:48,plannedApproach:44,clearance:27,openTime:.7};
 export const STATIONS=[...sharedStations.filter(station=>station.id!=='stereo').map(station=>({...station,floor:cabinFloor(station.floor),...(station.id==='hydro'?{x:528}:{}),...(['galley','hydro'].includes(station.id)?{dur:station.id==='galley'?10000:8000}:{})})),GYM,MEDICAL,EVA,AIRLOCK,INNER_HATCH,PLANT,GROOMING,SMOKING];
 export const getStation=id=>STATIONS.find(station=>station.id===id);

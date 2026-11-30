@@ -117,7 +117,7 @@ test('outer-hatch arrival stays facing the door without turn, sidestep or extra 
       if(t>=cancelledAt)visit.requestExit();
       const pose=visit.pose;
       assert.equal(pose.depth,CABIN_AISLE.crewZ);assert.equal(pose.yaw,Math.PI/2);
-      assert.equal(pose.turn,null);assert.equal(pose.moving,false);assert.equal(pose.walkDistance,0);
+      assert.equal(pose.turn,null);assert.equal(pose.moving,false);
       visit.update(1/60);
     }
     assert.equal(visit.done,true);

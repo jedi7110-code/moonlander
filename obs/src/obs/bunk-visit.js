@@ -1,10 +1,10 @@
 import {BUNK_BED,BUNK_TRAY} from './recline.js';
 import {BED_ENTRY_SECONDS,bedEntryMotion} from './bed-entry.js';
+import {smooth} from './heading.js';
 
 export const BUNK_LIFT_SECONDS=.9;
 export const BUNK_PHASE_SECONDS={approaching:1,opening:2.4,extending:1.4,sitting:1.8,settled:.35,lowering:BED_ENTRY_SECONDS,entering:1.4,closing:2.7,waking:2.7,leaving:1.4,rising:BED_ENTRY_SECONDS,seated:.35,standing:1.8,retracting:1.4,sealing:2.4,departing:1};
 export const BUNK_TRANSITION_DECAY=2.76/Object.values(BUNK_PHASE_SECONDS).reduce((sum,seconds)=>sum+seconds,0);
-const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
 export class BunkVisit {
   constructor({entered=()=>{},exited=()=>{},startAsleep=false,sequential=true}={}){

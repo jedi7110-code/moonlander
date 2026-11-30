@@ -9,11 +9,11 @@ import {CABIN_AISLE,HYDRO_TRAY} from './layout.js';
 // end takes the same steps back, backwards, before he turns to walk away.
 // It used to be a slide in the standing pose.
 // m from the aisle up to the fitting
-export const STATION_APPROACH=Object.freeze({plant:.76,galley:.32,hydro:CABIN_AISLE.crewZ-HYDRO_TRAY.standZ});
+const STATION_APPROACH=Object.freeze({plant:.76,galley:.32,hydro:CABIN_AISLE.crewZ-HYDRO_TRAY.standZ});
 // Setting the harvest down on the galley counter: the turn towards it, then the step up to
 // the counter and back (seconds of the whole, and metres).
 export const HARVEST_PLACING=Object.freeze({turn:1.6,seconds:5.8,approach:.35});
-export const STATION_STEP=Object.freeze({
+const STATION_STEP=Object.freeze({
   turn:1.5,   // s kept for the turn on the spot towards the fitting before the first step
 });
 const plans=new Map();
@@ -31,7 +31,7 @@ export function stationStep(distance,time,duration,{delay=STATION_STEP.turn}={})
   const into=(time-delay/scale)*scale,back=(duration-time)*scale,t=Math.max(0,Math.min(plan.duration,into,back));
   const state=miloWalkState(plan,t);
   // (walked: seconds of the walk up to the fitting that have been walked, or are left to walk back)
-  return {offset:state.x,fraction:state.x/distance,gait:t>0&&t<plan.duration?state:null,leaving:back<into,walked:t/scale};
+  return {offset:state.x,fraction:state.x/distance,gait:t>0&&t<plan.duration?state:null,walked:t/scale};
 }
 
 // A short walk of `distance` metres inside an authored visit (into the back room to the

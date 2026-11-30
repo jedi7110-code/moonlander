@@ -101,9 +101,8 @@ export function applyMiloTurnLead(root,plan,state,upperBody=true){
   head.position.set(0,1.607,0).applyMatrix4(chest.matrix).sub(v(0,-.030,.009).applyQuaternion(head.quaternion));
 }
 
-export function applyMiloTurn(root,plan,progress,{upperBody=true,weight=1}={}){
+export function applyMiloTurn(root,plan,progress,{upperBody=true}={}){
   const state=sampleMiloTurn(plan,progress),{body,legs}=root.userData;
-  const originals=weight<1?{position:body.position.clone(),joints:legs.flatMap(r=>[r.leg,r.knee,r.boot]).map(j=>j.quaternion.clone())}:null;
   const worldQ=root.getWorldQuaternion(new THREE.Quaternion()),inverse=worldQ.clone().invert();
   const support=miloTurnSway(plan,state).applyQuaternion(inverse);
   body.position.x+=support.x;body.position.z+=support.z;body.position.y=-.010*state.envelope;
@@ -119,10 +118,6 @@ export function applyMiloTurn(root,plan,progress,{upperBody=true,weight=1}={}){
   }
   body.position.y-=drop;root.updateWorldMatrix(true,true);
   placeMiloTurnLegs(root,state.feet);
-  if(originals){
-    body.position.lerpVectors(originals.position,body.position.clone(),weight);
-    legs.flatMap(r=>[r.leg,r.knee,r.boot]).forEach((j,i)=>j.quaternion.slerpQuaternions(originals.joints[i],j.quaternion.clone(),weight));
-  }
   applyMiloTurnLead(root,plan,state,upperBody);
   root.updateWorldMatrix(true,true);return state;
 }
