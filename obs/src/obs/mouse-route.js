@@ -30,7 +30,7 @@ function createMouseRoute(points){
     const p=curve.getPointAt(t),tangent=curve.getTangentAt(t).multiplyScalar(direction);
     return {x:p.x-center,z:p.z,yaw:Math.atan2(tangent.x,tangent.z)};
   };
-  return {length,center,sample,noticeDistance:1.65,
+  return {length,center,sample,points,noticeDistance:1.65,
     stopX:direction=>sample(length,direction).x*direction-.65};
 }
 export const MOUSE_ROUTES=POINTS.map(createMouseRoute);

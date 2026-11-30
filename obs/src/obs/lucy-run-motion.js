@@ -117,7 +117,8 @@ export class MouseChase {
   step(dt){
     this.time+=dt;const cat=this.cat,mouse=this.mouse,d=this.direction;
     if(!this.active){this.wait-=dt;if(this.wait<=0)this.appear();return;}
-    mouse.age+=dt;cat.age+=dt;
+    // (holdCat: someone stands in the cat's way; she waits, the mouse goes on)
+    mouse.age+=dt;if(!this.holdCat)cat.age+=dt;
     if(mouse.visible){
       const previous=mouse.travel,length=this.route?.length??8.84;
       if(!this.overtake&&mouse.age<MOUSE_TIMING.emerge){
@@ -145,13 +146,15 @@ export class MouseChase {
       mouse.distance+=mouse.travel-previous;
       if(this.route)Object.assign(mouse,this.route.sample(mouse.travel,d));
       else{mouse.x=(-4.42+mouse.travel)*d;mouse.z=-.67;}
-      if(mouse.travel>=length){mouse.visible=false;mouse.phase='hidden';cat.age=0;if(cat.phase!=='idle')cat.phase='braking';}
+      // (a cat still turning finishes the turn first: see the turn below)
+      if(mouse.travel>=length){mouse.visible=false;mouse.phase='hidden';cat.age=0;if(cat.phase!=='idle'&&cat.phase!=='turn')cat.phase='braking';}
     }
     if(cat.floor!==mouse.floor){cat.speed=0;if(!mouse.visible)this.finish();return;}
+    if(this.holdCat){cat.speed=0;return;}
     if(cat.phase==='notice'&&cat.age>.35){cat.phase=Math.abs(this.turnDelta)>.1?'turn':'chase';cat.age=0;}
     if(cat.phase==='turn'){
       this.turnAge+=dt;const u=clamp(this.turnAge/1.15,0,1);cat.yaw=this.startYaw+this.turnDelta*u*u*(3-2*u);
-      if(u===1){cat.phase='chase';cat.age=0;}
+      if(u===1){cat.phase=mouse.visible?'chase':'braking';cat.age=0;}
     }
     let desired=0;
     if(cat.phase==='chase'){
