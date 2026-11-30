@@ -351,6 +351,8 @@ export function humanSchedule(path,walk=null){
   if(typeof path==='number')path=studyPath(path);
   path=path.mirrorOf??path; // a right-tower trip walks the left one's footfalls, reflected
   if(!walk){
+    // (only the study's walks, which stop at their end, are built without a cabin walk)
+    if(!path.stop)throw new TypeError('humanSchedule: a cabin trip needs its walk {speed, entry, mirror}');
     if(!schedules.has(path.key))schedules.set(path.key,buildSchedule(path));
     return schedules.get(path.key);
   }

@@ -173,15 +173,67 @@ test('SL-07 - a trip frame moves at most 1.34 m per metre of travel, turns at mo
   },{runs:3000});
 });
 
-// SL-10 (PROVED; checked on samples): opposite directions keep lanes 0.64 m apart on the stairs
-test('SL-10 - on the stair route the up and down lanes are 2 x STAIR_LANE apart, more than STAIR_TRAFFIC.width',()=>{
+// SL-10 (PROVED; the facts the proof uses are checked on every trip, at 5 mm steps):
+// on the flights the up and down lanes are lines along x whose z values differ by at least 0.64 m
+test('SL-10 - on the flights the up and down lanes run along x at z values at least 2 x STAIR_LANE apart, so blockers never pairs two opposite walkers there',()=>{
   assert.ok(2*STAIR_LANE>T.width);
-  forAll(gen.float(0,1),u=>{
-    const up=stairTrip(2,0),down=stairTrip(0,2),s=L*u;
-    const t1=up.tOfRouteS(s),t2=down.tOfRouteS(s);if(up.routeS(t1)===null||down.routeS(t2)===null)return;
-    const a=up.frame(t1),b=down.frame(t2);
-    assert.ok(Math.abs(Math.hypot(a.x-b.x,a.z-b.z)-2*STAIR_LANE)<1e-9,`lanes ${Math.hypot(a.x-b.x,a.z-b.z)} apart at s=${s.toFixed(3)}`);
-  },{runs:500});
+  const lanes={1:new Set(),[-1]:new Set()};
+  for(const trip of TRIPS)for(let t=0;t<=trip.length;t+=.005){
+    const s=trip.routeS(t);if(s===null||STAIR_SEGMENTS.find(g=>s>=g.start&&s<=g.end).kind!=='flight')continue;
+    const f=trip.frame(t);
+    assert.ok(f.dz===0&&Math.abs(f.dx)===1,`heading (${f.dx}, ${f.dz}) on a flight`);
+    lanes[trip.direction].add(+f.z.toFixed(9));
+  }
+  for(const a of lanes[1])for(const b of lanes[-1])assert.ok(Math.abs(a-b)>=2*STAIR_LANE-1e-9,`lanes at z ${a} and ${b}`);
+  // and blockers agrees, wherever on the flights two opposite walkers stand (any two trips, any heights)
+  const ups=TRIPS.filter(t=>t.direction>0),downs=TRIPS.filter(t=>t.direction<0);
+  forAll(gen.record({up:gen.int(0,ups.length-1),down:gen.int(0,downs.length-1),a:gen.float(0,1),b:gen.float(0,1),want:gen.float(0,.05)}),c=>{
+    const up=ups[c.up],down=downs[c.down],g=STAIR_SEGMENTS.filter(g=>g.kind==='flight');
+    const at=(trip,u)=>{const k=Math.min(g.length-1,Math.floor(u*g.length)),v=u*g.length-k;return trip.tOfRouteS(g[k].start+(g[k].end-g[k].start)*v);};
+    const stairs=new CabinStairs({right:true}),U={},D={};stairs.enter(U,'crew',up,at(up,c.a));stairs.enter(D,'crew',down,at(down,c.b));
+    for(const w of [stairs.walker(U),stairs.walker(D)]){
+      const s=w.trip.routeS(w.t+c.want);if(s===null||STAIR_SEGMENTS.find(g=>s>=g.start&&s<=g.end).kind!=='flight')continue;
+      assert.equal(stairs.blockers(w,c.want).length,0,`${JSON.stringify(c)}`);
+    }
+  },{runs:1500});
+});
+
+// SL-29 (COUNTEREXAMPLE-ACCEPTED): on the flat turn landings the two lanes are at one height, so the
+// height skip in blockers does not apply and a walker can wait for one in the other lane. Pinned:
+// it happens only with a turn involved, the two are then never closer than 0.80 m (centres), and two
+// such walkers both get through, neither standing longer than 3 s (2.68 s measured; the 16 x 30 min
+// production soak's longest stair wait is 0.7 s).
+test('SL-29 - opposite walkers on a turn landing can hold each other, only there, never closer than 0.80 m, and for at most 3 s',()=>{
+  const up=stairTrip(2,0),down=stairTrip(0,2),kind=s=>STAIR_SEGMENTS.find(g=>s>=g.start-1e-9&&s<=g.end+1e-9).kind;
+  const turns=STAIR_SEGMENTS.filter(g=>g.kind==='turn');
+  // the counterexample (it exists: if it goes, this record and SL-10 should be updated)
+  {const stairs=new CabinStairs(),U={},D={};stairs.enter(U,'crew',up,up.tOfRouteS(4.56));stairs.enter(D,'crew',down,down.tOfRouteS(5.14));
+    assert.deepEqual(stairs.blockers(stairs.walker(D),.01).map(b=>b.other.agent),[U]);
+    assert.equal(stairs.advance(D,.01,1/60).travel,0,'the down walker waits for the up walker in the other lane');}
+  // where it happens, and how close
+  forAll(gen.record({a:gen.float(0,L),b:gen.float(0,L)}),({a,b})=>{
+    const stairs=new CabinStairs(),U={},D={};stairs.enter(U,'crew',up,up.tOfRouteS(a));stairs.enter(D,'crew',down,down.tOfRouteS(b));
+    const wu=stairs.walker(U),wd=stairs.walker(D);if(up.routeS(wu.t)===null||down.routeS(wd.t)===null)return;
+    for(const [w,s] of [[wu,b],[wd,a]])if(stairs.blockers(w,.01).length){
+      const me=w===wu?a:b;assert.ok(kind(me)==='turn'||kind(s)==='turn',`paired on ${kind(me)} / ${kind(s)} at ${a.toFixed(3)}, ${b.toFixed(3)}`);
+      const p=stairs.position(wu),q=stairs.position(wd);assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>=.8,`${Math.hypot(p.x-q.x,p.z-q.z).toFixed(3)} m apart`);
+    }
+  },{runs:3000});
+  // two walkers meeting on the turns both get through
+  forAll(gen.record({i:gen.int(0,turns.length-1),j:gen.int(0,turns.length-1),u:gen.float(0,1),v:gen.float(0,1)}),({i,j,u,v})=>{
+    const stairs=new CabinStairs(),U={},D={},dt=1/60,step=1.2*dt,stand=new Map([[U,0],[D,0]]);
+    stairs.enter(U,'crew',up,up.tOfRouteS(turns[i].start+(turns[i].end-turns[i].start)*u));
+    stairs.enter(D,'crew',down,down.tOfRouteS(turns[j].start+(turns[j].end-turns[j].start)*v));
+    for(let k=0;k<30*60&&stairs.walkers.size;k++){
+      for(const agent of [U,D]){const w=stairs.walker(agent);if(!w)continue;
+        if(w.trip.routeS(w.t)===null){stairs.leave(agent);continue;}
+        const r=stairs.advance(agent,step,dt);stand.set(agent,r.travel<step*.3?stand.get(agent)+dt:0);
+        assert.ok(stand.get(agent)<=3,`a walker stood ${stand.get(agent).toFixed(2)} s`);
+      }
+      stairs.time+=dt;
+    }
+    assert.equal(stairs.walkers.size,0,'both left the stairs');
+  },{runs:150});
 });
 
 // SL-21 (PROPERTY-TESTED): the walking lanes stay inside the tower and the deck
@@ -270,14 +322,28 @@ test('SL-17 - after any retarget the pose bounds are at least two transfers apar
       if(degenerate)assert.equal(applyCabinLadder(root,next).weight,0,'the degenerate climb shows the rest pose');
     }}
 });
-// SL-18 (PROVED; checked on a grid): exactly one pose branch applies
-test('SL-18 - the entry, upward arrival, descending landing and climbing branches are mutually exclusive and cover every height',()=>{
-  const X=CABIN_LADDER.transfer;
-  for(const s of CABIN_FLOOR_Y)for(const e of CABIN_FLOOR_Y){if(s===e)continue;
-    for(let k=0;k<=200;k++){const height=s+(e-s)*k/200,from=Math.abs(height-s),to=Math.abs(e-height);
-      const branches=[from<X&&from<to,s<e&&e>0&&to<=X&&from>=X,s>e&&to<=X&&from>=X];
-      assert.ok(branches.filter(Boolean).length<=1,`${s}->${e} at ${height}`);
-    }}
+// SL-18 (PROVED; the real applyCabinLadder checked on a grid of every deck pair, with the boundaries):
+// the branch it takes is the one the rule below names, so exactly one applies at every height
+test('SL-18 - applyCabinLadder takes the entry within a transfer of the start, the upward arrival or descending landing within one of the end, and the climb elsewhere',()=>{
+  const X=CABIN_LADDER.transfer,root=createMilo(new Proxy({},{get:()=>new MeshStandardMaterial()}));
+  const branchOf=r=>r.entry?'entry':r.arrival?'arrival':r.landing?'landing':'climb';
+  // the rule, from distances alone (the climb is what is left)
+  const rule=(s,e,height)=>{const from=Math.abs(height-s),to=Math.abs(e-height);
+    return from<X&&from<to?'entry':to<=X&&from>=X&&(s<e?e>0:s>e)?(s<e?'arrival':'landing'):'climb';};
+  // every deck pair, and (as in a retarget, SL-17) climbs shorter than two transfers, where the
+  // entry and end windows overlap and only the `from >= X` clauses keep the branches apart
+  const short=[[0,2*X],[2*X,0],[0,.6],[.6,0],[0,.3],[.3,0]];
+  const pairs=[...CABIN_FLOOR_Y.flatMap(s=>CABIN_FLOOR_Y.filter(e=>e!==s).map(e=>[s,e])),...short];
+  const seen=new Set();
+  for(const [s,e] of pairs){const sign=Math.sign(e-s);
+    // (with the transfer boundaries, exact where the deck is at height 0)
+    const heights=[...Array.from({length:61},(_,k)=>s+(e-s)*k/60),s+sign*X,s+sign*X*(1-1e-12),e-sign*X,e-sign*X*(1+1e-12)];
+    for(const height of heights){
+      const branch=branchOf(applyCabinLadder(root,{height,startHeight:s,endHeight:e,startYaw:0,endYaw:1,startDepth:.2,endDepth:.2}));
+      assert.equal(branch,rule(s,e,height),`${s}->${e} at ${height}`);seen.add(branch);
+    }
+  }
+  assert.deepEqual([...seen].sort(),['arrival','climb','entry','landing']);
 });
 // SL-19 (PROVED for the callers; EXHAUSTIVE over the decks): the well-deck predicates agree
 test('SL-19 - the approach depth of a deck is in the well stance exactly on the decks above the bottom one, where the walkway meets the ladder',()=>{

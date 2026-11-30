@@ -296,12 +296,17 @@ test('bug: STAIR-05, SL-15 - trip schedules depend only on their inputs, whateve
     assert.equal(primed.humanTripDistance(trip,t,{speed:c.speed,entry:c.entry}),clean.humanTripDistance(trip,t,{speed:c.speed,entry:c.entry}),
       `the walk counter depends on what was asked before (${JSON.stringify(c)})`);
   }
-  // the cache: a schedule is kept while fewer than 48 others are made after it
+  // the cache: a schedule is kept while fewer than 48 others are made after it, and no longer
+  // (the other speeds are all distinct from each other and from the kept one, so each is a new entry)
   const trip=stairTrip(2,1),walk={speed:.8,entry:0,mirror:false},first=humanSchedule(trip,walk);
-  for(let i=0;i<47;i++)humanSchedule(trip,{speed:.5+i*.01,entry:0,mirror:false});
+  const before=Array.from({length:47},(_,i)=>.3+i*.001),after=Array.from({length:48},(_,i)=>1.3+i*.001);
+  assert.equal(new Set([walk.speed,...before,...after]).size,1+47+48,'distinct cache keys');
+  for(const speed of before)humanSchedule(trip,{speed,entry:0,mirror:false});
   assert.equal(humanSchedule(trip,walk),first,'kept among the last 48');
-  for(let i=0;i<48;i++)humanSchedule(trip,{speed:1+i*.01,entry:0,mirror:false});
+  for(const speed of after)humanSchedule(trip,{speed,entry:0,mirror:false});
   assert.notEqual(humanSchedule(trip,walk),first,'dropped after 48 others');
+  // (a cabin trip without its walk is refused, rather than failing inside the schedule)
+  assert.throws(()=>humanSchedule(trip),{name:'TypeError',message:/needs its walk/});
   void humanTripDistance;
 });
 

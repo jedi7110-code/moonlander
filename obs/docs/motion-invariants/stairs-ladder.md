@@ -22,7 +22,8 @@ it with `PBT_SEED=<seed> PBT_RUNS=1`, or widen a run with `PBT_RUNS=<n>`.
 
 The deletion commit (`Remove dead stair and ladder code and merge duplicated helpers`) removed
 2931 bytes from the unit's sources. The bug fixes added 1522 bytes back, mostly in `stair-traffic.js`,
-so the unit is 1409 bytes smaller in all. Production and study output were checked to be identical
+and the explicit contract check added after review (`humanSchedule`, below) added 197 more, so the
+unit is 1212 bytes smaller in all (207,406 to 206,194 bytes). Production and study output were checked to be identical
 before and after the deletions. A snapshot script compared every trip frame and pace, the route and
 contacts, the study traffic, a random `CabinStairs` simulation with bystanders, the droid feet and pose,
 the crew stair samples and schedules, the trip walk counter, the cat stair samples and poses on both
@@ -41,7 +42,7 @@ separately over 6836 poses and were identical.
 | `blocksBystander(..., small)` and its shrink arithmetic | stair-traffic.js | ~120 | every caller passes four arguments (the cat never asks) |
 | `cabinBodies` default `crewDepth` | stair-traffic.js | 16 | main.js always passes one; the one test now does too |
 | `DECKS` literal | stair-traffic.js | (merged) | now derived from `CABIN_FLOOR_Y`, so the crossings cannot drift from the decks (SL-08) |
-| `buildSchedule` branch for a non-stop path without a walk | human-stair-gait.js | 153 | study paths always stop; trip paths always carry a walk |
+| `buildSchedule` branch for a non-stop path without a walk | human-stair-gait.js | 153 | study paths always stop; trip paths always carry a walk. `humanSchedule` (and so the exported `sampleHumanPath`) now throws a `TypeError` for a cabin trip without its walk (197 bytes back, with its comment), instead of failing inside the schedule; no caller does this |
 | `poseHumanSample` option `skipAnimate` | human-stair-gait.js | 40 | never passed |
 | `soleExtremes` | human-stair-gait.js | 324 | test helper, moved into `obs-human-stair-gait.test.js` |
 | exports `travelFrame`, `laneFrame`, `studyPath`, `poseHumanPath`, `groundAt` | human-stair-gait.js | ~40 | no importer |
@@ -98,7 +99,7 @@ property failed; then the code was restored.
 | HSTAIR-04 | pbt: `bug: HSTAIR-04 - along the route and the walk-off a standing leg reaches its foot and a swinging one falls at most 3.5 cm short` | yes (the last footfall 0.3 m further ahead) |
 | STAIR-03 | rigs: `bug: STAIR-03 - Milo walks into, over and out of any trip at any health speed without a jump in any limb` | yes (hard switch between the cabin and stair walks) |
 | STAIR-04 | pbt: `bug: STAIR-04 - the footfall schedule builds for every speed, arrival phase, trip and mirror ...` | yes (the arriving cabin footfall not dropped when it has no room) |
-| STAIR-05 | pbt: `bug: STAIR-05, SL-15 - trip schedules depend only on their inputs ... and only the last 48 are kept` | yes (no eviction; key rounded to 3 decimals) |
+| STAIR-05 | pbt: `bug: STAIR-05, SL-15 - trip schedules depend only on their inputs ... and only the last 48 are kept` | yes (no eviction; key rounded to 3 decimals; a cache of 32, 47 or 49 instead of 48). The cache part makes 47 and then 48 other schedules with speeds distinct from each other and from the kept one, so it pins the size of 48 exactly (an earlier version reused the kept speed 0.8 by accident and passed for any size from 31 to 48) |
 | STAIR-06 | not covered | - |
 | STAIR-07 | pbt: `bug: STAIR-07 - in random traffic a deck crossing holds a walker no longer than crossingLimit, and never again before it is in the crossing`; pbt: `bug: STAIR-07 - a walker coming to a deck crossing that someone of another stream stands or walks in waits there at most crossingLimit, without creeping` | yes (no crossingLimit; counter reset on release = creeping) |
 | STAIR-13 | pbt: `bug: STAIR-13 - two walkers on trips at the same height never come closer than 0.4 m ...`; pbt: `bug: STAIR-13 - a walker leaving the stairs does not pass through one held in its first metre at the entrance ...` | yes (no turn-back clause in the yield rule) |
@@ -158,7 +159,7 @@ on purpose, with its bound pinned in a test.
 | SL-07 | `trip.frame(t)` is continuous, moves at most (R+lane)/R = 1.337 m per metre of travel, turns at most 2 rad per metre (0.5 m connector arcs), and meets the deck heights exactly. | PROPERTY-TESTED (the joins EXHAUSTIVE) | inv `SL-07 ...` |
 | SL-08 | `CABIN_FLOOR_Y` = [2D, D, 0] with D = 20 risers, which the route, the trips and the deck crossings assume. | PROVED | inv `SL-08 ...`; proof below |
 | SL-09 | `stairTrip` accepts exactly the six ordered pairs of distinct floors in {0,1,2}, and the right tower exactly 1 <-> 2. | EXHAUSTIVE | inv `SL-09 ...` |
-| SL-10 | On the stairs, opposite directions walk lanes 2 x 0.32 = 0.64 m apart, more than the 0.42 m lane width, so `blockers` never pairs them there. | PROVED | inv `SL-10 ...`; proof below |
+| SL-10 | On the flights, the up and down lanes are lines along x whose z values differ by at least 2 x 0.32 = 0.64 m, more than the 0.42 m lane width, so `blockers` never pairs two opposite walkers who are both on flights. (An earlier version of this record claimed this for the whole stair route. That is false on the turn landings: see SL-29.) | PROVED | inv `SL-10 ...`; proof below |
 | SL-11 | The crew exit path has non-negative straights and joins the route lane at both ends. | PROVED | inv `SL-11 ...`; proof below |
 | SL-12 | The cat's study lane on the upper exit curve keeps a turning radius at least half the cat's body length. | COUNTEREXAMPLE-ACCEPTED | inv `SL-12 ...` |
 | SL-13 | The cat's gait phase table strictly increases with travel. | PROPERTY-TESTED | inv `SL-13 ...` |
@@ -166,7 +167,7 @@ on purpose, with its bound pinned in a test.
 | SL-15 | A trip's walk counter is a pure function of (trip, t, arrival). | COUNTEREXAMPLE-FIXED | pbt `bug: STAIR-05, SL-15 ...` |
 | SL-16 | `ladderPathsConflict` is symmetric, true for a missing path, and monotone in both sweeps. | PROVED | inv `SL-16 ...`; proof below |
 | SL-17 | After `updateCabinClimb` the pose bounds are at least two transfers apart. | COUNTEREXAMPLE-ACCEPTED | inv `SL-17 ...` |
-| SL-18 | The ladder pose branches (entry, upward arrival, descending landing, climb) are mutually exclusive and cover every height. | PROVED | inv `SL-18 ...`; proof below |
+| SL-18 | The ladder pose branches (entry, upward arrival, descending landing, climb) are mutually exclusive and cover every height. | PROVED | inv `SL-18 ...` (calls `applyCabinLadder`); proof below |
 | SL-19 | The well-deck predicates agree: a deck is above the bottom one exactly when its approach depth is in the well stance. | PROVED | inv `SL-19 ...`; proof below |
 | SL-20 | `crewWalkway` is continuous with a continuous slope (C1) in x, and its heading never jumps, including where the yaw is dropped beyond 1.90 m. | PROPERTY-TESTED | inv `SL-20 ...` |
 | SL-21 | Every trip stays between the deck's back and front and at least 0.38 m inside the tower lining, with the boots set out. | PROPERTY-TESTED | inv `SL-21 ...` |
@@ -177,6 +178,7 @@ on purpose, with its bound pinned in a test.
 | SL-26 | A trip walker and someone crossing its way never hold each other (found here). | COUNTEREXAMPLE-ACCEPTED | inv `SL-26 ...`; pbt `bug: STAIR-16 ...` |
 | SL-27 | A standing cat paw stays on its tread for its whole stance (CATSTAIR-03 as stated). | COUNTEREXAMPLE-ACCEPTED | rigs `bug: CATSTAIR-03 ...` |
 | SL-28 | The cat's trunk pitch changes by at most about 60 deg/s (CATSTAIR-05 as stated). | COUNTEREXAMPLE-ACCEPTED | rigs `bug: CATSTAIR-05 ...` |
+| SL-29 | Opposite-direction walkers on the stair route never hold each other (found by review). | COUNTEREXAMPLE-ACCEPTED | inv `SL-29 ...` |
 
 ### Fixed counterexamples
 
@@ -282,6 +284,29 @@ the top of a flight going up and 157 deg/s going down. The original bug was abou
 catalogue's 60 deg/s is not met. The rigs test pins 170 deg/s. Both SL-27 and SL-28 would need a
 retuned trunk model in `cat-stair-gait.js`, which is too large a change for this pass.
 
+**SL-29 (found by review).** The turn landings between the flights are flat semicircles, so two
+walkers on them are at the same height and the height skip in `blockers` (`|dy| > 0.05`) does not
+apply. Their heading turns along the arc, so a walker in the other lane can be less than 0.42 m from
+the line ahead of a walker and less than 1.0 m along it. `blockers` then pairs them, and the walker
+waits. Example: an up walker on `stairTrip(2,0)` at route position 4.56 and a down walker on
+`stairTrip(0,2)` at 5.14, both at height 1.696 m, 0.84 m apart. The down walker is held
+(`advance` gives travel 0). The base code behaves the same. On a 3 cm grid of all positions of both
+walkers on the route, every such pair has at least one walker on a turn (never two on flights, as
+SL-10 proves), and their centres are at least 0.836 m apart. When two walkers meet on the turns and
+both keep walking, the one held stands while the other walks past, never longer than 2.68 s on a
+grid of 25,600 starting pairs. In these runs neither waits for the other in a ring (they pass
+the same with the yield rule switched off), and both leave the stairs. In
+the 16-seed, 30-minute production soak the longest stair wait was 0.7 s.
+
+The hold is never needed for safety, because the lanes on a turn are concentric arcs 0.64 m apart. It
+is kept because it is the base behaviour and costs at most a short pause. The fix would be to skip
+opposite-direction walkers whenever both are on the route, whatever their heights. That changes who
+waits for whom on every turn landing in production, so it would need its own analysis of rings and a
+new soak. It is not made here. Inv `SL-29` pins the counterexample itself (so a later fix shows up
+there and this record gets updated), that pairing needs a turn, a centre distance of at least 0.80 m,
+and, over 150 random meetings on the turns, a stand of at most 3 s with both walkers leaving the stairs.
+In 1000 random meetings, 121 had a hold, and the longest was 2.68 s.
+
 ### Proofs
 
 **SL-01 (latch).** `impatient` is true when `waiting >= T.patience` or when `pushing` is set, and
@@ -313,9 +338,24 @@ doubles 6.784, 3.392 and 0 (compared exactly in the test). `STAIRS.rise` is defi
 
 **SL-10.** On the stair part, `laneFrame(s, d)` is the route point offset by `STAIR_LANE` along the
 right-hand normal (dz·d, -dx·d) of the walking direction. The up (d = +1) and down (d = -1) lanes at
-the same route position s are offset in opposite directions along the same unit normal, so they are
-exactly 2 x 0.32 = 0.64 m apart, which is more than `STAIR_TRAFFIC.width` = 0.42. `blockers` also
-skips opposite-direction walkers that are on the stair part at a different height.
+the same route position s are offset in opposite directions along the same unit normal. On a flight
+the centre line is a straight segment along x at a constant z (z = 1.60 or -0.30), so a trip's frame
+there has the heading (dx, dz) = (+-1, 0) and a lane at z = centre +- 0.32. The up lanes are therefore
+at z = 1.92 and -0.62, and the down lanes at z = 1.28 and 0.02. The right tower is the left one
+mirrored in x, which changes the sign of dx and keeps every z. `blockers` pairs a walker with another
+only if `across` < `STAIR_TRAFFIC.width` = 0.42, where `across` = |dx_o·me.dz - dz_o·me.dx| is the distance
+of the other from the line through the walker's target point along its heading. With me.dz = 0 and
+|me.dx| = 1 this is |z_other - z_me|. For an up walker and a down walker, both on flights, this is the
+distance between an up lane and a down lane, and the smallest such distance is
+min(|1.92 - 1.28|, |1.92 - 0.02|, |-0.62 - 1.28|, |-0.62 - 0.02|) = 0.64 > 0.42. So `blockers` never
+pairs them, whatever their heights and whichever flights or towers they are on. The proof does not
+use the height skip in `blockers`. The test checks the facts it rests on (the heading and the lane z
+values on every trip, both towers, at 5 mm steps) and calls `blockers` on 1500 random pairs on flights.
+
+The earlier version of this record said the same for the whole route, but the turn landings are flat.
+There the height skip in `blockers` does not apply, and the heading turns, so another walker in the
+other lane can be less than 0.42 m from the walker's heading line and less than 1.0 m ahead of it.
+That case is SL-29.
 
 **SL-11.** Each path is a quarter arc (R = 0.70), a straight across of `|shift| - 2R`, a quarter arc and a
 straight of `run - 2R`. Evaluating the constants gives non-negative straights for both directions
@@ -336,7 +376,17 @@ which can only decrease `gap`, so a conflict (`gap < 2.10`) is kept.
 
 **SL-18.** Entry requires `from < X`. The upward arrival and the descending landing both require
 `from >= X`, so neither can coincide with entry. The arrival requires `start < end` and the landing
-`start > end`, so they exclude each other. The final branch takes every remaining case.
+`start > end`, so they exclude each other. The final branch takes every remaining case. The test calls
+`applyCabinLadder` itself and reads the branch from its result (`entry`, `arrival`, a non-null
+`landing`, or none). It compares that with the rule written from distances alone on every deck pair at
+65 heights, including the points one transfer from each end. It also covers climbs shorter than two
+transfers (0.84, 0.6 and 0.3 m, starting or ending at height 0). No cabin route produces them, but the
+function accepts them and the proof covers them. They are needed in the test because on the real decks (3.392 m apart) `to <= X` already implies
+`from >= 3.392 - 0.42 > X`, so the `from >= X` clauses only matter on short climbs. The boundaries
+`from == X` and `to == X` are hit exactly only where the deck is at height 0, because at the other
+deck heights no double differs from them by exactly 0.42. Seven mutations of the branch conditions
+were each caught (`from < X` to `<=`, `from < to` dropped, the landing's `to <=` to `<` and `from >=` to `>`,
+the landing's direction flipped, the arrival's `from >=` to `>` and dropped, the arrival's `to <=` to `<`).
 
 **SL-19.** `ladderStanceDepth(d) !== d` exactly when `d > 1 + ACCESS_LADDER.offset`. The callers
 (view.js and curtis-view.js) pass `ladderApproachDepth(floor)`, whose three values lie on that side of
