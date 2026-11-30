@@ -31,7 +31,16 @@ export const CURTIS_GAIT=Object.freeze({
   release:.35,    // s a walk held up goes on stopping after it is let go (no stop-and-go while the way clears)
 });
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+// horizontal distance from q to the segment a-b
+const segmentDistance=(q,a,b)=>{
+  const ax=b.x-a.x,az=b.z-a.z,l=ax*ax+az*az,u=l>0?Math.max(0,Math.min(1,((q.x-a.x)*ax+(q.z-a.z)*az)/l)):0;
+  return Math.hypot(q.x-a.x-ax*u,q.z-a.z-az*u);
+};
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+// Where a walk step really sets off when the walk reaches it at `at`: its own start while `at` is
+// on the step (the way of the whole step, also when little of it is left), otherwise `at` (a
+// stopping step ends off the way the schedule goes on: its heading and length are both from there).
+export const stepStart=(s,at)=>segmentDistance(at,s.from,s.to)<1e-3?s.from:at;
 
 // Keep the body and swinging arms in front of the table, with turns outside
 // its inflated footprint. The same route works in both directions.
@@ -162,9 +171,9 @@ export class CurtisRoutine {
     for(const s of this.steps){
       if(s.kind!=='walk')break;
       // (the way of the whole step, also when little of it is left: a corner just ahead is still one)
-      const flat=Math.hypot(s.to.x-s.from.x,s.to.z-s.from.z);
+      const from=stepStart(s,at),flat=Math.hypot(s.to.x-from.x,s.to.z-from.z);
       if(flat>G.short){
-        const heading=Math.atan2(s.to.x-s.from.x,s.to.z-s.from.z);
+        const heading=Math.atan2(s.to.x-from.x,s.to.z-from.z);
         if(end!==null&&Math.abs(angleDelta(end,heading))>G.bend)break;
         yaw??=heading;end=heading;
       }
@@ -210,10 +219,13 @@ export class CurtisRoutine {
   stopAhead(room=Infinity){
     const walker=this.gait;if(!walker)return;
     walker.halt();
-    const left=Math.min(room,Math.max(0,walker.remaining)),p=this.position;
+    // (a walk not yet off the floor stops where it stands: its `remaining` still names the end it set out for)
+    const left=walker.done?0:Math.min(room,Math.max(0,walker.remaining)),p=this.position,next=this.step;
     if(left<1e-3){this.gait=null;return;}
     const to={x:p.x+Math.sin(this.yaw)*left,y:p.y,z:p.z+Math.cos(this.yaw)*left};
     this.steps.unshift({kind:'walk',from:{...p},to,duration:left/CURTIS_WALK_SPEED,stopping:true});
+    // (what happens at a place of its own, a climb, a rest or a stair trip, is walked back to: no jump onto it)
+    if(next&&next.kind!=='walk'&&distance(to,next.from)>1e-7)this.steps.splice(1,0,{kind:'walk',from:{...to},to:{...next.from},duration:distance(to,next.from)/CURTIS_WALK_SPEED});
   }
   keepWay(){
     if(!this.gait)return;
@@ -234,13 +246,15 @@ export class CurtisRoutine {
     while(left>1e-9){
       const s=this.step;if(s?.kind!=='walk')return;
       const d=distance(this.position,s.to);
-      if(Math.hypot(s.to.x-s.from.x,s.to.z-s.from.z)>CURTIS_GAIT.short)this.walkHeading=Math.atan2(s.to.x-s.from.x,s.to.z-s.from.z);
+      const from=stepStart(s,this.position);
+      if(Math.hypot(s.to.x-from.x,s.to.z-from.z)>CURTIS_GAIT.short)this.walkHeading=Math.atan2(s.to.x-from.x,s.to.z-from.z);
       if(left<d){const k=left/d,p=this.position;this.position={x:p.x+(s.to.x-p.x)*k,y:p.y+(s.to.y-p.y)*k,z:p.z+(s.to.z-p.z)*k};break;}
       left-=d;this.position={...s.to};
       if(count>1){this.steps.shift();this.age=0;count--;continue;}
       if(b.into){this.steps.shift();this.age=0;this.stairPast=left;const f=b.next.trip.frame(left);this.position={x:f.x,y:f.y,z:f.z};}
       break;
     }
+    this.keepInLane();
     // (he faces along the way a little ahead: round the curves rather than at their corners)
     const look=this.ahead(CURTIS_GAIT.look),p=this.trafficPosition;
     if(this.step?.kind==='walk'&&Math.hypot(look.x-p.x,look.z-p.z)>.05)this.yaw=Math.atan2(look.x-p.x,look.z-p.z);
@@ -373,6 +387,12 @@ export class CurtisRoutine {
     this.aisleTo(0,0);this.climbTo(0,{leave:true});
   }
   get trafficPosition(){return {...this.position,z:this.position.z+(this.passOffset??0)};}
+  // The side-step never takes him past the passing lane: walking on into the deeper part of the
+  // aisle (the lounge-table curve), he drifts back by as much as the way goes out.
+  keepInLane(){
+    const offset=this.passOffset??0,most=CURTIS_LADDER_TRAFFIC.passZ-this.position.z;
+    if(offset>0&&offset>most)this.passOffset=Math.max(0,most);
+  }
   passageObstacle(from,clearance){
     const s=this.step,p=this.trafficPosition;
     if(s?.kind==='walk'&&Math.abs(s.to.x-s.from.x)<1e-8&&Math.abs(s.to.z-s.from.z)>.1){
@@ -416,7 +436,7 @@ export class CurtisRoutine {
     return this.ladderClaim&&ladderHoldsCrew(this.ladderPath,actor,CURTIS_LADDER_TRAFFIC.crewWaitX,dt);
   }
   update(dt,{actor=null,droid=null,cat=null,brain=null}={}){
-    if(dt<=0||this.disposed)return;
+    if(!(dt>0)||this.disposed)return;
     this.time+=dt;
     if(!this.active){
       if(this.time>=this.due-CURTIS_TIMING.prepareAhead)this.load();
@@ -553,20 +573,29 @@ export class CurtisRoutine {
       if(this.planned&&((this.outToAisle(s)&&!transfer&&crewAbout(s.to))||(coming&&coming.distance<=this.reach+.1&&crewAbout(coming.step.to)))){this.holdWalk(dt);return;}
       // (finishing it, he may come inside the usual clearance of someone who stopped by its end,
       // and closer still, short of touching, to someone who is waiting for him there: one of the
-      // two has to move, and he is the one already under way)
-      const finishes=o=>(transfer||(this.planned&&this.outToAisle(s)&&o.held))&&o.crew&&!close(o.p,s.to,o.held?.45:o.r-.12);
+      // two has to move, and he is the one already under way. Measured along what is left of the
+      // step, and the walk then ends with the step, short of them. Someone who has let him go on
+      // this step is still let to wait: his walk under way holds them again, see passageObstacle.)
+      const yielded=o=>Boolean(o.held||s.crewYielded),left=this.trafficPosition;
+      const finishes=o=>(transfer||(this.planned&&this.outToAisle(s)&&yielded(o)))&&o.crew&&
+        !(Math.abs(o.p.y-left.y)<1.4&&segmentDistance(o.p,left,s.to)<(yielded(o)?.45:o.r-.12));
       // (planned: where the way comes out toward the passing lane, the side-step there will be
       // narrower: he may then be nearer the crew than `next` says)
       const narrowed=this.planned&&(this.passOffset??0)>0?{...next,z:Math.min(next.z,Math.max(next.z-(this.passOffset??0),CURTIS_LADDER_TRAFFIC.passZ))}:null;
       const into=(o,q)=>approaches(this.trafficPosition,q,o.p,o.r+.06)||(o.ahead&&approaches(this.trafficPosition,q,o.ahead,o.r+.06));
-      if(needsBridge||obstacles.some(o=>!finishes(o)&&(into(o,next)||(narrowed&&o.crew&&into(o,narrowed))))){
+      const blocks=o=>into(o,next)||(narrowed&&o.crew&&into(o,narrowed));
+      if(needsBridge||obstacles.some(o=>!finishes(o)&&blocks(o))){
         // (planned, standing: he steps aside in the plain cycle; walking: the walk stops in step)
         if(this.planned&&this.gait){this.holdWalk(dt);return;}
         this.waiting=!movingAside;if(movingAside){this.yaw=shift>0?0:Math.PI;this.sideStep=true;}
         if(this.planned&&!movingAside)this.walkPlanned(dt,true);
         return;
       }
-      if(this.planned){this.walkPlanned(dt,false);return;}
+      if(this.planned){
+        const excused=obstacles.filter(o=>finishes(o)&&blocks(o));
+        if(excused.length){s.stopping=true;if(excused.some(o=>o.held))s.crewYielded=true;}
+        this.walkPlanned(dt,false);return;
+      }
     }
     // Wait through the guest's rise and passage as well as the conversation.
     // Stepping into the aisle while the guest walks past creates a mutual hold.
@@ -579,7 +608,7 @@ export class CurtisRoutine {
     if(s.kind==='climb')u=.12*smooth(u/.18)+.76*Math.max(0,Math.min(1,(u-.18)/.64))+.12*smooth((u-.82)/.18);
     if(['walk','climb'].includes(s.kind))for(const key of ['x','y','z'])this.position[key]=s.from[key]+(s.to[key]-s.from[key])*u;
     if(s.kind==='walk'){
-      this.walkDistance+=distance(before,this.position);
+      this.keepInLane();this.walkDistance+=distance(before,this.position);
       if(distance(s.from,s.to)>.001)this.yaw=Math.atan2(s.to.x-s.from.x,s.to.z-s.from.z);
     }
     if(this.age>=s.duration){

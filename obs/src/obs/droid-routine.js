@@ -111,6 +111,9 @@ export class DroidRoutine {
   request(job){
     this.observeDelivery();
     if(!this.docked||!Object.hasOwn(DROID_JOBS,job)||!this.available(job))return false;
+    // (turns add up over a job: the docked robot's heading is taken back into (-pi, pi], which
+    // looks the same, so it cannot grow from one job to the next)
+    this.position.yaw=angle(0,this.position.yaw);
     this.job=job;this.returning=false;this.plan={...this.position};
     this.add('wake',DROID_STARTUP_SECONDS);this.walk(DROID_HOME.x,LANE,0);
     if(job==='cargo')this.planCargo();
