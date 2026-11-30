@@ -9,7 +9,7 @@ import {createLucyRunRig} from '../studies/lucy/run-rig.js';
 import {createLucyRunRigSteps} from '../src/obs/lucy-run-rig.js';
 import {runPreparationSteps} from '../src/obs/background-preparation.js';
 import {createStudyMouse} from '../studies/lucy/mouse-model.js';
-import {mouseRunCycle,MOUSE_STRIDE} from '../studies/lucy/mouse-gait.js';
+import {mouseRunCycle,MOUSE_STRIDE} from '../src/obs/mouse-gait.js';
 
 test('mouse paws stay on the ground during stance and recover forward, never backward in world space',()=>{
   const previous={};let stanceChecks=0,swingChecks=0;

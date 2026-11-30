@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MeshStandardMaterial,Vector3} from 'three';
 import {CatMotion} from '../src/obs/state.js';
 import {CAT_SOFA,CAT_PORT,LOUNGE_SEAT} from '../src/obs/layout.js';
-import {createCat,animateCat} from '../src/obs/characters.js';
 const advance=(motion,seconds)=>{for(let i=0;i<seconds*120;i++)motion.update(1/120);};
 
 for(const up of [true,false])test(`cat hops ${up?'onto':'off'} the sofa and lands before arrival`,()=>{
@@ -43,13 +41,4 @@ test('retargeting a jump finishes the landing before reversing, including pause'
   assert.equal(old,0);assert.equal(latest,1);assert.equal(cat.floor,2);assert.equal(cat.x,800);
   assert.equal(cat.elevation,0);assert.equal(cat.onSofa,false);assert.equal(cat.z,CAT_PORT.walkZ);
   advance(cat,1);assert.equal(old,0);assert.equal(latest,1,'arrival must fire exactly once');
-});
-test('jump poses fold the legs in flight and recover without changing size',()=>{
-  const material=new MeshStandardMaterial(),root=createCat(new Proxy({},{get:()=>material}));
-  const pose=hop=>animateCat(root,{time:1,moving:true,facing:1,mode:'walk',walkDistance:0,hop});
-  pose({phase:'prepare',age:.07,duration:.14});assert.ok(root.userData.body.position.y<-.06);
-  pose({phase:'flight',age:.28,duration:.56});root.updateMatrixWorld(true);
-  for(const leg of root.userData.legs)assert.ok(leg.paw.getWorldPosition(new Vector3()).y>.09);
-  pose({phase:'land',age:.09,duration:.18});assert.ok(root.userData.body.position.y<-.06);
-  pose(null);assert.ok(Math.abs(root.userData.body.position.y)<.005);assert.equal(root.scale.x,.8);
 });

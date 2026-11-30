@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {MeshStandardMaterial,Vector3} from 'three';
 import {CabinBrain} from '../src/obs/brain.js';
 import {CrewMotion,CatRoutine,Supplies,getStation,currentAction} from '../src/obs/state.js';
-import {createMilo,animateMilo,createCat,animateCat} from '../src/obs/characters.js';
+import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {LOUNGE_ENTRY_SECONDS,LOUNGE_EXIT_SECONDS,loungeEntryAge,loungeExitPose} from '../src/obs/lounge-exit.js';
 import {LOUNGE_STOW_SECONDS} from '../src/obs/lounge-handling.js';
 import {MED_BED} from '../src/obs/medical.js';
@@ -56,13 +56,8 @@ test('capsule interruptions wait for an open lid and a completed rise before wal
   }
 });
 test('a playing cat lowers its paw without standing abruptly, then rises before a feeding command',()=>{
-  const care=new Supplies(),cat=new CatRoutine(care,{random:()=>.5}),root=createCat(materials());
+  const care=new Supplies(),cat=new CatRoutine(care,{random:()=>.5});
   cat.motion.queue=[];cat.rest('play',5);cat.modeTime=3;cat.fetch();assert.ok(cat.playRelease);assert.equal(cat.motion.busy,false);
-  let previous=null;
-  for(let i=0;i<140;i++){
-    animateCat(root,{time:3+i/60,moving:false,facing:1,mode:cat.mode,actionTime:cat.modeTime,remaining:cat.remaining,playRelease:cat.playRelease});root.updateMatrixWorld(true);
-    const head=root.userData.head.getWorldPosition(new Vector3());if(previous)assert.ok(head.distanceTo(previous)<.025);previous=head;
-    cat.update(1/60);assert.equal(cat.motion.busy,false);
-  }
+  for(let i=0;i<140;i++){cat.update(1/60);assert.equal(cat.motion.busy,false);}
   cat.update(.2);assert.equal(cat.mode,'fetch');assert.ok(cat.motion.busy);
 });

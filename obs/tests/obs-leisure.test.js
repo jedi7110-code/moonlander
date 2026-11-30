@@ -4,7 +4,7 @@ import {MeshStandardMaterial} from 'three';
 import {CabinBrain} from '../src/obs/brain.js';
 import {CrewMotion,CatMotion,Supplies,CatRoutine,getStation,advanceCabinTraffic} from '../src/obs/state.js';
 import {CAT_SOFA,CAT_PORT,LOUNGE_SEAT} from '../src/obs/layout.js';
-import {createMilo,animateMilo,createCat,animateCat} from '../src/obs/characters.js';
+import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {createLoungeTable} from '../src/obs/ship.js';
 import {updateTableLeisureProps} from '../src/obs/lounge-table-props.js';
 import {LOUNGE_STOW_SECONDS} from '../src/obs/lounge-handling.js';
@@ -74,13 +74,12 @@ test('an unfinished invitation is cancelled when Milo puts the toy away',()=>{
   assert.equal(cat.motion.onSofa,false);assert.equal(cat.motion.z,CAT_PORT.walkZ);
 });
 test('leisure props only appear in their mode and animations remain finite',()=>{
-  const material=new MeshStandardMaterial(),m=new Proxy({},{get:()=>material}),root=createMilo(m),cat=createCat(m);
+  const material=new MeshStandardMaterial(),m=new Proxy({},{get:()=>material}),root=createMilo(m);
   const tableProps=createLoungeTable(m).userData.loungeProps;
   for(const mode of ['tablet','music','cat']){
     for(let i=0;i<120;i++){
       animateMilo(root,{moving:false,climbing:false,facing:1,action:'lounge',time:i/15,actionTime:i/15,actionDuration:40,leisure:mode,catReady:true});
-      animateCat(cat,{time:i/15,moving:false,facing:1,mode:'play',actionTime:i/15,remaining:10,walkDistance:0});
-      for(const model of [root,cat]){model.updateMatrixWorld(true);model.traverse(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite)));}
+      root.updateMatrixWorld(true);root.traverse(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite)));
     }
     assert.equal(root.userData.leisure.tablet.visible,mode==='tablet');assert.equal(root.userData.leisure.phones.visible,mode==='music');assert.equal(root.userData.leisure.toy.visible,mode==='cat');
     updateTableLeisureProps(tableProps,root.userData.leisure);

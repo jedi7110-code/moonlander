@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createLucy,animateLucy,LUCY,LUCY_CLIPS} from '../src/obs/lucy.js';
-import {CAT_BOWL} from '../src/obs/layout.js';
+import {CAT_BOWL,CAT_SCALE} from '../src/obs/layout.js';
 
 async function asset(file='../public/assets/obs/lucy/lucy-cabin.glb'){
   const bytes=fs.readFileSync(new URL(file,import.meta.url));
@@ -57,6 +57,17 @@ test('eating brings the nose over the food without entering the bowl',async()=>{
     const bowlDistance=(CAT_BOWL.approachX-CAT_BOWL.x)*.022;
     assert(Math.abs(nose.x-bowlDistance)<.08,`nose misses the food: ${nose.x}`);
     assert(nose.y>CAT_BOWL.foodHeight-.015&&nose.y<CAT_BOWL.foodHeight+.025,`nose height: ${nose.y}`);
+  }
+});
+
+// (moved from the deleted obs-cat-walk.test.js, which pinned the same size on the old procedural cat)
+test('the cabin Lucy is uniformly eighty percent size and keeps that scale in every activity',async()=>{
+  const cat=createLucy(await asset(),{random:()=>0});
+  assert.equal(CAT_SCALE,.8);assert.deepEqual(cat.scale.toArray(),[.8,.8,.8]);
+  let time=0;
+  for(const mode of ['walk','eat','sleep','groom','look','play']){
+    for(let i=0;i<20;i++){time+=.05;animateLucy(cat,{time,dt:.05,moving:mode==='walk',walkDistance:time*.5,mode,facing:1});}
+    assert.deepEqual(cat.scale.toArray(),[.8,.8,.8],mode);
   }
 });
 

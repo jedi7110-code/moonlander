@@ -101,5 +101,5 @@ export function createCabinMouse({clipAtStudyWalls=true}={}){
     root.updateMatrixWorld(true);
     return {...gait,upright,look};
   }
-  return {root,update,body,head,legs,setBounds(left,right){clip[0].constant=-left;clip[1].constant=right;}};
+  return {root,update,legs};
 }

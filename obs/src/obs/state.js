@@ -431,7 +431,6 @@ export class CatMotion extends CrewMotion {
     }
     return null;
   }
-  get climbing(){return false;}
   get stairKind(){return 'cat';}
   get curvedCrewWalk(){return false;}
   // A calm cat keeps about 0.5 m/s up and down the flights (stair study).
@@ -563,19 +562,19 @@ export class CatMotion extends CrewMotion {
       this.visitorHold=(this.visitorHold??0)+dt;
       const s=this.queue[0];
       // (a visitor who walks as planned does not walk past her either: she also gives way from her
-      // lane while resting in it, or before a crossing she has not begun)
-      const lane=s?.type==='walk'||(this.visitor.planned&&(!s||(s.type==='depth'&&!s.started))&&!this.onSofa&&Math.abs(this.z-CAT_PORT.walkZ)<.05);
+      // lane while resting in it, or before a crossing she has not begun. Never along the sofa seat.)
+      const lane=!this.onSofa&&(s?.type==='walk'||(this.visitor.planned&&(!s||(s.type==='depth'&&!s.started))&&Math.abs(this.z-CAT_PORT.walkZ)<.05));
       if(this.visitorHold>=CAT_GIVE_WAY.after&&lane&&!this.retreating&&!this.turn&&!this.hop&&!this.portal&&!this.chase){
-        const away=Math.sign(this.x-700-(this.visitor.trafficPosition.x/.022))||-Math.sign((s.x??this.x)-this.x)||1;
+        const away=Math.sign(this.x-700-(this.visitor.trafficPosition.x/.022))||-Math.sign((s?.x??this.x)-this.x)||1;
         const x=Math.max(CAT_GIVE_WAY.min,Math.min(CAT_GIVE_WAY.max,this.x+away*CAT_GIVE_WAY.distance/.022));
-        if(Math.abs(x-this.x)>4){this.queue.unshift({type:'walk',x,giveWay:true});this.retreating=true;this.visitorHold=0;}
+        // (a depth step was planned from where she stands: she comes back here before taking it)
+        if(Math.abs(x-this.x)>4){this.queue.unshift({type:'walk',x,giveWay:true},...(s?.type==='depth'?[{type:'walk',x:this.x}]:[]));this.visitorHold=0;}
       }
       // (a turn on the spot comes nearer nobody: she finishes it, and can then give way)
       else if(this.turn&&this.visitor.planned)this.advanceTurn(dt);
       return;
     }
     this.visitorHold=0;
-    if(this.retreating&&this.queue[0]?.giveWay!==true)this.retreating=false;
     if(this.turn){this.advanceTurn(dt);return;}
     if(this.turns&&!this.portal){
       const segment=this.queue[0];let desired=null;
@@ -645,6 +644,8 @@ export class CatMotion extends CrewMotion {
       else{this.portal=null;this.z=CAT_PORT.walkZ;this.plan();}
     }
   }
+  // giving way: walking back along her lane (whoever replaced the queue since)
+  get retreating(){return this.queue[0]?.giveWay===true;}
   get passagePose(){
     const p=this.portal;if(!p)return null;
     const t=p.age/p.duration,s=t*t*(3-2*t);
@@ -755,6 +756,7 @@ export class CatRoutine {
   }
   depart(run,kind){
     if(kind!=='mouse')this.mouseChase?.cancel(this);
+    if(this.mode==='follow')this.motion.walkSpeed=CAT_WALK_SPEED;
     if(this.mode==='play'&&!this.motion.busy){this.pendingMove={run,kind};this.playHost=null;this.playRelease??={age:0};return;}
     if(!this.motion.busy&&APPROVED_RESTS[this.mode]&&this.remaining>0){
       this.pendingMove={run,kind};this.remaining=Math.min(this.remaining,approvedRestRelease(this.mode,this.modeTime));return;
@@ -790,6 +792,8 @@ export class CatRoutine {
     if(dt<=0)return;
     this.companion=actor;
     const chasing=this.mouseChase?.update(dt,this);
+    // (the faster pace belongs to following alone, whichever way following ended)
+    if(this.mode!=='follow')this.motion.walkSpeed=CAT_WALK_SPEED;
     if(this.waitForDroidFood&&!this.care.catBowlFilling){this.waitForDroidFood=false;this.fetch();}
     const wake=this.bunkWake?.visit;
     if(wake&&((wake.phase==='rising'&&wake.age>=CAT_WAKE_LAND_SECONDS)||['seated','standing','retracting','sealing','departing','done'].includes(wake.phase)))this.finishBunkWake();

@@ -1,6 +1,6 @@
+import {angleDelta,headingEase as ease} from './heading.js';
+export {angleDelta};
 const clamp=x=>Math.max(0,Math.min(1,x));
-const ease=x=>{const t=clamp(x);return t*t*t*(10+t*(-15+6*t));};
-export const angleDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
 export function createCatTurn(from,to,{duration=null}={}){
   const delta=angleDelta(from,to);
   return {from,delta,age:0,duration:duration??(.75+.65*Math.abs(delta)),steps:Math.max(1,Math.ceil(Math.abs(delta)/(Math.PI/6)))};
@@ -19,5 +19,5 @@ export function sampleCatTurn(turn){
     const t=clamp((within-(pair?.51:.04))/.43);
     feet[(rear?'rear':'front')+side]={yaw:at(step/turn.steps)+(at((step+1)/turn.steps)-at(step/turn.steps))*ease(t),lift:.018*Math.sin(Math.PI*t)**2};
   }
-  return {...turn,yaw,headYaw,frontYaw,rearYaw,tailYaw,progress:u,weight,twist:Math.sign(turn.delta)*Math.min(1,Math.abs(turn.delta)/(Math.PI/2))*weight,feet};
+  return {...turn,yaw,headYaw,frontYaw,rearYaw,tailYaw,weight,feet};
 }

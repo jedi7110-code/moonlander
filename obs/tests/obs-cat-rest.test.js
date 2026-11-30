@@ -1,44 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MeshStandardMaterial,Vector3} from 'three';
-import {createCat,animateCat} from '../src/obs/characters.js';
 import {CatRoutine,CatMotion,CrewMotion,Supplies,CAT_WALK_SPEED} from '../src/obs/state.js';
-import {catLookDirection} from '../src/obs/cat-rest.js';
 
-const make=()=>createCat(new Proxy({},{get:()=>new MeshStandardMaterial()}));
-const pose=(cat,mode,time,remaining=20)=>{animateCat(cat,{time,actionTime:time,remaining,mode,moving:false,facing:1});cat.updateMatrixWorld(true);};
-test('sleep settles gradually onto the belly and rises before the next activity',()=>{
-  const cat=make(),{body}=cat.userData;let previous=0;
-  for(let frame=0;frame<=150;frame++){
-    pose(cat,'sleep',frame/60);assert.ok(Math.abs(body.position.y-previous)<.006);previous=body.position.y;
-    for(const leg of cat.userData.legs)assert.ok(leg.paw.getWorldPosition(new Vector3()).y>.015);
-  }
-  assert.equal(body.position.y,-.17);assert.equal(body.scale.y,.96);
-  for(let frame=0;frame<=72;frame++){pose(cat,'sleep',4+frame/60,1.2-frame/60);assert.ok(Math.abs(body.position.y-previous)<.008);previous=body.position.y;}
-  assert.ok(Math.abs(body.position.y)<.004);
-});
-test('feeding lowers the neck rather than changing its height on arrival',()=>{
-  const cat=make(),{neck}=cat.userData;pose(cat,'eat',0);assert.equal(neck.position.y,.414);
-  const heights=[];
-  for(let frame=0;frame<=120;frame++){pose(cat,'eat',frame/60);heights.push(neck.position.y);}
-  assert.ok(heights.at(-1)<heights[0]-.06);
-  for(let i=1;i<heights.length;i++)assert.ok(Math.abs(heights[i]-heights[i-1])<.003);
-});
-test('sitting folds the hind legs, plants the forepaws and pauses between glances',()=>{
-  const cat=make();pose(cat,'look',3);
-  assert.equal(cat.userData.body.rotation.x,-.5);
-  for(const leg of cat.userData.legs)assert.ok(Math.abs(leg.paw.getWorldPosition(new Vector3()).y-.036*.8)<.008);
-  assert.equal(catLookDirection(2.8),catLookDirection(3.5));assert.ok(catLookDirection(2.8)>0);assert.ok(catLookDirection(6)<0);
-  const before=cat.userData.head.quaternion.toArray();pose(cat,'look',3);assert.deepEqual(cat.userData.head.quaternion.toArray(),before);
-});
-test('the seated tail stays above its supporting surface throughout settling and looking',()=>{
-  const cat=make(),tail=cat.userData.tail,p=new Vector3();
-  for(let frame=0;frame<=180;frame+=3){
-    pose(cat,'look',frame/60);
-    const vertices=tail.geometry.attributes.position;
-    for(let i=0;i<vertices.count;i+=4){p.fromBufferAttribute(vertices,i).applyMatrix4(tail.matrixWorld);assert.ok(p.y>-.002);}
-  }
-});
 test('a food command lets a resting cat stand before it starts travelling',()=>{
   const cat=new CatRoutine(new Supplies(),{random:()=>.5});cat.rest('sleep',10);cat.modeTime=4;
   const x=cat.motion.x;cat.fetch();cat.update(.6);assert.equal(cat.motion.x,x);assert.equal(cat.mode,'sleep');
