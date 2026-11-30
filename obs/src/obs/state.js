@@ -409,7 +409,7 @@ export class CrewMotion {
 
 // A cat held by the visitor this long turns back this far along its lane
 // (kept inside the aisle, in pixels) to let him pass.
-const CAT_GIVE_WAY=Object.freeze({after:2.5,distance:1.4,min:30,max:1370});
+export const CAT_GIVE_WAY=Object.freeze({after:2.5,distance:1.4,min:30,max:1370});
 // s a cat waiting by a stair entrance waits before asking again
 const CAT_STAIR_RETRY=1;
 export class CatMotion extends CrewMotion {
