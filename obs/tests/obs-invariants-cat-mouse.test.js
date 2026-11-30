@@ -100,6 +100,31 @@ test('CM-04 — while a visitor holds Lucy in a chase, the visible mouse still a
   assert.ok(held>0,'non-vacuous: Lucy was held in some runs');
 });
 
+// ---- CM-04 follow-up: because the mouse now runs on while Lucy is held, it can escape while she is still
+// in her turn. When that turn ends she must brake and finish, not chase a mouse that has gone.
+test('CM-04 — a mouse that escapes while a visitor holds Lucy mid-turn still lets the chase end in bounded time',()=>{
+  let escaped=0;
+  forAll(gen.record({floor:gen.int(0,2),x:gen.float(450,1050),heading:gen.float(-Math.PI,Math.PI),into:gen.float(0,1),hold:gen.float(6,10),seed:gen.random(),dt:dtGen}),
+    ({floor,x,heading,into,hold,seed,dt})=>{
+      const cat=restingRoutine(seed,{floor,x,heading}),m=cat.motion,chase=cat.mouseChase;
+      chase.appear(cat,floor);
+      for(let i=0;i<40/dt&&chase.sim.cat.phase!=='turn';i++)cat.update(dt);
+      if(chase.sim.cat.phase!=='turn')return;
+      for(let t=0;t<into&&chase.sim.cat.phase==='turn';t+=dt)cat.update(dt);
+      if(chase.sim.cat.phase!=='turn')return;
+      // (an unplanned visitor never makes her give up, so only the end of the turn can end this chase)
+      m.visitor={active:true,planned:false,get trafficPosition(){return {x:(m.x-700)*.022+chase.direction*.5,y:(870-m.y)*.016,z:m.z};},blocksCat:()=>false};
+      for(let t=0;t<hold;t+=dt)cat.update(dt);
+      m.visitor.active=false;
+      if(chase.sim.mouse.visible||chase.sim.cat.phase!=='turn')return;
+      escaped++;
+      let t=0;for(;t<10&&chase.sim.active;t+=dt)cat.update(dt);
+      assert.ok(!chase.sim.active,`chase still ${chase.sim.cat.phase} ${t.toFixed(1)} s after the visitor left`);
+      assert.ok(!chase.controlled,'Lucy was not handed back to her routine');
+    },{runs:160});
+  assert.ok(escaped>40,`non-vacuous: the mouse escaped mid-turn in ${escaped} runs`);
+});
+
 // ---- CM-05: the follow pace never outlives following
 test('CM-05 — whenever Lucy is not following, she moves at CAT_WALK_SPEED, however following ended',()=>{
   const events=gen.record({at:gen.float(0,12),kind:gen.pick(['mouse','fetch','stop','walk','rest'])});

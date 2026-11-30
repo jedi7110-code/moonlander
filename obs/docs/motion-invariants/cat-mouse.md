@@ -57,6 +57,20 @@ lost only the procedural-cat assertions they contained. Their routine assertions
 
 `obs.test` "character limb surfaces…" now checks Milo only.
 
+`obs-cat-walk.test.js` also held the only assertion that `CAT_SCALE` is 0.8. `CAT_SCALE` is still live:
+it sets the cabin Lucy's root scale (`lucy.js`), `CAT_BOWL.approachX` (`layout.js`) and the stair-gait
+stride (`cat-stair-gait.js`). Its first test now runs on the cabin Lucy instead:
+`obs-lucy.test.js` "the cabin Lucy is uniformly eighty percent size and keeps that scale in every
+activity" (mutation-checked: `CAT_SCALE` = 0.85 fails it).
+
+**This deletion reverses an earlier documented decision. It needs the user's confirmation.** From
+1cb175be (2026-09-13) until this branch, `README.md` said the old procedural cat (`cat-face.js` and the
+rest) was kept for comparison and regression tests. This hardening task asked for the old procedural
+cat to be deleted, and no page or study renders it, so it was deleted and the README line was
+rewritten. The regression tests it kept were tests of the procedural model itself, so they went with
+it. If the user still wants it for comparison, reverting commit d3bab75d restores it. That revert also
+restores the other small deletions in the table above, which are harmless.
+
 Kept on purpose:
 
 - **`cat-ports.js` `catPort` / `animateCatPorts`, the `ship.js` branch and the `view.js` call.** They
@@ -88,7 +102,8 @@ property failed. The mutations are listed in the last column.
 | STAIR-09 | `bug: STAIR-09 — whatever is ordered whenever, Lucy off the stairs stands on her deck and never uses a passage` | yes | `goTo` re-plans while on a stair trip |
 | STAIR-10 | `bug: STAIR-10 — a mouse appearing at any moment of a stair trip never leaves Lucy between decks` | yes | `canReact` without the stair-trip guard |
 | STAIR-14 | `bug: STAIR-14 — with the stairs free, a stair trip keeps about half a metre per second` | yes | stair pace ×0.56 |
-| STAIR-17 | `bug: STAIR-17 — Milo and Lucy sharing the stairs never stand still longer than the traffic patience, and both arrive` | **no** | `patience` = 1e9 survived 1,500 random trip pairs: the reported dead band (38 of 9,612 runs, under older rules) is not reached by random trip pairs under the current yield rule. The property still pins liveness and the patience bound. |
+| STAIR-17 | `bug: STAIR-17 — a cat and a crew walker anywhere on the towers, including the turn-back dead band, never stand past the patience and never deadlock` | yes | the dead band put back: the yield rule lets the earlier walker pass a stopped later one only from `enterLength` (1.73 m) instead of `min(enterLength, turnBack)` (1.0 m). This fails with and without `patience`. Disabling `patience` alone survives 400 runs: for a pair of walkers the current yield rule already closes the band, so `patience` is a backstop for longer rings and bystander holds, which this test does not build. |
+| STAIR-17 | `bug: STAIR-17 — Milo and Lucy sharing the stairs never stand still longer than the traffic patience, and both arrive` | no | Whole `CatMotion` + `CrewMotion` walkers next to the left tower, on the same or the opposite flight. Both are on the stairs at once in more than half the runs (asserted). Neither mutation above fails it, because whole walkers rarely stop inside the band. It pins liveness of the real walkers. The test above is the one that reaches the band. |
 | TRAFFIC-04 | `bug: TRAFFIC-04 — a cat at the bowl never holds the crew; a cat crossing the aisle does hold an approaching walker` | yes | `!this.atBowl` removed from `blocksCrew` |
 | MOUSE-01 | `bug: MOUSE-01 — with crew walking past, every chase ends in bounded time, Lucy moves continuously, and no mouse respawns at once` | yes | the next mouse may come at once |
 
@@ -102,7 +117,7 @@ crew units. Here it covers Lucy's jump and wall passage.
 | CM-01 | A give-way retreat keeps the plan's position preconditions: a jump starts at `floorX` (up) or `seatX` (down), and a depth step starts where the plan assumed. | COUNTEREXAMPLE-FIXED | `CM-01, CM-02 — …` |
 | CM-02 | Outside the bunk wake, per tick: \|Δx\| ≤ RUN_SPEED·dt and \|Δy\|, \|Δz\|, \|Δelevation\| ≤ 3.6 m/s·dt. | COUNTEREXAMPLE-FIXED (randomised evidence and soak, not a proof) | `CM-01, CM-02 — …`, soak |
 | CM-03 | `CatMotion.update` never throws, also with an empty queue and the visitor exactly level with her. | COUNTEREXAMPLE-FIXED | `CM-03 — …` |
-| CM-04 | While Lucy is held in a chase, the visible mouse still advances every tick. | COUNTEREXAMPLE-FIXED | `CM-04 — …` |
+| CM-04 | While Lucy is held in a chase, the visible mouse still advances every tick. Follow-up: a mouse that escapes while she is held mid-turn still lets the chase end. | COUNTEREXAMPLE-FIXED | `CM-04 — while a visitor holds Lucy…`; `CM-04 — a mouse that escapes while a visitor holds Lucy mid-turn…` (mutation-checked: the end of the turn always goes to `chase`) |
 | CM-05 | `mode !== 'follow'` ⇒ `walkSpeed === CAT_WALK_SPEED`. | COUNTEREXAMPLE-FIXED | `CM-05 — …` |
 | CM-06 | The rendered yaw (`poseYaw`) never jumps when a chase is given up during its turn. | COUNTEREXAMPLE-FIXED | `CM-06 — …` |
 | CM-07 | The drawn chase turn goes the same way round as the simulated one (originally: the heading stays bounded). | COUNTEREXAMPLE-FIXED (the sign); the unbounded heading itself is accepted | `CM-07 — …` |
@@ -169,6 +184,12 @@ crew units. Here it covers Lucy's jump and wall passage.
   escape while Lucy is held in the middle of her turn. The old code then switched her to braking
   mid-turn, and her yaw snapped by up to 0.3 rad. Fix: a cat that is turning finishes the turn first
   (`phase` stays `turn`), and the turn's end leads to `braking` when the mouse has gone.
+- *Property for that last branch* (added after review). `CM-04 — a mouse that escapes while a visitor
+  holds Lucy mid-turn still lets the chase end in bounded time`: the chase reaches its turn, an
+  unplanned visitor (who never makes her give up) holds her 6 to 10 s, the mouse escapes, and the
+  visitor leaves. The chase must end within 10 s and hand her back to her routine. More than 40 of the
+  160 runs must reach this case. With the turn's end always going to `chase`, the property fails: Lucy
+  waits behind a mouse that has gone, and the chase never ends.
 - The study's own `MouseChase` never sets `holdCat`, and in it the mouse cannot escape during the
   1.15 s turn. Study behaviour is therefore unchanged.
 
@@ -320,11 +341,18 @@ Milo and Curtis, 32 × 30 min) found no mutual wait.
    overrides with `plan()`.
 4. `mouse-chase` and `beginBunkWake` assign `[]`.
 
-`CrewMotion.goTo` (which writes `replan`) and `CrewMotion.stairsFallback` (`planRoute`, which writes
-`climb`) are overridden. `replan` and `leaveStairs` run only for planned walkers, and `CatRoutine`
-creates `CatMotion({turns})` with `planned` false. So no `climb` or `replan` segment ever enters the
-queue. The inherited `climbing` getter (`queue[0]?.type==='climb'`) is therefore always false, which
-is why the override could be deleted.
+In `CrewMotion`, a `replan` segment is written only by `CrewMotion.goTo`, and a `climb` segment only
+by `planRoute`. `planRoute` is called from four places: `CrewMotion.goTo`, `CrewMotion.stairsFallback`,
+`CrewMotion.replan` and the `replan` branch of `CrewMotion.advanceLegacy`. `CatMotion` overrides
+`goTo` and `stairsFallback`, so the first two never run for the cat. The last two run only when a
+`replan` segment is at the head of the queue. `advanceLegacy` handles it for unplanned walkers (the
+cat is one: `CatRoutine` creates `CatMotion({turns})` with `planned` false), and `replan()` handles it
+for planned walkers. Neither can run for the cat, because the only writer of `replan` is overridden.
+`leaveStairs` runs only for planned walkers, and it only passes on a `replan` that is already at the head of the queue. So no `climb` or `replan`
+segment ever enters the cat's queue. The inherited `climbing` getter (`queue[0]?.type==='climb'`)
+is therefore always false, which is why the override could be deleted. (An earlier version of this
+proof said `replan` runs only for planned walkers. That was wrong: `advanceLegacy` runs it for
+unplanned ones. The conclusion did not depend on that step.)
 
 **CM-13 and CM-15 (no passage with stairs; standing on a deck).**
 
@@ -447,7 +475,7 @@ therefore only issues rests where the routine can.)
   2.79 s is the longest turn on the spot, which she finishes before giving way. There are three
   exceptions, by design: on the sofa (CM-14) she waits, with an unplanned visitor she waits as long as
   he blocks, and within 1.4 m of the lane's clamped ends she cannot retreat. In the production soak
-  the longest waits are below 60 s (next section).
+  Lucy's longest waits are below 60 s on all 48 seeds (next section).
 
 ## Soak (production wiring)
 
@@ -463,8 +491,22 @@ one level, counted as entries into that range.
 | Longest waits, others (Milo / Curtis / droid / Lucy visitor hold) | 26.6 / 51.1 / 37.7 / 45.3 s | 26.6 / 51.1 / 37.7 / 45.3 s |
 | Close approaches, Milo / Curtis / droid | 4 / 1 / 0 | 3 / 1 / 0 |
 
-No wait exceeds 60 s with the fixes. No new close approaches appear: every one in the fixed runs also
-occurs on the same seed before the fix. Two remarks on seed 9:
+In seeds 1–32, no wait exceeds 60 s with the fixes. No new close approaches appear: every one in the
+fixed runs also occurs on the same seed before the fix.
+
+After review, seeds 33–48 were run the same way on both versions (48 seeds in all). The fixed code
+has no invariant violations there. The pre-fix code has CM-01 / CM-02 on seeds 35 and 36. Close
+approaches are identical in both versions (Milo: one each on seeds 39 and 47). One seed breaks the
+60 s bound in both versions, with identical numbers:
+
+- **Seed 38: Milo and Curtis wait for each other until the end of the run.** From t ≈ 1,472 s, Milo
+  stands on deck 1 at x ≈ 5.35 m with `waitingForVisitor` set, and Curtis stands at x ≈ 6.14 m with
+  `waiting` set. At t = 1,800 s their waits are 327.3 s and 328.4 s. Lucy is not involved:
+  `miloForCat` never appears in that run, and her longest visitor hold is 7.6 s. This is a crew–visitor
+  deadlock in the Curtis traffic rules, outside this area. It is reported here and not fixed.
+
+So the bound holds for 47 of 48 seeds, and the one exception is a crew–visitor wait that predates
+these changes. Two remarks on seed 9:
 
 - In both versions Curtis passes 0.07 m from Lucy, and she is held for 45 s.
 - This predates the changes and is outside the scope of these fixes. It is reported here and not
