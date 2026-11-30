@@ -3,7 +3,7 @@ import {FLOORS,LADDER_X,CAT_BOWL,WASTE_INCINERATOR as WASTE,ACCESS_LADDER,ladder
 import {planDroidTurn,sampleDroidTurn} from './droid-turn.js';
 import {DROID_STARTUP_SECONDS} from './droid-startup.js';
 import {crewLadderPath,ladderPathsConflict} from './ladder-traffic.js';
-import {worldActor,nextActor,nextDroid} from './curtis-traffic.js';
+import {worldActor,nextActor,nextDroid,ladderHoldsCrew} from './curtis-traffic.js';
 import {DROID_LADDER_LANDING,LADDER_ENTRY,DROID_GAIT} from './pace.js';
 
 export const DROID_JOBS=Object.freeze({
@@ -44,7 +44,7 @@ export class DroidRoutine {
   get ladderPath(){return this.ladderClaim&&this.ladderRoute?{from:this.position.y,to:this.ladderRoute.to}:null;}
   get pose(){
     const s=this.step,u=s?smooth(this.age/s.duration):0;
-    return {...this.position,mode:this.docked?'charging':s?.kind??'idle',job:this.job,returning:this.returning,
+    return {...this.position,mode:this.docked?'charging':s?.kind??'idle',returning:this.returning,
       // Keep authored gesture/contact timings together while shortening real time.
       action:s?.action??null,age:this.age*(s?.actionRate??1),duration:(s?.duration??1)*(s?.actionRate??1),time:this.time,
       carrying:this.carrying,walkDistance:this.walkDistance,harvestRow:s?.harvestRow??this.harvestRow,cargoIndex:s?.cargoIndex??this.cargoIndex??0,
@@ -86,17 +86,7 @@ export class DroidRoutine {
       if(Math.abs(from.x-route.x)>=route.halfWidth&&Math.abs(to.x-route.x)<route.halfWidth&&
         Math.abs(this.position.y-from.y)<1.4&&Math.abs(this.position.x-route.x)<route.halfWidth+.70)return true;
     }
-    if(!this.ladderClaim)return false;
-    if(!ladderPathsConflict(this.ladderPath,crewLadderPath(actor)))return false;
-    if(actor.climbing)return true;
-    const walk=actor.queue?.[0];
-    if(walk?.type!=='walk')return false;
-    const from=actor.x-LADDER_X,to=walk.x-LADDER_X;
-    // Retargeting away from the shaft is always allowed, even from inside a hold.
-    if(from*to>0&&Math.abs(to)>=Math.abs(from))return false;
-    if(from*to>0&&Math.abs(to)*.022>DROID_LADDER_TRAFFIC.crewWaitX)return false;
-    const next=Math.max(0,Math.abs(from)-Math.max(actor.walkSpeed*Math.max(0,dt),actor.reach??0));
-    return next*.022<=DROID_LADDER_TRAFFIC.crewWaitX;
+    return this.ladderClaim&&ladderHoldsCrew(this.ladderPath,actor,DROID_LADDER_TRAFFIC.crewWaitX,dt);
   }
   available(job){
     if(this.occupied(job))return false;
@@ -285,7 +275,7 @@ export class DroidRoutine {
     this.travel(2,-9.75,.66);this.turn(Math.PI);this.guard();
     this.act('cook-chop',9);
     this.walk(-10.25,.66);this.turn(Math.PI);this.act('cook-stir',16);
-    this.act('cook-serve',3,()=>{this.preparedAt=this.time;if(this.care.has('food'))this.care.preparedMeals=1;});
+    this.act('cook-serve',3,()=>{if(this.care.has('food'))this.care.preparedMeals=1;});
     this.act('cook-cleanup',2.6,()=>{this.wasteKind='scraps';this.carrying='waste';},{wasteKind:'scraps'});
     this.planDisposal();
   }

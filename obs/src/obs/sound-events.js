@@ -167,18 +167,20 @@ export class CabinSoundEvents {
     }
     this.lids.set(key,opening);
   }
+  // contactOnly: a footfall only where the cycle's own phase lands a foot (index +1), never on a
+  // walk/resume or after a seek/teleport. Rubber soles (the droid) count an exact landing at once.
   stride(key,distance,moving,spacing,position,surface='boots',contactOnly=false){
-    const previous=this.steps.get(key),index=Math.floor(distance/spacing);
+    const previous=this.steps.get(key),index=Math.floor(distance/spacing+(surface==='rubber'?1e-9:0));
     const contact=previous&&(contactOnly?previous.moving&&index===previous.index+1&&distance-previous.distance<spacing:!previous.moving||index!==previous.index);
     if(previous&&moving&&distance>previous.distance&&distance-previous.distance<1.2&&contact){
       this.variant=(this.variant+1)%3;
-      const id=`${surface==='ladder'?'ladderStep':'step'}${this.variant+1}`;
+      const id=`${{ladder:'ladderStep',rubber:'rubberStep'}[surface]??'step'}${this.variant+1}`;
       this.audio.play(id,{position,volume:1,rate:1});
     }
     this.steps.set(key,{distance,index,moving});
   }
   curtisFootfalls(dt,curtis){
-    const point=curtis?.trafficPosition??curtis?.position;
+    const point=curtis?.trafficPosition;
     if(!curtis?.active||!point){
       this.steps.delete('curtis');this.steps.delete('curtis-rungs');this.previousCurtis=null;this.curtisLadderDistance=0;return;
     }
@@ -205,17 +207,6 @@ export class CabinSoundEvents {
     }
     if(active&&!this.coffeeVoice)this.coffeeVoice=this.audio.play('coffeeMachine',{position:{x:10.135,y:4.6,z:-.9},offset:pose.machineTime});
     this.previousCoffee={routine:curtis,step,age};
-  }
-  droidFootfall(distance,moving,position){
-    // Numerical tolerance keeps an exact landing from slipping one frame late.
-    const spacing=DROID_WALK_CYCLE_DISTANCE/2,index=Math.floor(distance/spacing+1e-9),previous=this.steps.get('droid');
-    // Each half-cycle wraps one visible foot from swing to planted. Do not
-    // invent a contact on walk/resume, or catch up after a seek/teleport.
-    if(moving&&previous?.moving&&index===previous.index+1&&distance>previous.distance&&distance-previous.distance<spacing){
-      this.variant=(this.variant+1)%3;
-      this.audio.play(`rubberStep${this.variant+1}`,{position,volume:1,rate:1});
-    }
-    this.steps.set('droid',{distance,index,moving});
   }
   beat(key,token,index,active,id,position,volume=1){
     const previous=this.beats.get(key);
@@ -274,7 +265,8 @@ export class CabinSoundEvents {
     if(droid){
       const step=droid.step,p=droid.position,position={x:p.x,y:p.y+.65,z:p.z};
       const moving=(step?.kind==='walk'||step?.kind==='stairs')&&!droid.waiting;
-      this.droidFootfall(droid.walkDistance??0,moving,position);
+      // (each half-cycle wraps one visible foot from swing to planted)
+      this.stride('droid',droid.walkDistance??0,moving,DROID_WALK_CYCLE_DISTANCE/2,position,'rubber',true);
       // One quiet stroke per pivot pair / rung, with silence between strokes.
       // Climbing follows travelled height, never a running buzz or wall clock.
       const driveProgress=step?.kind==='turn'&&step.turn?droid.age/step.duration*(step.turn.steps/2):

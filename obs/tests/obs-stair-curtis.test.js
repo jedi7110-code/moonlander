@@ -9,7 +9,7 @@ import {PlantBed} from '../src/obs/plant-state.js';
 globalThis.__droid={DroidRoutine,DROID_FLOORS,DROID_LANE,Supplies,PlantBed};
 
 function visit(stairs,each=()=>{}){
-  const c=new CurtisRoutine({random:()=>.3,firstDelay:0});c.ready=true;c.stairs=stairs;
+  const c=new CurtisRoutine({planned:true,random:()=>.3,firstDelay:0});c.ready=true;c.stairs=stairs;
   let prev=null,maxStep=0;
   for(let i=0;i<600*60;i++){
     stairs.update(1/60);c.update(1/60);each(c,i);
@@ -44,7 +44,7 @@ test('with the stairs crowded the visitor uses the ladder between decks as befor
 test('the visitor and the droid meeting at a stair exit never hold each other for good',()=>{
   const {DroidRoutine,DROID_FLOORS,DROID_LANE}=globalThis.__droid;
   for(const delay of [8.5,9,9.5,10]){
-    const stairs=new CabinStairs({quickest:false}),c=new CurtisRoutine({random:()=>.3,firstDelay:0});c.stairs=stairs;c.active=true;
+    const stairs=new CabinStairs({quickest:false}),c=new CurtisRoutine({planned:true,random:()=>.3,firstDelay:0});c.stairs=stairs;c.active=true;
     c.position={x:-8,y:3.392,z:.78};c.changeDeck(1,0);c.aisleTo(-6,0);
     const droid=new DroidRoutine({care:new globalThis.__droid.Supplies(),brain:{plants:new globalThis.__droid.PlantBed(),actStation:null},actor:null,cat:{mode:'sleep'}});
     droid.stairs=stairs;droid.visitor=c;droid.position={x:-11.92,y:DROID_FLOORS[0],z:-.52,floor:0,yaw:Math.PI/2};droid.plan={...droid.position};droid.job='feed';

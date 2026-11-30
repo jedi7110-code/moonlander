@@ -848,7 +848,7 @@ test('Curtis uses the same recorded boots at gait contacts and his own position 
 });
 test('Curtis waits, pauses, muted walking, jumps and new visits never replay missed contacts',()=>{
   const state=harness(),tickSeconds=1/60;
-  const curtis=state.state.curtis={active:true,step:{kind:'walk'},walkDistance:0,position:{x:3,y:3.392,z:.78},age:0,waiting:false};
+  const curtis=state.state.curtis={active:true,step:{kind:'walk'},walkDistance:0,trafficPosition:{x:3,y:3.392,z:.78},age:0,waiting:false};
   const advance=(frames=1,seconds=tickSeconds)=>{
     for(let frame=0;frame<frames;frame++){curtis.walkDistance+=.02;curtis.age+=seconds;state.driver.update(seconds,state.state);}
   };

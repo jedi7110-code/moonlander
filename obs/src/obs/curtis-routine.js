@@ -1,4 +1,4 @@
-import {worldActor,worldCat,close,approaches,nextActor,nextDroid,CREW_CLEARANCE,CAT_CLEARANCE} from './curtis-traffic.js';
+import {worldActor,worldCat,close,approaches,nextActor,nextDroid,ladderHoldsCrew,CREW_CLEARANCE,CAT_CLEARANCE} from './curtis-traffic.js';
 import {humanTripDistance,humanTripStride} from './human-stair-gait.js';
 import {MiloWalker} from './milo-gait.js';
 import {miloWalkData} from './mocap-walk.js';
@@ -13,7 +13,7 @@ import {loungeWorldPose} from './lounge-conversation.js';
 export const CURTIS_TIMING={first:[90,150],between:[180,360],prepareAhead:35};
 export const CURTIS_WALK_SPEED=CREW_WALK_SPEED*.022;
 export const CURTIS={top:13.4,seatX:6.05,coffeeX:10.085,roomX:-1.88,roomZ:-4.37};
-export const CURTIS_LOUNGE_PASSAGE=Object.freeze({floor:1,x:CURTIS.seatX,
+const CURTIS_LOUNGE_PASSAGE=Object.freeze({floor:1,x:CURTIS.seatX,
   halfWidth:(getStation('lounge').x-700)*.022+LOUNGE_ACCESS.sideX-CURTIS.seatX,depth:1.35});
 export const CURTIS_LADDER_TRAFFIC=Object.freeze({waitX:2.2,crewWaitX:2.85,clearX:2.1,mergeX:1.75,bridgeX:.85,passZ:2.18});
 // The planned walk (milo-gait.js; as Milo's, CREW_GAIT in state.js): the visitor walks from
@@ -35,7 +35,7 @@ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
 // Keep the body and swinging arms in front of the table, with turns outside
 // its inflated footprint. The same route works in both directions.
-export function curtisWalkway(x,floor){
+function curtisWalkway(x,floor){
   const base=crewWalkway(x,floor).z;
   if(floor!==1)return base;
   const half=LOUNGE_TABLE.width/2+.45+.20;
@@ -51,7 +51,7 @@ export class CurtisRoutine {
     this.random=random;this.prepare=prepare;this.time=0;this.due=firstDelay??this.range(CURTIS_TIMING.first);
     this.ready=false;this.loading=false;this.disposed=false;this.active=false;this.visits=0;
     this.steps=[];this.age=0;this.walkDistance=0;this.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};
-    this.yaw=Math.PI;this.waiting=false;this.ladderClaim=false;this.error=null;
+    this.yaw=Math.PI;this.waiting=false;this.ladderClaim=false;
     this.planned=planned;this.gait=null;this.turn=null;this.viewYaw=null;this.bouts=0;this.stairPast=0;this.sideStep=false;
   }
   range([a,b]){return a+(b-a)*this.random();}
@@ -71,8 +71,8 @@ export class CurtisRoutine {
   load(){
     if(this.loading||this.ready||this.disposed)return;
     this.loading=true;
-    Promise.resolve().then(()=>this.prepare()).then(()=>{if(!this.disposed){this.ready=true;this.error=null;}},error=>{
-      this.error=error;this.due=this.time+60;
+    Promise.resolve().then(()=>this.prepare()).then(()=>{if(!this.disposed)this.ready=true;},error=>{
+      this.due=this.time+60;
       console.warn('Curtis will retry on a later visit.',error);
     }).finally(()=>{this.loading=false;});
   }
@@ -124,17 +124,15 @@ export class CurtisRoutine {
     const offset=this.passOffset??0;
     if(!s.decided&&Math.abs(offset)>.005){
       const k=Math.min(Math.abs(offset),dt*.85);
-      // (planned: not into someone at the entrance, also one who has just set off on the stairs)
-      if(this.planned){
-        const p=this.trafficPosition,to={...p,z:p.z-Math.sign(offset)*k};
-        const blocked=q=>(this.stairs.bodies?.()??[]).some(b=>b.agent!==this&&approaches(p,q,b,b.small?CAT_CLEARANCE:CREW_CLEARANCE));
-        if(blocked(to)){
-          // (someone is coming to stand there: further aside, out of their way, while there is room)
-          const out={...p,z:p.z+Math.sign(offset)*k};
-          if(Math.abs(offset)+k<=Math.abs(CURTIS_LADDER_TRAFFIC.passZ-this.position.z)&&!blocked(out)){this.passOffset=offset+Math.sign(offset)*k;this.walkDistance+=k;this.yaw=offset>0?0:Math.PI;this.sideStep=true;}
-          else this.waiting=true;
-          return;
-        }
+      // (not into someone at the entrance, also one who has just set off on the stairs)
+      const p=this.trafficPosition,to={...p,z:p.z-Math.sign(offset)*k};
+      const blocked=q=>(this.stairs.bodies?.()??[]).some(b=>b.agent!==this&&approaches(p,q,b,b.small?CAT_CLEARANCE:CREW_CLEARANCE));
+      if(blocked(to)){
+        // (someone is coming to stand there: further aside, out of their way, while there is room)
+        const out={...p,z:p.z+Math.sign(offset)*k};
+        if(Math.abs(offset)+k<=Math.abs(CURTIS_LADDER_TRAFFIC.passZ-this.position.z)&&!blocked(out)){this.passOffset=offset+Math.sign(offset)*k;this.walkDistance+=k;this.yaw=offset>0?0:Math.PI;this.sideStep=true;}
+        else this.waiting=true;
+        return;
       }
       this.passOffset=offset-Math.sign(offset)*k;
       this.walkDistance+=k;this.yaw=offset>0?Math.PI:0;this.sideStep=true;return;
@@ -143,16 +141,15 @@ export class CurtisRoutine {
       s.decided=true;
       if(!this.stairs.available(this,s.trip)){this.stairsToLadder(s);return;}
     }
-    // (planned: standing at the entrance, he sets off along the trip's first stretch, and the
-    // trip takes over once the walk is in stride)
-    if(this.planned&&!s.entered){this.steps.unshift({kind:'walk',from:{...this.position},to:{...this.position},duration:0});return;}
-    if(!s.entered){s.entered=true;this.stairs.enter(this,'crew',s.trip,0);s.arrival={speed:CURTIS_WALK_SPEED,entry:this.walkDistance};}
+    // (standing at the entrance, he sets off along the trip's first stretch, and the trip takes
+    // over once the walk is in stride; stair trips are walked by the planned walk only)
+    if(!s.entered){this.steps.unshift({kind:'walk',from:{...this.position},to:{...this.position},duration:0});return;}
     const want=CURTIS_WALK_SPEED*s.trip.pace(s.t,CURTIS_WALK_SPEED)*dt,{waiting,stuck}=this.stairs.advance(this,want,dt);
     if(stuck){this.stairs.giveUp(this);this.stairsToLadder(s);return;}
     this.waiting=waiting;s.t=this.stairs.walker(this).t;this.walkDistance=humanTripDistance(s.trip,s.t,s.arrival);
     const f=s.trip.frame(Math.min(s.t,s.trip.length));
     this.position={x:f.x,y:f.y,z:f.z};this.yaw=f.yaw;this.passOffset=0;
-    if(s.t>=s.trip.length){this.stairs.leave(this);this.position={...s.to};this.steps.shift();this.age=0;if(this.planned)this.leaveStairs(s);}
+    if(s.t>=s.trip.length){this.stairs.leave(this);this.position={...s.to};this.steps.shift();this.age=0;this.leaveStairs(s);}
   }
   // ---- The planned walk
   // The walk steps at the head of the schedule that join without a sharp corner (n of them,
@@ -416,13 +413,7 @@ export class CurtisRoutine {
       // (planned: also where his walk still goes before it can stop)
       if(this.planned&&this.gait&&approaches(from,to,this.ahead(this.reach),CREW_CLEARANCE))return true;
     }
-    if(!this.ladderClaim||!ladderPathsConflict(this.ladderPath,crewLadderPath(actor)))return false;
-    if(actor.climbing)return true;
-    const walk=actor.queue?.[0];if(walk?.type!=='walk')return false;
-    const from=(actor.x-700)*.022,to=(walk.x-700)*.022;
-    if(from*to>0&&Math.abs(to)>=Math.abs(from))return false;
-    if(from*to>0&&Math.abs(to)>CURTIS_LADDER_TRAFFIC.crewWaitX)return false;
-    return Math.max(0,Math.abs(from)-Math.max(actor.walkSpeed*dt,actor.reach??0)*.022)<=CURTIS_LADDER_TRAFFIC.crewWaitX;
+    return this.ladderClaim&&ladderHoldsCrew(this.ladderPath,actor,CURTIS_LADDER_TRAFFIC.crewWaitX,dt);
   }
   update(dt,{actor=null,droid=null,cat=null,brain=null}={}){
     if(dt<=0||this.disposed)return;
@@ -592,8 +583,7 @@ export class CurtisRoutine {
       if(distance(s.from,s.to)>.001)this.yaw=Math.atan2(s.to.x-s.from.x,s.to.z-s.from.z);
     }
     if(this.age>=s.duration){
-      this.position={...s.to};this.steps.shift();this.age=0;
-      if(!this.steps.length){this.active=false;this.ladderClaim=false;this.due=this.time+this.range(CURTIS_TIMING.between);}
+      this.position={...s.to};this.steps.shift();this.age=0;this.finished();
     }
   }
   dispose(){this.disposed=true;this.active=false;this.ladderClaim=false;}
