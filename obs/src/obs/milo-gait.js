@@ -384,19 +384,22 @@ const MILO_WALKER=Object.freeze({
   shortest:.08,      // m: no real step is shorter
   late:.08,          // cycles before the feet close after which the plan is no longer changed
   plainSteps:2.2,    // steps on both sides of the place where the plain cycle takes over that are the cycle's own
+  surge:.1,          // m/s the hips may speed up by where a step under way is made longer
 });
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 
 function stopShape(n,gait){const shape=new Array(n).fill(1);if(n>=2)shape[n-1]=gait.lastStep;if(n>=3)shape[n-2]=gait.beforeLast;return shape;}
 // Steps that bring the walk to rest `gap` metres beyond the planted foot. The step under way
 // can only be between lo and hi long. One step may have to go further than asked.
-function stopSteps(gap,aim,half,gait,lo,hi){
+function stopSteps(gap,aim,half,gait,lo,hi,brake){
   let best=null;const consider=option=>{if(!best||option.error<best.error)best=option;};
   for(let n=1;n<=Math.ceil(gap/aim)+3;n++){
     const shape=stopShape(n,gait),sum=shape.reduce((a,b)=>a+b,0),first=clamp(shape[0]*gap/sum,lo,hi);
     if(n===1){
       // (one step cannot go that far, or would be longer than a step should be)
-      if(gap>hi+1e-6||(gap>MILO_WALKER.longestStep&&lo<=MILO_WALKER.longestStep))continue;
+      // (nor can the walk come to rest on this step further on than where its hips stop braking:
+      // they would speed up to get there)
+      if(gap>hi+1e-6||gap>brake+1e-6||(gap>MILO_WALKER.longestStep&&lo<=MILO_WALKER.longestStep))continue;
       const length=Math.max(first,gap);
       // (the body comes to rest over this step: like a planned walk's last one it is best a short
       // one, or the body speeds up before it brakes)
@@ -497,8 +500,9 @@ export class MiloWalker{
     const progress=clamp((this.u-P.lands[j])/(P.lands[j+1]-P.lands[j]),0,1),swing=clamp((progress-W.doubleSupport)/(1-W.doubleSupport),0,1);
     const old=P.footfalls[j+1]-F,room=this.aim*(1-swing),lo=Math.max(0,old-room);
     // (a step under way is made shorter freely, but hardly longer: reaching further in mid-step
-    // pulls the hips forward with a surge. A foot that was only closing may still step out.)
-    const hi=old+(old>.05?Math.min(room,.12):room);
+    // pulls the hips forward with a surge, the more so the sooner the foot lands. A foot that
+    // was only closing may still step out.)
+    const left=(P.lands[j+1]-this.u)/(this.rate||this.cruiseRate()),hi=old+(old>.05?Math.min(room,.12,W.surge*left):room);
     // The walk can stop where the foot under way lands, not before: until then the hips lose their
     // speed evenly if they go about half as far as they would have at that speed.
     const hips=this.anchor(),brake=W.brake*hips.slope*(P.knots[j+1]-hips.g);
@@ -536,7 +540,7 @@ export class MiloWalker{
     if(P.fromStanding&&this.u-P.u0<.02){
       // not off the floor yet: plan the walk anew, or do not walk at all
       if(!force&&open===this.open&&Math.abs(remaining-this.target)<.02)return true;
-      if(remaining<.04){this.done=true;return true;}
+      if(remaining<.04){this.done=true;this.target=this.x;return true;}
       const fresh=MiloWalker.start(remaining,this.speed,{first:P.first,open,data:P.data,gait:g});
       this.adopt(fresh.plan);this.target=remaining;this.open=open;this.aim=fresh.aim;this.pace=fresh.plan.pace;return true;
     }
@@ -556,7 +560,7 @@ export class MiloWalker{
     if(open){steps=openSteps(gap,this.aim,half,1,lo,hi);target=this.x+remaining;}
     else{
       // (the foot behind, still on the floor, is simply set down beside the planted one)
-      steps=gap<=.03&&progress<W.closeBefore?[]:stopSteps(Math.max(gap,W.shortest),this.aim,half,g,lo,hi);
+      steps=gap<=.03&&progress<W.closeBefore?[]:stopSteps(Math.max(gap,W.shortest),this.aim,half,g,lo,hi,Math.max(soonest.gap,W.shortest));
       target=F+steps.reduce((sum,step)=>sum+step.length,0);
     }
     if(!force&&open===this.open&&Math.abs(target-this.target)<.02)return true;

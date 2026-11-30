@@ -24,20 +24,13 @@ const CAT_WAKE_PREP_SECONDS=.3,CAT_WAKE_LAND_SECONDS=.45;
 // the robot the way it bends round the lounge sofa (crewWalkway). The bend is
 // only set or taken away while Milo is outside it, so he never jumps sideways.
 export const ROBOT_DETOUR=Object.freeze({near:.56,clear:.62,halfWidth:1.25,drift:.4,space:.5,brush:.4,limit:10,moment:1.5});
-function robotDetour(actor,droid,dt){
+function robotDetour(actor,droid){
   const route=actor.loungeAvoidance;
   if(route&&!route.robot)return;
   const p=droid?.position,x=(actor.x-700)*.022,D=ROBOT_DETOUR;
   if(route){
-    // Keep the bend while Milo is in it. If the robot moves on to a work
-    // spot next to the first one meanwhile, the bend drifts over to it.
-    if(Math.abs(x-route.x)<route.halfWidth&&route.floor===actor.floor){
-      if(p&&droid.step?.kind==='work'&&Math.abs(p.y-(870-FLOORS[actor.floor].y)*.016)<.6&&Math.abs(p.z-CABIN_AISLE.crewZ)<D.near&&Math.abs(p.x-route.x)<D.halfWidth){
-        const step=D.drift*dt,toward=(a,b)=>a+Math.max(-step,Math.min(step,b-a));
-        actor.loungeAvoidance={...route,x:toward(route.x,p.x),depth:toward(route.depth,p.z+D.clear)};
-      }
-      return;
-    }
+    // Keep the bend while Milo is in it (see robotBendDrift).
+    if(Math.abs(x-route.x)<route.halfWidth&&route.floor===actor.floor)return;
     actor.loungeAvoidance=null;
   }
   const walk=actor.queue[0];
@@ -48,10 +41,20 @@ function robotDetour(actor,droid,dt){
   if(Math.abs((walk.x-700)*.022-p.x)<D.halfWidth)return;
   actor.loungeAvoidance={robot:true,floor:actor.floor,x:p.x,halfWidth:D.halfWidth,depth:p.z+D.clear};
 }
+// If the robot moves on to a work spot next to the first one while Milo is in its bend, the bend
+// drifts over to it, as he walks along it: in the same tick as a step of his (standing, his lane
+// does not slide away under him).
+function robotBendDrift(actor,droid,dt){
+  const route=actor.loungeAvoidance,p=droid?.position,D=ROBOT_DETOUR;
+  if(!route?.robot||!p||droid.step?.kind!=='work'||route.floor!==actor.floor||Math.abs((actor.x-700)*.022-route.x)>=route.halfWidth)return;
+  if(Math.abs(p.y-(870-FLOORS[actor.floor].y)*.016)>=.6||Math.abs(p.z-CABIN_AISLE.crewZ)>=D.near||Math.abs(p.x-route.x)>=D.halfWidth)return;
+  const step=D.drift*dt,toward=(a,b)=>a+Math.max(-step,Math.min(step,b-a));
+  actor.loungeAvoidance={...route,x:toward(route.x,p.x),depth:toward(route.depth,p.z+D.clear)};
+}
 
 export function advanceCabinTraffic(actor,cat,dt,droid=null){
   if(dt<=0)return;
-  robotDetour(actor,droid,dt);
+  robotDetour(actor,droid);
   actor.waitingForCat=cat.motion.blocksCrew(actor,dt);
   // walking in the cabin, the crew gives way to anyone on a stair trip
   actor.waitingForStairs=Boolean(actor.queue[0]?.type==='walk'&&actor.stairs?.blocksBystander(actor,worldActor(actor),nextActor(actor,dt),dt));
@@ -80,10 +83,15 @@ export function advanceCabinTraffic(actor,cat,dt,droid=null){
   const patience=droid?.waiting?ROBOT_DETOUR.moment:ROBOT_DETOUR.limit;
   if(blocked&&actor.robotWait>1&&actor.queue[1]?.type==='stairs'&&!actor.queue[1].entered)actor.stairsFallback(actor.queue[1]);
   else if(blocked&&actor.robotWait<patience)actor.waitingForStairs=true;
+  // On the stair tower only the stair traffic holds the crew (as it does the cat): no one in
+  // the aisle stops him mid-flight.
+  if(actor.onStairs)actor.waitingForHatch=actor.waitingForCat=actor.waitingForDroid=actor.waitingForVisitor=false;
   const held=actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForVisitor||actor.waitingForStairs;
   // (a planned walk is not frozen where it is: held, it comes to a stop in step)
+  const x=actor.x;
   if(actor.planned)actor.update(dt,Boolean(held));
   else if(!held)actor.update(dt);
+  if(actor.x!==x)robotBendDrift(actor,droid,dt);
   cat.update(dt,actor,droid);
 }
 
@@ -126,10 +134,15 @@ export class CrewMotion {
     if(current){
       // (a jam before the stair itself re-plans to this newest target)
       current.target=target;
-      this.queue=[current,...(current.floor===target.floor?[{type:'walk',x:target.x}]:[{type:'replan',target}])];
+      this.queue=[current,...(current.floor===target.floor&&!target.loungeAccess?[{type:'walk',x:target.x}]:[{type:'replan',target}])];
       this.onArrive=onArrive||null;return;
     }
+    if(target.loungeAccess&&target.floor!==this.floor){
+      // (the table-access lane is taken on the lounge's deck: the way there, then the rest from there)
+      this.loungeTableAccess=false;this.queue=[...this.planRoute(target).slice(0,-1),{type:'replan',target}];this.onArrive=onArrive||null;return;
+    }
     if(target.loungeAccess)this.loungeTableAccess=true;
+    else if(this.loungeTableAccess&&this.floor!==1)this.loungeTableAccess=false;
     else if(this.loungeTableAccess){
       // Leave the adjacent cushion by its own left-side entrance, then
       // rejoin the table bypass. Switching lanes beside the cushion snaps
@@ -261,6 +274,8 @@ export class CrewMotion {
   }
   replan(seg){
     if(seg.leaveLoungeAccess)this.loungeTableAccess=false;
+    // (a lounge-access target given on a stair trip takes the access lane from the trip's end)
+    if(seg.target.loungeAccess)this.loungeTableAccess=true;
     const callback=this.onArrive;this.queue=this.planRoute(seg.target);this.onArrive=callback;
   }
   // One tick of a walk under way.

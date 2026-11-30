@@ -71,7 +71,7 @@ export class SmokingVisit {
     if(phase==='smoke')gesture=smokingGesture(this.age);
     if(phase==='extinguish'){
       const source=this.finishFrom,t=this.age,release=smooth((t-2.3)/1.5);
-      gesture={...source,hand:blend(blend(source.hand,ash,t/1.4),rests,release),reach:1-release,
+      gesture={...source,hand:blend(blend(source.hand,ash,t/1.4),rests,release),reach:mix(source.reach,1,smooth(t/.55))*(1-release),
         lighter:source.lighter*(1-smooth(t/.8)),lid:(source.lid??0)*(1-smooth(t/.3)),flame:false,lit:source.lit&&t<1.8,inhale:false,exhale:false,
         cigarette:source.cigarette&&t<2.3,extinguish:smooth(t/1.4),tap:t>=1.4&&t<2.1?Math.sin(t*15)*.003:0,label:'灰皿で火を消す'};
     }

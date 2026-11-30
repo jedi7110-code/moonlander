@@ -33,7 +33,7 @@ export class CabinBrain extends Brain {
     this.random=random;this.loungeCompanion=null;this.leisure=null;this.lastLeisure=null;this.catRoutine=null;
     for(const need of Object.keys(this.needs))this.needs[need]=35+Math.floor(random()*56);
     this.exercise=35+Math.floor(random()*56);this.gamePending=false;this.medicalSample=null;this.lastMedicalReport=null;
-    this.health=new CrewHealth({onEvent:event=>this.scene.obsUI?.healthEvent?.(event)});
+    this.health=new CrewHealth({random,onEvent:event=>this.scene.obsUI?.healthEvent?.(event)});
     this.baseWalkSpeed=this.actor.walkSpeed;this.baseClimbSpeed=this.actor.climbSpeed;
     this.bathroom=null;this.afterActivity=null;
     this.plants=new PlantBed();
@@ -52,7 +52,9 @@ export class CabinBrain extends Brain {
     this.needs.energy=100;
     const station=getStation('bunk');
     this.actor.floor=station.floor;this.actor.x=station.x;this.actor.y=FLOORS[station.floor].y;
-    this.actor.queue=[];this.actor.onArrive=null;this.actor.facing=1;this.actor.setSymbol('');
+    this.actor.queue=[];this.actor.onArrive=null;this.actor.facing=1;
+    // (put there from wherever he was: nothing of a walk, a turn, a stair trip or a lounge lane goes with him)
+    this.actor.stairs?.leave(this.actor);this.actor.gait=null;this.actor.turn=null;this.actor.loungeTableAccess=false;
     this.cur=station;this.state='wakingBunk';this.actKey='perform';this.actStation='bunk';this.recoverNeed=null;
     this.openingWake={age:0,waiting:waitForActivation};
     this.bunkVisit=new BunkVisit({startAsleep:true,
@@ -209,6 +211,12 @@ export class CabinBrain extends Brain {
     if((this.health.critical||(this.health.needsCare&&(this.gymVisit||this.smokingVisit)))&&this.actStation!=='medical')this._go(getStation('medical'));
     if(this.state==='orderingSupply'&&this.care.phase!=='transmitting')this._toIdle();
   }
+  // (the 2D brain draws these from Math.random: the cabin draws them again from its own random,
+  // so that a run with a seeded random is reproducible; where that is Math.random, as on the
+  // page, the 2D brain's draw stands)
+  get ownRandom(){return this.random!==Math.random;}
+  _toIdle(){super._toIdle();if(this.ownRandom)this.idleDelay=1.4+this.random()*2.4;}
+  _setWant(kind,...rest){return super._setWant(this.ownRandom&&['play','social'].includes(kind)?(this.random()<.5?'play':'social'):kind,...rest);}
   _maybeWant(){
     if(this.health.urgent){this._go(getStation('medical'));return;}
     if(this.chooseHatchRepair())return;
@@ -246,7 +254,9 @@ export class CabinBrain extends Brain {
     if(station.id==='smoking'&&this.actStation==='smoking')return true;
     if(station.id==='grooming'&&(this.actStation==='grooming'||this.groomingQueued))return true;
     this.cancelQueuedGrooming();
-    if(this.droidRoutine?.reserveForCrew(station.id,()=>{this.groomingQueued=false;this._go(station);})){this.groomingQueued=station.id==='grooming';return true;}
+    // (while a harvest waits for the robot at the galley, the robot holds its hand-over: an
+    // order then waits for the delivery, see deferDeparture, and does not take the robot's turn)
+    if(!this.harvestDelivery&&this.droidRoutine?.reserveForCrew(station.id,()=>{this.groomingQueued=false;this._go(station);})){this.groomingQueued=station.id==='grooming';return true;}
     if(station.id==='medical'&&this.state==='performing'&&this.cur?.id==='medical')return true;
     if(this.deferDeparture(()=>this._go(station)))return true;
     this.loungeCompanion=null;this.companionApproach=false;
