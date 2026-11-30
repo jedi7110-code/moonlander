@@ -2,7 +2,7 @@ const clamp=value=>Math.max(0,Math.min(1,value));
 const smooth=(value,start,end)=>{const progress=clamp((value-start)/(end-start));return progress*progress*(3-2*progress);};
 
 const button=3.6,machineSeconds=20,pourEnd=button+machineSeconds,drinkStart=pourEnd+.4;
-export const CURTIS_COFFEE=Object.freeze({button,machineSeconds,pourStart:3.8,pourEnd,drinkStart,duration:drinkStart+11.6});
+export const CURTIS_COFFEE=Object.freeze({button,pourStart:3.8,pourEnd,drinkStart,duration:drinkStart+11.6});
 
 export function curtisCoffeePose(time){
   const age=Math.max(0,Math.min(CURTIS_COFFEE.duration,time));

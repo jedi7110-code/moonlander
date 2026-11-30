@@ -67,11 +67,11 @@ export class CurtisView {
     routine.update(routine.step.duration*.5);this.render(routine,0);
     this.root.visible=false;this.stream.visible=false;
   }
-  render(routine,dt,{actor,brain}={}){
+  render(routine,dt,{brain}={}){
     const root=this.root,s=routine.step;
     this.stream.visible=false;
     if(!routine.active||!s){root.visible=false;this.poseBlend?.reset();if(this.view.ship.coffeeMug)this.view.ship.coffeeMug.visible=true;return;}
-    const p=routine.trafficPosition??routine.position,age=routine.age;
+    const p=routine.trafficPosition,age=routine.age;
     const coffee=s.kind==='coffee'?curtisCoffeePose(age):null;
     this.dock.position.copy(this.cupHome);
     if(coffee)this.dock.position.copy(this.cupPour).lerp(this.cupHome,coffee.returning);

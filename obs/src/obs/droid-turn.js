@@ -20,7 +20,7 @@ export function sampleDroidTurn(turn,age,entryFeet=[neutral(-1),neutral(1)]){
   // Finish an already airborne walking foot first; otherwise open into the turn.
   const lead=entryFeet[0][1]>.100?-1:entryFeet[1][1]>.100?1:Math.sign(to-from)||1;
   const moving=step%2===0?lead:-lead,lift=Math.sin(Math.PI*swing);
-  const feet=[],footYaws=[],planted=[];
+  const feet=[],footYaws=[];
   for(const side of [-1,1]){
     const index=side<0?0:1,done=pair+(step%2===1&&side===lead?1:0);
     const oldYaw=from+increment*done,newYaw=from+increment*(pair+1);
@@ -30,8 +30,7 @@ export function sampleDroidTurn(turn,age,entryFeet=[neutral(-1),neutral(1)]){
     const point=active?start.map((v,i)=>mix(v,goal[i],reach)):start;
     if(active)point[1]+=.055*lift;
     feet.push(rotate(point,-yaw));footYaws.push(heading-yaw);
-    planted.push(point[1]<=.099+1e-8&&(!active||swing===0||swing===1));
   }
   const weight=smooth(phase/.12)*smooth((1-phase)/.12),support=moving<0?1:0;
-  return {yaw,feet,footYaws,planted,step,swing,lift,bodyX:feet[support][0]*.18*weight};
+  return {yaw,feet,footYaws,step,swing,lift,bodyX:feet[support][0]*.18*weight};
 }
