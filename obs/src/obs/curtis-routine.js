@@ -595,11 +595,10 @@ export class CurtisRoutine {
       // (finishing it, he may come inside the usual clearance of someone who stopped by its end,
       // and closer still, short of touching, to someone who is waiting for him there: one of the
       // two has to move, and he is the one already under way. Measured along what is left of the
-      // step, and the walk then ends with the step, short of them. Someone who has let him go on
-      // this step is still let to wait: his walk under way holds them again, see passageObstacle.)
-      const yielded=o=>Boolean(o.held||s.crewYielded),left=this.trafficPosition;
-      const finishes=o=>(transfer||(this.planned&&this.outToAisle(s)&&yielded(o)))&&o.crew&&
-        !(Math.abs(o.p.y-left.y)<1.4&&segmentDistance(o.p,left,s.to)<(yielded(o)?.45:o.r-.12));
+      // step, and the walk then ends with the step, short of them.)
+      const left=this.trafficPosition;
+      const finishes=o=>(transfer||(this.planned&&this.outToAisle(s)&&o.held))&&o.crew&&
+        !(Math.abs(o.p.y-left.y)<1.4&&segmentDistance(o.p,left,s.to)<(o.held?.45:o.r-.12));
       // (planned: where the way comes out toward the passing lane, the side-step there will be
       // narrower: he may then be nearer the crew than `next` says)
       const narrowed=this.planned&&(this.passOffset??0)>0?{...next,z:Math.min(next.z,Math.max(next.z-(this.passOffset??0),CURTIS_LADDER_TRAFFIC.passZ))}:null;
@@ -613,8 +612,7 @@ export class CurtisRoutine {
         return;
       }
       if(this.planned){
-        const excused=obstacles.filter(o=>finishes(o)&&blocks(o));
-        if(excused.length){s.stopping=true;if(excused.some(o=>o.held))s.crewYielded=true;}
+        if(obstacles.some(o=>finishes(o)&&blocks(o)))s.stopping=true;
         this.walkPlanned(dt,false);return;
       }
     }
