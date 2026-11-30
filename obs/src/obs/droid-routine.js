@@ -5,6 +5,7 @@ import {DROID_STARTUP_SECONDS} from './droid-startup.js';
 import {crewLadderPath,ladderPathsConflict} from './ladder-traffic.js';
 import {worldActor,nextActor,nextDroid,ladderHoldsCrew} from './curtis-traffic.js';
 import {DROID_LADDER_LANDING,LADDER_ENTRY,DROID_GAIT} from './pace.js';
+import {ROBOT_DETOUR} from './state.js';
 
 export const DROID_JOBS=Object.freeze({
   cargo:'支援物資を倉庫へ運搬',harvest:'野菜を収穫',laundry:'衣類を洗濯',
@@ -22,6 +23,13 @@ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
 const angle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+// m: how far along his walk the robot looks past Milo (as far as Milo looks along its stretch, state.js)
+const CREW_WAY_PAST=2.5;
+// Points every 5 cm along the crew lane from where Milo is, `metres` on along his walk.
+function crewWay(actor,metres){
+  const walk=actor.queue?.[0],n=Math.ceil(metres/.05),dx=Math.sign((walk?.x??actor.x)-actor.x)*metres/.022;
+  return [worldActor(actor),...Array.from({length:n},(_,i)=>worldActor({...actor,x:actor.x+dx*(i+1)/n}))];
+}
 
 // Scene-independent schedule. All inventory changes happen once, at the end
 // of the corresponding hand action, never while travelling or while paused.
@@ -333,12 +341,22 @@ export class DroidRoutine {
     // still walking (clearing its way), and goes on past him, without
     // touching, when he has stopped to wait for it; for at most 10 s
     if(s.kind==='walk'&&s.to&&this.actor&&!this.actor.onStairTrip?.()){
-      const crew=worldActor(this.actor),next=nextDroid(this,dt);
-      const before=Math.hypot(this.position.x-crew.x,this.position.z-crew.z),after=Math.hypot(next.x-crew.x,next.z-crew.z);
-      const blocked=Math.abs(this.position.y-crew.y)<.6&&after<(this.actor.robotWait>0?.4:.5)&&after<before-1e-9;
+      const a=this.actor,crew=worldActor(a),next=nextDroid(this,dt),r=a.robotWait>0?.4:.5;
+      const gap=(way,p)=>Math.min(...way.map(q=>Math.hypot(p.x-q.x,p.z-q.z)));
+      const toward=way=>{const after=gap(way,next);return after<r&&after<gap(way,this.position)-1e-9;};
+      const walk=a.planned&&a.queue?.[0]?.type==='walk'?a.queue[0]:null,left=walk?Math.abs(walk.x-a.x)*.022:0;
+      // Where he is, and as far as a walk under way goes before it can stop (nextActor: it
+      // cannot stop on the spot) ...
+      const reach=crewWay(a,walk&&a.gait?Math.min(left,Math.abs(nextActor(a,dt).x-crew.x)):0);
+      // ... and, while he walks or stands in the robot's way (state.js: he walks on to clear
+      // it), on along his walk past the robot (as far as its stretch reaches, ROBOT_DETOUR):
+      // the robot stops short of that while it still leaves him room to pass it at brush
+      // distance, so that he can go by (it would otherwise stand in the lane, and both wait).
+      const past=walk&&(a.gait||a.inRobotWay)?crewWay(a,Math.min(left,CREW_WAY_PAST)):null;
+      const blocked=Math.abs(this.position.y-crew.y)<.6&&(toward(reach)||Boolean(past&&gap(past,this.position)>=ROBOT_DETOUR.brush&&toward(past)));
       this.crewWait=blocked?(this.crewWait??0)+dt:0;
       // (when Milo is held up by something else he will not move out of the way: only a moment then)
-      const a=this.actor,held=a.waitingForVisitor||a.waitingForHatch||a.waitingForCat||a.waitingForDroid||!a.busy;
+      const held=a.waitingForVisitor||a.waitingForHatch||a.waitingForCat||a.waitingForDroid||!a.busy;
       if(blocked&&this.crewWait<(held?1.5:10)){this.waiting=true;return;}
     }else this.crewWait=0;
     this.waitingForCat=Boolean(this.cat?.motion?.blocksDroid(this,dt));
@@ -347,6 +365,10 @@ export class DroidRoutine {
     if(s.kind==='stairs'){this.stairsStep(s,dt);return;}
     if(s.ladderEntry&&!this.ladderClaim){
       if(this.visitor?.ladderClaim&&ladderPathsConflict(s.ladderPath,this.visitor.ladderPath)){this.waiting=true;return;}
+      // (the visitor queued longer for a stretch it shares, waiting only for the crew, goes first)
+      s.since??=this.time;
+      const queue=this.visitor?.active?this.visitor.ladderQueue:null;
+      if(queue&&ladderPathsConflict(s.ladderPath,queue.path)&&this.visitor.time-queue.since>=this.time-s.since){this.waiting=true;return;}
       const crewNear=this.actor?.climbing||Math.abs((this.actor?.x??0)-LADDER_X)*.022<DROID_LADDER_TRAFFIC.crewClearX;
       if(crewNear&&ladderPathsConflict(s.ladderPath,crewLadderPath(this.actor))){this.waiting=true;return;}
       // Reserve only this remaining route. Separate decks can be used together,
