@@ -11,10 +11,11 @@ export function approaches(from,to,obstacle,r){
   const before=Math.hypot(from.x-obstacle.x,from.z-obstacle.z),after=Math.hypot(to.x-obstacle.x,to.z-obstacle.z);
   return after<r&&after<before+1e-8;
 }
-export function nextActor(a,dt){
+// least: look at least this far (m) along a walk under way or about to set off
+export function nextActor(a,dt,least=0){
   const from=worldActor(a),s=a.queue?.[0];
   if(s?.type!=='walk')return from;
-  const x=a.x+Math.sign(s.x-a.x)*Math.min(Math.abs(s.x-a.x),a.walkStep?.(dt)??a.walkSpeed*dt);
+  const x=a.x+Math.sign(s.x-a.x)*Math.min(Math.abs(s.x-a.x),Math.max(a.walkStep?.(dt)??a.walkSpeed*dt,least/.022));
   return worldActor({...a,x});
 }
 export function nextDroid(d,dt){

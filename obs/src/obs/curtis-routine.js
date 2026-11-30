@@ -153,12 +153,17 @@ export class CurtisRoutine {
     // (standing at the entrance, he sets off along the trip's first stretch, and the trip takes
     // over once the walk is in stride; stair trips are walked by the planned walk only)
     if(!s.entered){this.steps.unshift({kind:'walk',from:{...this.position},to:{...this.position},duration:0});return;}
-    const want=CURTIS_WALK_SPEED*s.trip.pace(s.t,CURTIS_WALK_SPEED)*dt,{waiting,stuck}=this.stairs.advance(this,want,dt);
+    const was=s.t,want=CURTIS_WALK_SPEED*s.trip.pace(s.t,CURTIS_WALK_SPEED)*dt,{waiting,stuck}=this.stairs.advance(this,want,dt);
     if(stuck){this.stairs.giveUp(this);this.stairsToLadder(s);return;}
     this.waiting=waiting;s.t=this.stairs.walker(this).t;this.walkDistance=humanTripDistance(s.trip,s.t,s.arrival);
     const f=s.trip.frame(Math.min(s.t,s.trip.length));
     this.position={x:f.x,y:f.y,z:f.z};this.yaw=f.yaw;this.passOffset=0;
-    if(s.t>=s.trip.length){this.stairs.leave(this);this.position={...s.to};this.steps.shift();this.age=0;this.leaveStairs(s);}
+    if(s.t>=s.trip.length){
+      this.stairs.leave(this);this.position={...s.to};this.steps.shift();this.age=0;this.leaveStairs(s);
+      // (the rest of the tick is walked on the aisle: no dip in speed where the trip ends)
+      const rest=want>0?dt*Math.max(0,1-(s.trip.length-was)/want):0;
+      if(rest>0&&this.gait&&this.step?.kind==='walk'){this.moveAlong(this.gait.step(rest),this.bout());this.walkDistance=this.gait.phaseDistance;}
+    }
   }
   // ---- The planned walk
   // The walk steps at the head of the schedule that join without a sharp corner (n of them,
@@ -229,10 +234,16 @@ export class CurtisRoutine {
   }
   keepWay(){
     if(!this.gait)return;
-    const b=this.bout(),s=this.step,p=this.position;
-    // (steps too short to tell a corner still tell a way back)
-    const yaw=b.yaw??(s?.kind==='walk'&&Math.hypot(s.to.x-p.x,s.to.z-p.z)>.005?Math.atan2(s.to.x-p.x,s.to.z-p.z):null);
+    const b=this.bout(),yaw=this.lookYaw(b);
     if(b.n===0||(yaw!==null&&Math.abs(angleDelta(this.yaw,yaw))>CURTIS_GAIT.bend))this.stopAhead();
+  }
+  // The way he faces walking it (moveAlong): toward the point a little ahead along the walk; or,
+  // with little or nothing of it left, the way its steps go.
+  lookYaw(b=this.bout()){
+    const look=this.ahead(CURTIS_GAIT.look),p=this.trafficPosition,s=this.step;
+    if(Math.hypot(look.x-p.x,look.z-p.z)>.05)return Math.atan2(look.x-p.x,look.z-p.z);
+    // (steps too short to tell a corner still tell a way back)
+    return b.yaw??(s?.kind==='walk'&&Math.hypot(s.to.x-this.position.x,s.to.z-this.position.z)>.005?Math.atan2(s.to.x-this.position.x,s.to.z-this.position.z):null);
   }
   // At the end of a walk: the steps it covered are done.
   arrive(n){
@@ -290,7 +301,8 @@ export class CurtisRoutine {
       if(b.length<=G.arrive&&!b.into){this.arrive(b.n);return;}
       // Turn to face the way first (the figure's own turn on the spot, milo-turn.js; the view
       // reports where it faces).
-      const yaw=b.yaw??Math.atan2(this.step.to.x-this.position.x,this.step.to.z-this.position.z);
+      // (the way he will face once walking: no turn while he sets off)
+      const yaw=b.into&&!(b.length>.05)?b.yaw:this.lookYaw(b)??Math.atan2(this.step.to.x-this.position.x,this.step.to.z-this.position.z);
       if(this.turn&&Math.abs(angleDelta(yaw,this.turn.yaw))>.05)this.turn=null;
       if(!this.turn&&Number.isFinite(this.viewYaw)){
         const delta=angleDelta(this.viewYaw,yaw);
@@ -417,7 +429,13 @@ export class CurtisRoutine {
     // (planned: not while he stands waiting for her himself: then she goes first)
     if(m.hop?.phase==='prepare'&&!m.hop.started&&close(p,this.trafficPosition,1.4)&&!(this.planned&&this.waiting&&!this.gait))return true;
     if(m.crossing&&!m.crossing.active&&Math.abs(p.y-this.position.y)<.8&&Math.abs(p.x-this.position.x)<CAT_CLEARANCE+.06)return true;
-    return approaches(p,next,this.trafficPosition,CAT_CLEARANCE);
+    if(approaches(p,next,this.trafficPosition,CAT_CLEARANCE))return true;
+    // (planned: also where his walk still goes before it can stop, as for the crew)
+    if(this.planned&&this.gait&&approaches(p,next,this.ahead(this.reach),CAT_CLEARANCE))return true;
+    // (planned, standing held up by her resting where his way comes near her lane: she is in his
+    // way too, and gives way, CAT_GIVE_WAY in state.js, rather than resting there for good)
+    return Boolean(this.planned&&this.waiting&&!this.gait&&this.step?.kind==='walk'&&!m.busy&&
+      close(p,this.ahead(CURTIS_GAIT.startRoom),CAT_CLEARANCE+.06));
   }
   blocksCrew(actor,dt=1/60){
     if(actor){
@@ -428,7 +446,10 @@ export class CurtisRoutine {
       else if(actor.loungeAvoidance===CURTIS_LOUNGE_PASSAGE&&Math.abs(x-actor.loungeAvoidance.x)>=actor.loungeAvoidance.halfWidth)actor.loungeAvoidance=null;
     }
     if(this.active&&actor){
-      const from=worldActor(actor),to=nextActor(actor,dt);
+      // (a planned walk is seen as far ahead as it needs to set off and stop again, as his own,
+      // see nextPoint: one that has just set off, its stopping reach still nil, would otherwise be
+      // held here, let go once it has stopped, and set off again, tick after tick)
+      const from=worldActor(actor),to=nextActor(actor,dt,actor.planned?CURTIS_GAIT.startRoom:0);
       if(approaches(from,to,this.passageObstacle(from,CREW_CLEARANCE),CREW_CLEARANCE))return true;
       // (planned: also where his walk still goes before it can stop)
       if(this.planned&&this.gait&&approaches(from,to,this.ahead(this.reach),CREW_CLEARANCE))return true;
