@@ -155,22 +155,38 @@ export class CabinStairs {
     }
     return out;
   }
+  // Walkers of another kind of stream in the deck crossing that `walker` is
+  // about to enter after `travel` (none once it is inside it).
+  crossingUsers(walker,travel){
+    const here=crossingDeck(walker.trip.frame(walker.t)),ahead=crossingDeck(walker.trip.frame(walker.t+travel+.35));
+    return ahead!==null&&here!==ahead?[...this.walkers.values()].filter(o=>
+      o!==walker&&crossingDeck(this.position(o))===ahead&&role(o.trip,ahead)!==role(walker.trip,ahead)):[];
+  }
+  // Is `other` held by `walker`, in its lane or outside a crossing, directly
+  // or through others who have stopped? (a ring: `other` waits for `walker`)
+  // (judged for the step `other` last asked to take, as its own advance did)
+  holds(walker,other,seen=new Set()){
+    if(seen.has(other))return false;seen.add(other);
+    const next=[...this.blockers(other,other.want??0).map(b=>b.other),...(other.crossingWait>0?this.crossingUsers(other,0):[])];
+    return next.some(o=>o===walker||o.waiting>=T.yieldAfter&&this.holds(walker,o,seen));
+  }
   // Advance `agent` by up to `want` metres of travel; returns
   // {travel, waiting, stuck} where `stuck` asks the walker to take the ladder.
   advance(agent,want,dt){
     const walker=this.walkers.get(agent);if(!walker)return {travel:want,waiting:false,stuck:false};
-    let travel=Math.max(0,want);
+    let travel=Math.max(0,want);walker.want=travel;
     // A walker that has stood T.patience seconds stops waiting for anyone, so
-    // no ring of walkers holding each other can last.
-    const impatient=walker.waiting>=T.patience;
+    // no ring of walkers holding each other can last. It stays so while
+    // anyone would still hold it: moving on resets `waiting`, and without the
+    // latch it would stand another T.patience after every step.
+    const impatient=walker.waiting>=T.patience||walker.pushing===true;let overridden=false;
     // Wait outside a deck's crossing while another kind of stream uses it.
     // After T.crossing seconds the walker goes on (and keeps going until it
     // is in the crossing) if those in it have stopped and it entered the
     // stairs before them; it gives way longer to walkers still moving and
     // to earlier ones, but never beyond T.crossingLimit.
-    const here=crossingDeck(walker.trip.frame(walker.t)),ahead=crossingDeck(walker.trip.frame(walker.t+travel+.35));
-    const using=ahead!==null&&here!==ahead?[...this.walkers.values()].filter(o=>
-      o!==walker&&crossingDeck(this.position(o))===ahead&&role(o.trip,ahead)!==role(walker.trip,ahead)):[];
+    const using=this.crossingUsers(walker,travel);
+    if(using.length&&impatient)overridden=true;
     if(!using.length||impatient)walker.crossingWait=0;
     else{
       const wait=walker.crossingWait??0,giveWay=using.some(o=>o.waiting<T.yieldAfter||o.order<walker.order);
@@ -180,25 +196,30 @@ export class CabinStairs {
       // Where paths cross on a landing two walkers may hold each other. A
       // walker that has already stopped yields to anyone who entered before
       // it: the earliest walker in any such ring goes on, so none can lock.
-      // (not through someone who can still turn back at its entrance: it does so by itself)
-      if(other.waiting>=T.yieldAfter&&other.order>walker.order&&other.t>=Math.min(other.trip.enterLength,T.turnBack))continue;
+      // (not through someone who can still turn back at its entrance: it does so by itself;
+      // nor through someone who stopped for another reason, such as a walker ahead of it)
+      if(other.waiting>=T.yieldAfter&&other.order>walker.order&&other.t>=Math.min(other.trip.enterLength,T.turnBack)&&this.holds(walker,other))continue;
       // (nobody stands on the stairs for good: see T.patience)
-      if(impatient)continue;
+      if(impatient){overridden=true;continue;}
       travel=Math.min(travel,Math.max(0,travel-(clearance-gap)));
     }
     // Do not step closer to someone who is not on a trip.
-    if(travel>0&&!impatient){
+    if(travel>0){
       const from=walker.trip.frame(walker.t),to=walker.trip.frame(walker.t+travel);let held=false;
       for(const b of this.bystanders(agent)){
         if(Math.abs(b.y-to.y)>T.height)continue;
-        const r=b.small||walker.kind==='cat'?T.body.cat:T.body.space;
+        // (closer only to a small body, which never asks to pass: someone who gives way
+        // keeps T.body.brush from the walker, and a walker stopping inside that would hold them both)
+        const r=b.small?T.body.cat:T.body.space;
         const before=Math.hypot(from.x-b.x,from.z-b.z),after=Math.hypot(to.x-b.x,to.z-b.z);
         if(after<r&&after<before-1e-9)held=true;
       }
       // (a wait that ended while the walker stood for another reason starts again)
       const wait=held&&this.time-(walker.bodyAt??-1)<.25?walker.bodyWait??0:0;
-      if(held){walker.bodyAt=this.time;walker.bodyWait=wait+dt;if(wait<T.body.limit)travel=0;}else walker.bodyWait=0;
+      if(impatient)overridden||=held;
+      else if(held){walker.bodyAt=this.time;walker.bodyWait=wait+dt;if(wait<T.body.limit)travel=0;}else walker.bodyWait=0;
     }
+    walker.pushing=impatient&&overridden;
     walker.t+=travel;
     const waiting=travel<want*.3;
     walker.waiting=waiting?walker.waiting+dt:0;

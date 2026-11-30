@@ -94,16 +94,20 @@ test('a walker held outside a deck crossing for 3 s walks on into it instead of 
   // The droid stands in the middle deck's crossing on its way down while the
   // crew arrives there from below: each waits for the other. The crew (first
   // on the stairs) goes on after 3 s and must then reach the crossing.
+  // (Inside it the crew then stops behind the standing droid instead of walking
+  // through it: the droid has stopped for a reason of its own, not for the crew.)
   const stairs=new CabinStairs({quickest:false}),crew={},droid={},up=stairTrip(2,1),down=stairTrip(0,2,{fromZ:1.48});
   stairs.enter(crew,'crew',up,10.9);stairs.enter(droid,'droid',down,14.1);
   let waited=0;
   for(let i=0;i<60*8;i++){
     stairs.update(1/60);const before=stairs.walker(crew).t;
     stairs.advance(crew,.008,1/60);stairs.walker(droid).waiting+=1/60; // the droid stands in the crossing
-    if(stairs.walker(crew).t===before)waited+=1/60;
+    if(stairs.walker(crew).t===before&&before<=10.9+.35)waited+=1/60;
   }
   assert(waited>2.9&&waited<3.6,`waits about 3 s (${waited.toFixed(2)} s)`);
   assert(stairs.walker(crew).t>10.9+.35,`then walks on (${(stairs.walker(crew).t-10.9).toFixed(2)} m in 8 s)`);
+  const a=stairs.position(stairs.walker(crew)),b=stairs.position(stairs.walker(droid));
+  assert(Math.hypot(a.x-b.x,a.z-b.z)>.35,'and does not walk into the droid');
 });
 
 test('the crew keeps a real stair cadence at cabin speed and slows down to it before the flights',()=>{

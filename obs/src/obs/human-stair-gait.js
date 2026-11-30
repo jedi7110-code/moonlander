@@ -343,7 +343,7 @@ function buildSwing(from,to){
 
 const schedules=new Map();
 // schedule for a path, or for the study route in a direction (+1 / -1)
-// (`walk`: {speed, entry, key} as made by tripWalk below; see buildSchedule).
+// (`walk`: {speed, entry, mirror} as made by tripWalk below; see buildSchedule).
 // The study's two schedules are kept; of the cabin trips' (one per trip,
 // speed and arrival phase) only the WALK_SCHEDULES used last.
 const WALK_SCHEDULES=48,walkSchedules=new Map();
@@ -354,7 +354,8 @@ export function humanSchedule(path,walk=null){
     if(!schedules.has(path.key))schedules.set(path.key,buildSchedule(path));
     return schedules.get(path.key);
   }
-  const key=`${path.key}|${walk.key}`;let steps=walkSchedules.get(key);
+  // (keyed by everything the schedule is built from, so that it does not depend on which call came first)
+  const key=`${path.key}|${walk.speed}:${walk.entry}:${Boolean(walk.mirror)}`;let steps=walkSchedules.get(key);
   if(steps)walkSchedules.delete(key);else steps=buildSchedule(path,walk);
   walkSchedules.set(key,steps);
   if(walkSchedules.size>WALK_SCHEDULES)walkSchedules.delete(walkSchedules.keys().next().value);
@@ -370,7 +371,7 @@ const WALK_PHASES=32;
 function tripWalk({speed=CREW_WALK_SPEED*.022,entry=0}={},mirror=false){
   const {cycle}=cabinWalkCycle(),phase=((entry/cycle)%1+1)%1,bin=Math.round(phase*WALK_PHASES)%WALK_PHASES;
   let shift=phase-bin/WALK_PHASES;shift-=Math.round(shift);
-  return {speed,entry:bin/WALK_PHASES*cycle,mirror,key:`${speed.toFixed(3)}:${bin}${mirror?':m':''}`,base:entry-(bin/WALK_PHASES+shift)*cycle,shift:shift*cycle};
+  return {speed,entry:bin/WALK_PHASES*cycle,mirror,base:entry-(bin/WALK_PHASES+shift)*cycle,shift:shift*cycle};
 }
 // The cabin walk's distance counter at travel t of a trip: it continues from
 // `entry` and follows the trip's footfalls (see buildSchedule).
