@@ -10,7 +10,7 @@ const INTERRUPTIBLE=new Set(['idle','look','sleep','groom','stretch','prone','wa
 export class CabinMouseChase {
   constructor({random=Math.random}={}){
     this.random=random;this.sim=new MouseChase({random});this.sim.wait=Infinity;
-    this.wait=75+random()*85;this.center=0;this.controlled=false;this.preparing=false;this.overtaking=false;
+    this.wait=75+random()*85;this.center=0;this.controlled=false;this.overtaking=false;
   }
   get mouse(){return {...this.sim.mouse,x:this.center+this.sim.mouse.x};}
   get direction(){return this.sim.direction;}
@@ -32,13 +32,11 @@ export class CabinMouseChase {
     this.center=this.sim.route.center;this.sync(cat);
     this.sim.appear(floor);this.sim.cat.floor=-1;
     if(floor===cat.motion.floor&&this.canReact(cat)){
-      this.preparing=true;
       cat.depart(()=>this.begin(cat),'mouse');
     }
     return true;
   }
   begin(cat){
-    this.preparing=false;
     if(!this.sim.active||!this.sim.mouse.visible||this.sim.mouse.floor!==cat.motion.floor||!this.canReact(cat))return;
     this.sync(cat);
     const c=this.sim.cat,m=cat.motion;
@@ -58,7 +56,7 @@ export class CabinMouseChase {
   cancel(cat){
     if(this.controlled){cat.motion.chase=null;cat.motion.turn=null;cat.mode='idle';cat.modeTime=0;cat.remaining=0;}
     if(cat.pendingMove?.kind==='mouse')cat.pendingMove=null;
-    this.controlled=false;this.preparing=false;this.overtaking=false;this.sim.cat.floor=-1;this.sim.cat.speed=0;this.sim.cat.phase='idle';
+    this.controlled=false;this.overtaking=false;this.sim.cat.floor=-1;this.sim.cat.speed=0;this.sim.cat.phase='idle';
   }
   update(dt,cat){
     if(!(dt>0))return false;

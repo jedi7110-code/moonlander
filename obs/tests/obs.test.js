@@ -6,7 +6,7 @@ import {Brain} from '../../js/obs/brain.js?v=15';
 import {MeshStandardMaterial,Mesh,Raycaster,Box3,Vector3} from 'three';
 import {CAT_BOWL,CAT_PORT,LOUNGE_SEAT,getStation} from '../src/obs/layout.js';
 import {positionX,createAccessLadder,createLoungeTable,HABITAT_VIEW} from '../src/obs/ship.js';
-import {createMilo,createCat,animateMilo,animateCat} from '../src/obs/characters.js';
+import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {StationFeedback,SIGNAL_COLORS} from '../src/obs/feedback.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {headGeometry,createMiloEye,MILO_EYE_OPENINGS,MILO_HEAD_FORWARD} from '../src/obs/head.js';
@@ -202,17 +202,8 @@ test('cat eats only on reaching the bowl and consumes one delivery',()=>{
   for(let i=0;i<(60+laneDetour+2*cat.motion.passageWalkSeconds)*60&&cat.mode!=='eat';i++)cat.update(1/60);
   assert.equal(cat.mode,'eat');assert.equal(cat.motion.floor,CAT_BOWL.floor);assert.equal(cat.motion.x,CAT_BOWL.approachX);assert.equal(cat.motion.facing,-1);assert.equal(care.supplies.catfood,2);assert.equal(cat.hunger,100);
 });
-test('the bowl is between the galley and water station, with the cat eating beside it',()=>{
+test('the bowl is between the galley and water station',()=>{
   assert.ok(CAT_BOWL.x>getStation('galley').x&&CAT_BOWL.x<getStation('hydro').x);
-  const material=new MeshStandardMaterial(),cat=createCat(new Proxy({},{get:()=>material}));
-  cat.position.set(positionX(CAT_BOWL.approachX),0,CAT_BOWL.depth);cat.rotation.y=-Math.PI/2;
-  for(let time=1.75;time<8;time+=.25){
-    animateCat(cat,{time,moving:false,climbing:false,facing:-1,mode:'eat'});cat.updateMatrixWorld(true);
-    const mouth=cat.userData.head.localToWorld(new Vector3(0,-.062,.14));
-    assert.ok(Math.abs(mouth.x-positionX(CAT_BOWL.x))<.13);assert.ok(Math.abs(mouth.z-CAT_BOWL.depth)<.13);
-    assert.ok(mouth.y>.12&&mouth.y<.19);
-  }
-  animateCat(cat,{time:9,moving:true,climbing:false,facing:1,mode:'walk'});assert.equal(cat.userData.neck.position.y,.414);
 });
 test('the original 2D brain completes a meal through the 3D adapter',()=>{
   const care=new Supplies(),actor=new CrewMotion({floor:2,x:1090}),scene={time:{delayedCall(){}},sound:{add(){return{play(){},once(){}}}}};
@@ -223,7 +214,7 @@ test('the original 2D brain completes a meal through the 3D adapter',()=>{
 });
 test('character limb surfaces face outwards and transforms stay finite',()=>{
   const material=new MeshStandardMaterial(),materials=new Proxy({},{get:()=>material});
-  for(const root of [createMilo(materials),createCat(materials)])root.traverse(mesh=>{
+  for(const root of [createMilo(materials)])root.traverse(mesh=>{
     if(!mesh.geometry)return;
     const positions=mesh.geometry.attributes.position,normals=mesh.geometry.attributes.normal;
     for(let i=0;i<positions.count;i++)assert.ok(Number.isFinite(positions.getX(i)+positions.getY(i)+positions.getZ(i)));
@@ -306,42 +297,6 @@ test('lounge thighs and shins clear the cushion while hips remain supported and 
     const hips=new Box3().setFromObject(milo.userData.hips,true);
     assert.ok(Math.abs(hips.min.y-LOUNGE_SEAT.top)<.002);
     assert.ok(hips.min.z>-.40&&hips.max.z<.20,'the hips are supported within the seat');
-  }
-});
-test('cat ears are thin cupped shells and calico patches use body-local coordinates',()=>{
-  const material=new MeshStandardMaterial(),cat=createCat(new Proxy({},{get:()=>material}));
-  for(const ear of cat.userData.ears){
-    const geometry=ear.children[0].geometry,position=geometry.attributes.position,half=position.count/2;
-    assert.equal(geometry.type,'BufferGeometry');assert.ok(geometry.attributes.color);
-    for(let i=0;i<half;i++){const thickness=position.getZ(i)-position.getZ(i+half);assert.ok(thickness>0&&thickness<=.0051);}
-    assert.ok(position.getZ(10)<position.getZ(0));
-  }
-  const patches=[];cat.traverse(o=>{if(o.geometry?.attributes.coatPosition)patches.push(o);});assert.equal(patches.length,4);
-  for(const mesh of patches){const position=mesh.geometry.attributes.position,coat=mesh.geometry.attributes.coatPosition;
-    for(let i=0;i<position.count;i++)assert.ok(Math.abs(coat.getY(i)-(position.getY(i)*mesh.scale.y+mesh.position.y))<1e-6);
-  }
-});
-test('the rounded tail stays continuous through motion and pauses without reallocating geometry',()=>{
-  const material=new MeshStandardMaterial(),cat=createCat(new Proxy({},{get:()=>material})),tail=cat.userData.tail,geometry=tail.geometry;
-  assert.ok(tail.isMesh);assert.equal(tail.children.length,0);let time=0;
-  for(const [mode,moving]of [['sleep',false],['walk',true],['groom',false],['sleep',false]]){
-    for(let frame=0;frame<90;frame++){time+=1/60;animateCat(cat,{time,moving,climbing:false,facing:1,mode});}
-    assert.equal(tail.geometry,geometry);const position=geometry.attributes.position;
-    for(const number of position.array)assert.ok(Number.isFinite(number));
-    const {segments,capSegments,sides,curve,tipRadius}=tail.userData;let previousRadius=1;
-    for(let ring=0;ring<=segments;ring++){
-      const center=curve.getPointAt(ring/segments),index=ring*(sides+1),radius=Math.hypot(position.getX(index)-center.x,position.getY(index)-center.y,position.getZ(index)-center.z);
-      assert.ok(radius<=previousRadius+1e-6);previousRadius=radius;
-      for(const key of ['getX','getY','getZ'])assert.ok(Math.abs(position[key](index)-position[key](index+sides))<1e-6);
-    }
-    assert.ok(Math.abs(previousRadius-tipRadius)<1e-6,'the tube retains thickness all the way to its rounded cap');
-    const end=curve.getPointAt(1),tip=new Vector3().fromBufferAttribute(position,(segments+capSegments)*(sides+1));
-    assert.ok(Math.abs(tip.distanceTo(end)-tipRadius)<1e-6);
-    for(let ring=segments;ring<=segments+capSegments;ring++)for(let side=0;side<=sides;side++){
-      const point=new Vector3().fromBufferAttribute(position,ring*(sides+1)+side);
-      assert.ok(Math.abs(point.distanceTo(end)-tipRadius)<1e-6,'the end is a hemisphere, not a cone');
-    }
-    const saved=position.array.slice();animateCat(cat,{time,moving,climbing:false,facing:1,mode});assert.deepEqual(position.array,saved);
   }
 });
 test('manual station feedback follows arrival and clears after completion',()=>{

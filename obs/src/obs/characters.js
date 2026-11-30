@@ -3,15 +3,10 @@ import * as THREE from 'three';
 import {angleDelta} from './heading.js';
 import {advanceMiloTurn,applyCurrentMiloTurn,applyAuthoredMiloTurn} from './milo-turn.js';
 import {ball,box,cylinder,pipe,rod} from './materials.js';
-import {createCatEar,createCatTail,animateCatTail,createCatLegSkin,updateCatLegSkins} from './cat-anatomy.js';
-import {createCatSkull,createCatEyes,createCatMuzzle,updateCatEyes,catFaceSurface} from './cat-face.js';
 import {applyCyclingPose,applyGymVisitPose} from './gym.js';
 import {applyMedicalPose,medicalExitTime} from './medical.js';
 import {BUNK_BED,reclineProgress,applyReclinedPose,reclineExitProgress} from './recline.js';
 import {applyBunkVisitPose,applySleepingHands} from './bunk-pose.js';
-import {applyCatGrooming} from './cat-groom.js';
-import {applyCatHop} from './cat-hop.js';
-import {restWeight,applyCatSitting} from './cat-rest.js';
 import {createDiningProps,applyDiningPose,resetDiningPose,diningPhase,placeHand,diningApproach} from './dining.js';
 import {applyWalkingPose} from './walking.js';
 import {applyMocapWalk,miloWalkData} from './mocap-walk.js';
@@ -19,7 +14,6 @@ import {poseMiloGait} from './milo-gait.js';
 import {relaxMiloHand} from './milo-hands.js';
 export {relaxMiloHand} from './milo-hands.js';
 import {applyCallingPose} from './calling.js';
-import {CAT_LIMBS,applyCatLegPose,placeCatPaw} from './cat-walk.js';
 import {createLeisureProps,applyLeisurePose,applyDeskHands} from './leisure.js';
 import {applyLoungeHandling} from './lounge-handling.js';
 import {setTabletHandFit} from './tablet-pose.js';
@@ -32,7 +26,7 @@ import {applyLoungeExit,applyLoungeEntry,loungeExitPose,loungeExitPoseAge,lounge
 import {applySeatedLegSpread,applyThighHands} from './seated-pose.js';
 import {attachMiloSpine,updateMiloSpine} from './milo-spine.js';
 import {attachMiloNeck,setMiloNeckProtraction,updateMiloNeck} from './milo-neck.js';
-import {LOUNGE_SEAT,CAT_SCALE,CAT_BOWL} from './layout.js';
+import {LOUNGE_SEAT} from './layout.js';
 import {attachMiloBodySteps,invalidateMiloSkinBounds} from './milo-body.js';
 import {attachMiloElbow} from './milo-elbow.js';
 import {attachMiloWatch,updateMiloWatch} from './milo-watch.js';
@@ -384,69 +378,3 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   invalidateMiloSkinBounds(root.userData.bodySkin);
 }
 
-function coatBall(parent,material,x,y,z,w,h,d){
-  const mesh=ball(parent,material,x,y,z,w,h,d);mesh.geometry=mesh.geometry.clone();mesh.updateMatrix();
-  const coat=mesh.geometry.attributes.position.clone();coat.applyMatrix4(mesh.matrix);mesh.geometry.setAttribute('coatPosition',coat);return mesh;
-}
-export function createCat(m) {
-  const root=new THREE.Group(),body=joint(root,0,0,0);
-  root.scale.setScalar(CAT_SCALE);
-  coatBall(body,m.furBody,0,.360,-.055,.143,.146,.34);
-  coatBall(body,m.furBody,0,.354,-.265,.146,.147,.17);
-  ball(body,m.furLight,0,.374,.145,.112,.137,.123);
-  const neck=joint(body,0,.414,.23);ball(neck,m.furLight,0,-.004,-.006,.084,.105,.087);
-  const head=joint(neck,0,.066,.055);
-  head.add(createCatSkull(m.furFace));
-  const eyes=createCatEyes(head,m.furFace);createCatMuzzle(head);
-  const tongue=ball(head,m.pink,0,-.070,catFaceSurface(0,-.070)+.012,.014,.005,.018);tongue.visible=false;
-  const ears=[-1,1].map(side=>{const ear=createCatEar(m.furEar,side);ear.scale.y=.84;head.add(ear);return ear;});
-  const legs=[];
-  for(const z of [-.25,.20])for(const side of [-1,1]){
-    const rear=z<0,anatomy=CAT_LIMBS[rear?'rear':'front'];
-    const hip=joint(body,side*.101,anatomy.height,anatomy.z);
-    hip.name=rear?'Hip':'Shoulder';
-    const knee=joint(hip,0,-anatomy.upper,0);knee.name=rear?'Stifle':'Elbow';
-    const ankle=joint(knee,0,-anatomy.lower,0);ankle.name=rear?'Hock':'Carpus';
-    const foot=joint(ankle,0,-anatomy.distal,0),paw=ball(foot,m.furLight,0,0,.011,.044,.033,.060);
-    for(let i=0;i<3;i++)ball(foot,m.furLight,(i-1)*.020,-.006,.055,.014,.024,.020);
-    const leg={hip,knee,ankle,foot,paw,side,rear,anatomy,body};
-    createCatLegSkin(leg,rear?m.furBody:m.furLight);legs.push(leg);
-  }
-  const tail=createCatTail(m.furTail);body.add(tail);
-  root.userData={body,neck,head,ears,eyes,legs,tail,tongue,groom:{weight:0,time:0,lastTime:null,side:-1}};root.name='Lucy';
-  applyCatLegPose(root,{distance:0,moving:false,resting:false});updateCatLegSkins(root);return root;
-}
-
-export function animateCat(root,{time,moving,climbing,facing,mode,walkDistance=time*.792,passage=null,hop=null,actionTime=time,remaining=Infinity,playRelease=null}) {
-  const {body,neck,head,ears,eyes,tail}=root.userData;
-  // Gait works in model coordinates; incoming travel is measured in ship coordinates.
-  walkDistance/=root.scale.x;
-  const quiet=!moving&&!passage&&!hop,sleep=mode==='sleep'&&quiet?restWeight(actionTime,remaining,2.2):0,eat=mode==='eat'&&quiet?restWeight(actionTime,remaining,1.6):0,sitting=['look','play'].includes(mode)&&quiet?restWeight(actionTime,remaining,1.5):0;
-  const resting=sleep>.5;body.rotation.set(0,0,0);body.scale.set(1,1-.04*sleep,1-.08*sleep);body.position.y=-.17*sleep+(moving?Math.sin(walkDistance/.50*Math.PI*4)*.004:Math.sin(time*2.3)*.003)*(1-sleep);
-  eyes.forEach(eye=>eye.scale.y=THREE.MathUtils.lerp(1-Math.pow(Math.max(0,Math.sin(time*.42)),60)*.9,.08,sleep));
-  const direction=hop?.yaw??(climbing?Math.PI:facing*Math.PI/2);
-  root.rotation.y+=Math.atan2(Math.sin(direction-root.rotation.y),Math.cos(direction-root.rotation.y))*.12;
-  if(passage){root.rotation.y=passage.yaw;body.scale.y=1-passage.crouch*.14;body.position.y=0;}
-  body.rotation.x=climbing?-1.0:0;
-  applyCatLegPose(root,{distance:walkDistance,moving:moving&&!hop,resting:sleep});
-  neck.position.y=THREE.MathUtils.lerp(.414,.299+CAT_BOWL.foodHeight*(1/root.scale.y-1),eat);
-  neck.rotation.set((.90+Math.sin(time*7)*.045)*eat+.72*sleep+Math.sin(time*.9)*.04*(1-eat)*(1-sleep),0,0,'XYZ');
-  head.rotation.set(0,!moving?Math.sin(time*.42)*.20*(1-eat)*(1-sleep):0,0);
-  ears.forEach((ear,i)=>{ear.rotation.z=0;ear.rotation.x=.10*sleep+Math.pow(Math.max(0,Math.sin(time*.33+i*2.4)),60)*.10;});
-  const grooming=applyCatGrooming(root,{time,actionTime,remaining,active:mode==='groom'&&!moving&&!climbing&&!passage,facing,passage});
-  applyCatSitting(root,sitting,actionTime);
-  if(mode==='play'&&quiet){
-    const weight=restWeight(actionTime,remaining,1.5);
-    const release=playRelease?THREE.MathUtils.smoothstep(playRelease.age,0,1.2):0;
-    const playTime=playRelease?time-playRelease.age:time;
-    applyCatSitting(root,weight,0);head.rotation.set(THREE.MathUtils.lerp(-.16*weight,.04*Math.sin(1.5*.7)*weight,release),Math.sin(playTime*2.1)*.12*weight*(1-release),0);
-    const paw=root.userData.legs.find(leg=>!leg.rear&&leg.side===-1);
-    const reach=Math.max(0,Math.sin(playTime*2.1)),c=Math.cos(body.rotation.x),s=Math.sin(body.rotation.x);
-    const floorY=.036-body.position.y,floorZ=THREE.MathUtils.lerp(.205,.10,weight);
-    placeCatPaw(paw,paw.side*.101,THREE.MathUtils.lerp(.08+reach*.14*weight,floorY*c+floorZ*s,release),THREE.MathUtils.lerp(.16+reach*.13*weight,-floorY*s+floorZ*c,release));
-  }
-  applyCatHop(root,hop);
-  updateCatEyes(eyes);
-  updateCatLegSkins(root);
-  animateCatTail(tail,{time,resting,moving,crouching:Boolean(passage),grooming:Math.max(grooming,sitting),sitting});
-}

@@ -414,7 +414,6 @@ export class CatMotion extends CrewMotion {
     }
     return null;
   }
-  get climbing(){return false;}
   get stairKind(){return 'cat';}
   get curvedCrewWalk(){return false;}
   // A calm cat keeps about 0.5 m/s up and down the flights (stair study).
