@@ -84,11 +84,35 @@ test('STALL-60 cat: Lucy crosses to the bowl past Milo standing at the plant (wa
   for(let i=0;i<12*60&&!arrived;i++){advanceCabinTraffic(actor,{motion:m,update:(dt,a,d)=>m.update(dt,a,d)},DT);assert.equal(m.waitingForCrew,false);}
   assert.ok(arrived,'Lucy reaches the bowl');
 });
-// The give-way walk before the sofa hop leaves her away from the floor point the hop flight starts
-// from, and the flight snaps her back (survey CM-01/CM-02).
-test.todo('TELEPORT cat: the sofa hop starts where Lucy stands (seed 2 t=1733.15 s: 1.389 m in one tick)',()=>{
+// The give-way walk before the sofa hop left her away from the floor point the hop flight starts
+// from, and the flight snapped her back (survey CM-01/CM-02; fixed in the cat-mouse unit).
+test('TELEPORT cat: the sofa hop starts where Lucy stands (was seed 2 t=1733.15 s: 1.389 m in one tick)',()=>{
   const r=soakSeed({seed:2,minutes:29});
   assert.equal(r.violations.TELEPORT,undefined,r.violations.TELEPORT&&describe(r.violations.TELEPORT));
+});
+
+// --- fixed: the droid and Curtis, the droid and Lucy (cabin.md CABIN-DC-*, CABIN-CAT-04) ---------
+const pairHeld=(r,keys)=>{for(const id of ['MUTUAL-HOLD','WAIT-60','STALL-60','VISIT-FINISH']){
+  const f=r.violations[id];const bad=f?Object.keys(f.keys).filter(k=>keys.some(x=>k.includes(x))):[];
+  assert.deepEqual(bad,[],f&&`${id}: ${describe(f)}`);}};
+// Curtis, waiting for the shaft the droid had claimed, stepped aside onto the lane of the droid's
+// next walk (its current step ended short of him, the next ran through him): both then held for good.
+test('MUTUAL-HOLD droid-curtis: Curtis does not step aside onto the droid\'s next walk (was seed 10 t=1019 s to the end)',()=>{
+  pairHeld(soakSeed({seed:10,minutes:18.5}),['droid','curtis']);
+});
+test('MUTUAL-HOLD droid-curtis: the same at the deck-1 landing (was seed 28 t~960 s to the end)',()=>{
+  pairHeld(soakSeed({seed:28,minutes:17}),['droid','curtis']);
+});
+// The rear-room doorway lock of the merged branch (Curtis waiting for a droid he held himself).
+test('MUTUAL-HOLD droid-curtis: no lock at the deck-0 rear-room doorway (was seed 24 t~318 s to the end)',()=>{
+  pairHeld(soakSeed({seed:24,minutes:6.5}),['droid','curtis']);
+});
+// A turn on the spot at the bowl left Lucy's wait for the droid standing while her crossing
+// counted as active, so the droid waited for her as she "waited" for it (2.8 s); and a plan change
+// within a tick could leave both flags up for one tick.
+test('MUTUAL-HOLD droid-cat: the droid and Lucy never wait for each other at the bowl (was seed 39 t=470.9 s: 2.8 s)',()=>{
+  const r=soakSeed({seed:39,minutes:8});
+  assert.ok(!r.violations['MUTUAL-HOLD']?.keys['droid-cat'],r.violations['MUTUAL-HOLD']&&describe(r.violations['MUTUAL-HOLD']));
 });
 
 // Found only by longer runs (node scripts/motion-soak.mjs --seeds 1..32 --minutes 120); too slow to
@@ -99,3 +123,21 @@ test.todo('CLEARANCE milo-droid: the droid crossing the crew lane at the deck-2 
 // stands there; Lucy, coming off the stairs, has stopped short of him at the stair traffic's arm's length.
 test.todo('CLEARANCE milo-cat: Milo\'s walk to the smoking ledge passes Lucy stopped at the foot of the left stair tower on deck 1 (seed 12, t=1217.05 s: 0.295 m)');
 test.todo('WAIT-60 curtis: Curtis waits beside the sofa with Lucy resting in her lane (seed 25, t~2285-2391 s: 106.2 s)');
+
+// Lucy turning on the spot at the bowl (a tick that ends in the turn) kept her wait for the droid
+// from the tick before: the droid then waited for her crossing while she counted as waiting for it.
+test('CatMotion: a tick that ends in a turn on the spot leaves no wait for the crew or the droid',()=>{
+  const m=new CatMotion({turns:true});
+  Object.assign(m,{floor:CAT_BOWL.floor,y:FLOORS[CAT_BOWL.floor].y,x:CAT_BOWL.approachX,z:CAT_BOWL.depth,onSofa:false,elevation:0,heading:0});
+  m.waitingForDroid=true;m.waitingForCrew=true;
+  assert.equal(m.face(Math.PI),true,'she starts a turn');
+  m.update(DT,null,null);
+  assert.ok(m.turn,'the tick ends in the turn');
+  assert.equal(m.waitingForDroid,false);assert.equal(m.waitingForCrew,false);
+});
+// Milo, held at the stair entrance a little way onto its entry stretch, gave up for the ladder and
+// was put back in the aisle in one tick (0.097 m); he now steps back along the stretch first.
+test('TELEPORT milo: giving up the stairs for the ladder, he steps back to the aisle (was seed 1 t=4853.683 s: 0.097 m)',()=>{
+  const r=soakSeed({seed:1,minutes:81});
+  assert.ok(!r.violations.TELEPORT?.keys.milo,r.violations.TELEPORT&&describe(r.violations.TELEPORT));
+});

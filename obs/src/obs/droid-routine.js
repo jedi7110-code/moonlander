@@ -359,7 +359,9 @@ export class DroidRoutine {
       const held=a.waitingForVisitor||a.waitingForHatch||a.waitingForCat||a.waitingForDroid||!a.busy;
       if(blocked&&this.crewWait<(held?1.5:10)){this.waiting=true;return;}
     }else this.crewWait=0;
-    this.waitingForCat=Boolean(this.cat?.motion?.blocksDroid(this,dt));
+    // (not for a cat that waits for it: she does not wait for a droid that waits for her either,
+    // state.js, so the two never hold each other; her wait can be a tick old when her plan changes)
+    this.waitingForCat=Boolean(this.cat?.motion?.blocksDroid(this,dt)&&!this.cat.motion.waitingForDroid);
     if(this.waitingForCat){this.waiting=true;return;}
     if(s.guard&&this.occupied(this.job)){this.waiting=true;return;}
     if(s.kind==='stairs'){this.stairsStep(s,dt);return;}

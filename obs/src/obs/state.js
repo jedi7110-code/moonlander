@@ -181,6 +181,8 @@ export class CrewMotion {
     return target.loungeAccess&&target.floor!==this.floor?[...queue.slice(0,-1),{type:'replan',target}]:queue;
   }
   stairsFallback(seg){this.queue=this.routeTo(seg.target,{ladder:true});}
+  // Is the trip frame `f` on the aisle line (where a crew member off a trip stands)?
+  inAisle(f){return Math.abs(f.z-actorWalkway(this,f.x).z)<1e-3;}
   // Travel wanted on a stair trip this step. The trip is walked at the cabin
   // speed the walker arrived with (a change of health takes effect after it).
   stairTravel(seg,dt){const speed=seg.arrival.speed;return speed*seg.trip.pace(seg.t,speed)*dt;}
@@ -196,14 +198,26 @@ export class CrewMotion {
     if(!seg.entered){
       // (someone may have come to stand at the entrance since the route was planned)
       if(this.stairs.blockedAtStart(this,seg.trip)){this.stairsFallback(seg);return;}
-      this.stairs.enter(this,this.stairKind??'crew',seg.trip,seg.t);seg.entered=true;this.beginStairWalk(seg);
+      this.stairs.enter(this,this.stairKind??'crew',seg.trip,seg.t);seg.entered=true;seg.joined=seg.t;this.beginStairWalk(seg);
+    }
+    if(seg.backing){
+      // Stepping back along the entry stretch until he stands in the aisle again (at most to
+      // where he joined the trip, no further than STAIR_TRAFFIC.turnBack), still a walker there,
+      // before taking the ladder: the crew's place across the deck is the aisle's, and leaving
+      // the trip anywhere else would put him back in the aisle in one tick.
+      seg.t=Math.max(seg.joined??0,seg.t-this.walkSpeed*.022*.5*Math.max(0,dt));this.stairs.walker(this).t=seg.t;
+      const f=seg.trip.frame(seg.t);this.x=toPx(f.x);this.y=toPxY(f.y);this.stairWalk(seg);
+      if(seg.t<=(seg.joined??0)||this.inAisle(f)){this.stairs.giveUp(this);this.stairsFallback(seg);}
+      return;
     }
     const want=this.stairTravel(seg,Math.max(0,dt));
     const {travel,waiting,stuck}=this.stairs.advance(this,want,dt);
     this.stairWaiting=waiting;
     if(stuck){
-      // The stairs are jammed at the entrance: take the ladder from here.
-      this.stairs.giveUp(this);this.stairWaiting=false;this.stairsFallback(seg);return;
+      // The stairs are jammed at the entrance: take the ladder from there.
+      this.stairWaiting=false;
+      if(seg.t>(seg.joined??0)&&!this.inAisle(seg.trip.frame(seg.t))){seg.backing=true;return;}
+      this.stairs.giveUp(this);this.stairsFallback(seg);return;
     }
     seg.t=this.stairs.walker(this).t;
     const f=seg.trip.frame(Math.min(seg.t,seg.trip.length));
@@ -441,6 +455,8 @@ export class CatMotion extends CrewMotion {
   // Jammed stairs: the cat takes its wall passage instead (stairs avoided now), or, while the
   // passages are closed, waits by the entrance until the stairs are usable again.
   stairsFallback(){this.queue=[];this.plan();}
+  // (she keeps her own place across the deck, this.z, from the trip: no stepping back first)
+  inAisle(){return true;}
   stairStep(seg,dt){
     super.stairStep(seg,dt);
     if(this.queue[0]===seg){const f=seg.trip.frame(seg.t);this.z=f.z;this.heading=f.yaw;}
@@ -564,6 +580,10 @@ export class CatMotion extends CrewMotion {
   }
   update(dt,actor=null,droid=null){
     if(dt<=0)return;
+    // (she waits for the crew or the droid only in a tick that reaches that check below: one that
+    // ends earlier, in a turn on the spot, a give-way or a stair wait, leaves no stale wait behind,
+    // which would have the droid held by her crossing while she counted as waiting for it)
+    this.waitingForCrew=this.waitingForDroid=false;
     // On the stair tower only the stair traffic holds the cat.
     if(!this.onStairTrip()&&this.visitor?.blocksCat(this,dt)){
       // Met head-on in the aisle (the visitor's path round the lounge table

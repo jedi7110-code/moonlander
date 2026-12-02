@@ -33,18 +33,23 @@ export const CURTIS_GAIT=Object.freeze({
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 // m of a walking droid's way ahead that a step aside keeps clear of
 const CURTIS_DROID_WAY=2.5;
-// Where the droid walks next from where it is: the end of the walk step it is on, or of the first
-// one after those it takes on the spot (a turn, a hold, a piece of work); none past a climb or a
-// stair trip, which take it elsewhere.
-function droidWalkAhead(droid){
+// The stretch of the droid's walk ahead, CURTIS_DROID_WAY long, as segments from where it is: along
+// the walk step it is on and the walk steps after it (also those after steps it takes on the spot:
+// a turn, a hold, a piece of work); none past a climb or a stair trip, which take it elsewhere.
+// (a short step can end just before him while the next one goes on through where he stands)
+function droidWayAhead(droid){
+  const way=[];let from=droid.position,left=CURTIS_DROID_WAY;
   for(const s of droid.steps??[]){
-    if(s.kind==='walk')return s.to??null;
-    if(s.kind==='climb'||s.kind==='stairs')return null;
+    if(left<=0||s.kind==='climb'||s.kind==='stairs')break;
+    if(s.kind!=='walk'||!s.to)continue;
+    const d=Math.hypot(s.to.x-from.x,s.to.z-from.z);if(d<1e-9)continue;
+    const k=Math.min(1,left/d),b={x:from.x+(s.to.x-from.x)*k,y:from.y,z:from.z+(s.to.z-from.z)*k};
+    way.push({a:from,b});left-=d*k;from=s.to;
   }
-  return null;
+  return way;
 }
 // A step aside from `from` to `to` moves onto the body (or the way ahead of a walking droid).
-const stepsInto=(o,from,to,r)=>approaches(from,to,o.p,r)||Boolean(o.way&&approachesWay(from,to,o.way.a,o.way.b,r));
+const stepsInto=(o,from,to,r)=>approaches(from,to,o.p,r)||Boolean(o.way?.some(w=>approachesWay(from,to,w.a,w.b,r)));
 // horizontal distance from q to the segment a-b
 const segmentDistance=(q,a,b)=>{
   const ax=b.x-a.x,az=b.z-a.z,l=ax*ax+az*az,u=l>0?Math.max(0,Math.min(1,((q.x-a.x)*ax+(q.z-a.z)*az)/l)):0;
@@ -499,9 +504,7 @@ export class CurtisRoutine {
       // (the droid also stands for the stretch of its walk ahead, CURTIS_DROID_WAY, also while it
       // stands still before that walk: he does not step aside out across its lane in front of it,
       // where it would then be held up by him)
-      const w=droidWalkAhead(droid),p=droid.position,d=w?Math.hypot(w.x-p.x,w.z-p.z):0;
-      const k=d>0?Math.min(1,CURTIS_DROID_WAY/d):0;
-      obstacles.push({p,r:.64,way:w?{a:p,b:{x:p.x+(w.x-p.x)*k,y:p.y,z:p.z+(w.z-p.z)*k}}:null});
+      obstacles.push({p:droid.position,r:.64,way:droidWayAhead(droid)});
     }
     if(cat?.motion&&!cat.motion.hidden)obstacles.push({p:worldCat(cat.motion),r:CAT_CLEARANCE});
     const path=this.approachingLadderPath;
