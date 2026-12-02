@@ -1,4 +1,4 @@
-import {worldActor,worldCat,close,approaches,nextActor,nextDroid,ladderHoldsCrew,CREW_CLEARANCE,CAT_CLEARANCE} from './curtis-traffic.js';
+import {worldActor,worldCat,close,approaches,approachesWay,nextActor,nextDroid,ladderHoldsCrew,CREW_CLEARANCE,CAT_CLEARANCE} from './curtis-traffic.js';
 import {humanTripDistance,humanTripStride} from './human-stair-gait.js';
 import {MiloWalker} from './milo-gait.js';
 import {miloWalkData} from './mocap-walk.js';
@@ -31,6 +31,20 @@ export const CURTIS_GAIT=Object.freeze({
   release:.35,    // s a walk held up goes on stopping after it is let go (no stop-and-go while the way clears)
 });
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+// m of a walking droid's way ahead that a step aside keeps clear of
+const CURTIS_DROID_WAY=2.5;
+// Where the droid walks next from where it is: the end of the walk step it is on, or of the first
+// one after those it takes on the spot (a turn, a hold, a piece of work); none past a climb or a
+// stair trip, which take it elsewhere.
+function droidWalkAhead(droid){
+  for(const s of droid.steps??[]){
+    if(s.kind==='walk')return s.to??null;
+    if(s.kind==='climb'||s.kind==='stairs')return null;
+  }
+  return null;
+}
+// A step aside from `from` to `to` moves onto the body (or the way ahead of a walking droid).
+const stepsInto=(o,from,to,r)=>approaches(from,to,o.p,r)||Boolean(o.way&&approachesWay(from,to,o.way.a,o.way.b,r));
 // horizontal distance from q to the segment a-b
 const segmentDistance=(q,a,b)=>{
   const ax=b.x-a.x,az=b.z-a.z,l=ax*ax+az*az,u=l>0?Math.max(0,Math.min(1,((q.x-a.x)*ax+(q.z-a.z)*az)/l)):0;
@@ -60,7 +74,7 @@ export class CurtisRoutine {
     this.random=random;this.prepare=prepare;this.time=0;this.due=firstDelay??this.range(CURTIS_TIMING.first);
     this.ready=false;this.loading=false;this.disposed=false;this.active=false;this.visits=0;
     this.steps=[];this.age=0;this.walkDistance=0;this.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};
-    this.yaw=Math.PI;this.waiting=false;this.ladderClaim=false;
+    this.yaw=Math.PI;this.waiting=false;this.ladderClaim=false;this.ladderQueue=null;
     this.planned=planned;this.gait=null;this.turn=null;this.viewYaw=null;this.bouts=0;this.stairPast=0;this.sideStep=false;
   }
   range([a,b]){return a+(b-a)*this.random();}
@@ -250,7 +264,7 @@ export class CurtisRoutine {
     if(n>0){this.position={...this.steps[n-1].to};this.steps.splice(0,n);}
     this.age=0;this.finished();
   }
-  finished(){if(!this.steps.length){this.active=false;this.ladderClaim=false;this.due=this.time+this.range(CURTIS_TIMING.between);}}
+  finished(){if(!this.steps.length){this.active=false;this.ladderClaim=false;this.ladderQueue=null;this.due=this.time+this.range(CURTIS_TIMING.between);}}
   // Move `metres` along the walk's steps (onto the stair trip's first stretch when it walks on into it).
   moveAlong(metres,b){
     let left=metres,count=b.n;
@@ -464,6 +478,7 @@ export class CurtisRoutine {
       if(!this.ready||this.time<this.due)return;
       this.beginVisit();
     }
+    const queued=this.ladderQueue;this.ladderQueue=null;
     let s=this.step;if(!s)return;
     this.waiting=false;this.sideStep=false;
     // (a walk under way whose next step is no walk any more first comes to a stop)
@@ -480,7 +495,14 @@ export class CurtisRoutine {
       const ahead=this.planned&&actor.planned&&actor.gait&&!lounging?nextActor(actor,dt):null;
       obstacles.push({p:position,r:CREW_CLEARANCE,crew:true,lounging,held:Boolean(actor.waitingForVisitor),ahead});
     }
-    if(droid?.position)obstacles.push({p:droid.position,r:.64});
+    if(droid?.position){
+      // (the droid also stands for the stretch of its walk ahead, CURTIS_DROID_WAY, also while it
+      // stands still before that walk: he does not step aside out across its lane in front of it,
+      // where it would then be held up by him)
+      const w=droidWalkAhead(droid),p=droid.position,d=w?Math.hypot(w.x-p.x,w.z-p.z):0;
+      const k=d>0?Math.min(1,CURTIS_DROID_WAY/d):0;
+      obstacles.push({p,r:.64,way:w?{a:p,b:{x:p.x+(w.x-p.x)*k,y:p.y,z:p.z+(w.z-p.z)*k}}:null});
+    }
     if(cat?.motion&&!cat.motion.hidden)obstacles.push({p:worldCat(cat.motion),r:CAT_CLEARANCE});
     const path=this.approachingLadderPath;
     // Walking through the rear-room doorway does not enter the ladder shaft.
@@ -491,23 +513,32 @@ export class CurtisRoutine {
     if(path&&entering&&!this.ladderClaim){
       // (planned: Milo walking cannot stop on the spot: within where he waits for the shaft, and as far as he still goes)
       const crewNear=actor&&(actor.climbing||Math.abs((actor.x-700)*.022)<1.5||(this.planned&&actor.busy&&Math.abs((actor.x-700)*.022)<CURTIS_LADDER_TRAFFIC.crewWaitX+(actor.reach??0)*.022));
+      // (not a droid that he himself holds up, see blocksDroid: it cannot clear the landing while
+      // he waits for it to, and the two would hold each other for good)
       const droidAtLanding=droid?.position&&Math.abs(droid.position.y-this.position.y)<1.4&&
-        Math.abs(droid.position.x)<CURTIS_LADDER_TRAFFIC.clearX;
-      if((crewNear&&ladderPathsConflict(path,crewLadderPath(actor)))||
-          (droid?.ladderClaim&&ladderPathsConflict(path,droid.ladderPath))||droidAtLanding){
+        Math.abs(droid.position.x)<CURTIS_LADDER_TRAFFIC.clearX&&!this.blocksDroid(droid,dt);
+      const droidHolds=Boolean((droid?.ladderClaim&&ladderPathsConflict(path,droid.ladderPath))||droidAtLanding);
+      if((crewNear&&ladderPathsConflict(path,crewLadderPath(actor)))||droidHolds){
         this.waiting=true;
+        // Waiting only for the crew, he is queued for this stretch of the shaft (since when): a droid
+        // that comes to wait for it later lets him go first, see DroidRoutine (otherwise its
+        // narrower crew clearance frees it first, every time the crew leaves the shaft).
+        this.ladderQueue=droidHolds?null:{path,since:queued?.since??this.time};
         if(this.planned&&this.gait){this.holdWalk(dt);return;}
         if(Math.abs(this.position.x)>CURTIS_LADDER_TRAFFIC.bridgeX){
           const position=this.trafficPosition,shift=Math.max(0,Math.min(CURTIS_LADDER_TRAFFIC.passZ-position.z,dt*.85));
           const next={...position,z:position.z+shift};
-          if(shift>0&&!obstacles.some(obstacle=>approaches(position,next,obstacle.p,obstacle.r))){
+          if(shift>0&&!obstacles.some(obstacle=>stepsInto(obstacle,position,next,obstacle.r))){
             this.passOffset=(this.passOffset??0)+shift;this.walkDistance+=shift;this.yaw=0;this.waiting=false;this.sideStep=true;
           }else if(shift>0&&s.kind==='walk'&&this.floor===0&&(s.roomDeparture||Math.abs(s.from.x-CURTIS.roomX)<1e-8)&&Math.abs(position.x)<CURTIS_LADDER_TRAFFIC.crewWaitX){
             // If the exiting droid occupies the side-step, back away from the
             // landing first. Every step still obeys the normal body clearance.
             const retreat={...position,x:position.x+Math.sign(position.x)*dt*.85};
-            if(!obstacles.some(obstacle=>approaches(position,retreat,obstacle.p,obstacle.r+.06))){
-              this.position={...retreat};this.passOffset=0;s.from={...retreat};s.roomDeparture=true;this.age=0;
+            if(!obstacles.some(obstacle=>stepsInto(obstacle,position,retreat,obstacle.r+.06))){
+              // (along the aisle: the side-step stays a passing offset, which goes back to the aisle
+              // when the way is free; made part of the walk it would lead him out across the droid
+              // lane, where he and the droid then hold each other)
+              this.position={...this.position,x:retreat.x};s.from={...this.position};s.roomDeparture=true;this.age=0;
               s.duration=Math.max(.01,distance(s.from,s.to)/CURTIS_WALK_SPEED);
               this.walkDistance+=dt*.85;this.yaw=Math.sign(position.x)*Math.PI/2;this.waiting=false;this.sideStep=true;
             }
@@ -520,6 +551,8 @@ export class CurtisRoutine {
     // Keep the shaft reserved until the arriving visitor has cleared its bridge.
     if(this.ladderClaim&&s.kind!=='climb'&&(Math.abs(this.position.x)>CURTIS_LADDER_TRAFFIC.clearX||
       (!path&&Math.abs(this.position.x)>CURTIS_LADDER_TRAFFIC.mergeX)))this.ladderClaim=false;
+    // (free to go, but still too far out to keep a claim: he stays queued for the shaft)
+    if(path&&entering&&!this.ladderClaim)this.ladderQueue={path,since:queued?.since??this.time};
     if(s.kind==='walk'){
       // walking in the cabin, the visitor gives way to anyone on a stair trip
       if(this.stairs){
@@ -578,7 +611,7 @@ export class CurtisRoutine {
       // (planned: he steps aside standing; a walk under way first comes to its stop, and only
       // drifts back toward the aisle while walking)
       const outward=Math.abs((this.passOffset??0)+shift)>Math.abs(this.passOffset??0);
-      const movingAside=Math.abs(shift)>1e-8&&!(this.planned&&this.gait&&outward)&&!obstacles.some(o=>approaches(p,lateral,o.p,o.r));
+      const movingAside=Math.abs(shift)>1e-8&&!(this.planned&&this.gait&&outward)&&!obstacles.some(o=>stepsInto(o,p,lateral,o.r));
       if(movingAside){this.passOffset=(this.passOffset??0)+shift;this.walkDistance+=Math.abs(shift);}
       // (planned, standing: a step aside is walked in the plain cycle, before any turn or first step)
       if(this.planned&&!this.gait&&movingAside){this.turn=null;this.sideStep=true;this.yaw=shift>0?0:Math.PI;return;}

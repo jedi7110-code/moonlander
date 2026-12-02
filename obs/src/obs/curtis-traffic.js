@@ -11,6 +11,14 @@ export function approaches(from,to,obstacle,r){
   const before=Math.hypot(from.x-obstacle.x,from.z-obstacle.z),after=Math.hypot(to.x-obstacle.x,to.z-obstacle.z);
   return after<r&&after<before+1e-8;
 }
+// The same for a body that walks the segment a-b (horizontal): not farther onto its way.
+export function approachesWay(from,to,a,b,r){
+  if(Math.abs(to.y-a.y)>=1.4)return false;
+  const ax=b.x-a.x,az=b.z-a.z,l=ax*ax+az*az;
+  const gap=q=>{const u=l>0?Math.max(0,Math.min(1,((q.x-a.x)*ax+(q.z-a.z)*az)/l)):0;return Math.hypot(q.x-a.x-ax*u,q.z-a.z-az*u);};
+  const after=gap(to);
+  return after<r&&after<gap(from)+1e-8;
+}
 // least: look at least this far (m) along a walk under way or about to set off
 export function nextActor(a,dt,least=0){
   const from=worldActor(a),s=a.queue?.[0];
