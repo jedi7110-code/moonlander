@@ -4,7 +4,7 @@ Archived horizon variant. The current windows use the opposite passage's starfie
 neither Earth image is loaded. See `earth-surface-prompt.md` for the later archived variant.
 
 - Method: built-in `image_gen` tool, using the two user-supplied orbital photographs as visual inputs.
-- Project asset: `public/assets/obs/bathroom-earth-view.webp` (1024 × 1024, shared by the shower, toilet and operations rear room).
+- Project asset: `public/assets/obs/bathroom-earth-view.webp` (1024 × 1024, shared by the shower, toilet and operations rear room). No code loaded it any more, so it was removed on 2026-12-02; it remains in the git history.
 - References: `bg-bnr_kibo-view.jpg`, `esa-italy-window-horizontal01.jpg`.
 - The window frame, gasket and glazing are separate geometry. Earth is a static image projected along world-space eye rays to an optical plane 1,000 km away. The small surface behind each opening only masks that view to the aperture; the image does not move with the window or stretch to its frame.
 

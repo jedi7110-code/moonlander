@@ -5,7 +5,7 @@ by the same starfield used in the opposite passage. This asset is no longer load
 
 - Method: built-in `image_gen` image edit.
 - Input: the generated ocean-and-cloud orbital photograph, itself based on the user's photographic references.
-- Asset: `public/assets/obs/earth-surface-view.webp`, 1024 × 1024, WebP quality 88.
+- Asset: `public/assets/obs/earth-surface-view.webp`, 1024 × 1024, WebP quality 88. No code loaded it, so it was removed on 2026-12-02; it remains in the git history.
 - Shared by the shower, toilet and operations rear-room windows.
 - Earth fills the image, with a prominent continent and coastline, sparse clouds, and no horizon or black space.
 - Each view uses world-space projection onto an optical plane 1,000 km away; the visible window geometry only masks the view. There is no Earth sphere or extra render pass.
