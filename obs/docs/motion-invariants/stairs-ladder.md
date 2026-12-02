@@ -106,7 +106,7 @@ property failed; then the code was restored.
 | STAIR-15 | pbt: `bug: STAIR-15, SL-25 - a trip walker and someone who asks to pass stay 0.4 m apart, and a walker never steps closer than its spacing to anyone ...` | yes (walkers ignore bystanders) |
 | STAIR-16 | pbt: `bug: STAIR-16 - a bystander crossing or passing a straight stretch of a trip and the walker on it never hold each other` | yes (no corridor rule and no "in the way" rule) |
 | STAIR-19 | pbt: `bug: STAIR-19 - after a pause of at least 0.25 s without being held, a new hold gets the whole limit ...` | yes (both stale counters) |
-| STAIR-23 | crew: `bug: STAIR-23 - giving the stairs up for the ladder in the first half metre never moves the crew by 4 cm or more in a tick`; `todo` test for the residual | no |
+| STAIR-23 | crew: `bug: STAIR-23 - giving the stairs up for the ladder in the first half metre never moves the crew by 4 cm or more in a tick`, and `... anywhere in the first metre (T.turnBack) ...` (the residual, fixed in round 2) | yes (round 2) |
 | SEAM-06 | crew: `bug: SEAM-06 - any joint swapped faster than a person can move is taken up over 0.28-0.75 s within its part limit ...` | yes (blend off) |
 | WALK-01 | crew: `bug: WALK-01 - an open walk of any length ends where it was asked to, within 3 cm, at any frame rate` | yes (the open end moved to the planted footfall) |
 | WALK-04 | crew: `bug: WALK-04 - setting off on a stair trip from standing anywhere on the cabin side of its entrance ...`; `todo` test for the residual | yes (no stair run-in) |
@@ -126,11 +126,14 @@ These were found by generalising the original examples. The code that would need
 tests in `obs-pbt-stairs-ladder-crew.test.js`. They run with every test run and report a failure
 without failing the suite.
 
-- STAIR-23: a crew walker that gets stuck later than about 0.55 m into a trip, at most 1 m in
-  (`T.turnBack`), and gives up for the ladder steps sideways back onto its aisle lane in one tick.
-  The step is 0.05 m at 0.6 m in, 0.16 m at 0.8 m and 0.28 m at 0.95 m (`state.js` `stairsFallback`
-  hands over from the trip's lane to `actorWalkway` without a walk). For example, pair 1 -> 0 from
-  x 620, blocked at 0.94 m.
+- STAIR-23 (fixed in round 2, after the units were merged): a crew walker that got stuck later
+  than about 0.55 m into a trip, at most 1 m in (`T.turnBack`), and gave up for the ladder stepped
+  sideways back onto its aisle lane in one tick: 0.05 m at 0.6 m in, 0.16 m at 0.8 m and 0.28 m at
+  0.95 m. The whole-cabin soak found the same jump (seed 1, 120 min, t=4853.683 s: 0.097 m).
+  `CrewMotion.stairStep` now steps back along the entry stretch at half walking speed, still a
+  stair walker, until the trip frame is on the aisle line (`inAisle`) or back where it joined the
+  trip, and only then gives up. The property is no longer `todo`; with the step-back removed it
+  fails again (0.0404 m in a tick).
 - WALK-04: starting up to 0.6 m beyond the entrance, the walk back to it, the turn and the start of
   the trip change the root speed by up to 0.32 m/s in a tick. For example, pair 0 -> 2, offset
   +0.50 m, destination x 594.

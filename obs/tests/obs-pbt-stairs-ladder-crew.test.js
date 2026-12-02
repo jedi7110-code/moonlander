@@ -10,7 +10,7 @@ import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {MiloWalker} from '../src/obs/milo-gait.js';
 import {CrewMotion,getStation} from '../src/obs/state.js';
-import {CabinStairs} from '../src/obs/stair-traffic.js';
+import {CabinStairs,STAIR_TRAFFIC as T} from '../src/obs/stair-traffic.js';
 import {worldActor} from '../src/obs/curtis-traffic.js';
 import {MiloPoseBlend,MILO_POSE_BLEND} from '../src/obs/milo-pose-blend.js';
 
@@ -110,8 +110,32 @@ test('bug: STAIR-23 - giving the stairs up for the ladder in the first half metr
 });
 // Residual found here (state.js stairsFallback, outside this unit): stuck further in, at up to 1 m
 // (T.turnBack), the crew steps back onto its aisle lane in one tick: 0.05 m at 0.6 m, 0.28 m at 0.95 m.
-test('bug: STAIR-23 - (residual) giving up later in the first metre',{todo:'sideways snap of up to 0.28 m: state.js stairsFallback, see docs/motion-invariants/stairs-ladder.md'},()=>{
+test('bug: STAIR-23 - giving the stairs up anywhere in the first metre (T.turnBack) never moves the crew by 4 cm or more in a tick',()=>{
   forAll(gen.record({pair:gen.pick([[2,1],[1,2],[1,0],[0,1]]),into:gen.float(.5,.98),from:gen.int(330,640)}),giveUp,{runs:20});
+});
+
+// Round-2 review: the step back along the entry stretch (STAIR-23 fix) ignored anyone behind him.
+// Someone standing on the way he steps back: he comes no closer than the body space (or than he
+// already was), and still arrives by the ladder.
+function backsClear(c){
+  const stairs=new CabinStairs({quickest:false}),actor=new CrewMotion({planned:true,floor:c.pair[0],x:c.from});actor.stairs=stairs;
+  const blocker={onStairTrip:()=>true},body={};let arrived=0,spot=null,closest=Infinity,start=null;
+  actor.goTo({floor:c.pair[1],x:c.from},()=>arrived++);
+  const events=[{when:a=>a.onStairs&&a.onStairs.t>=c.into,run:a=>{
+    const seg=a.onStairs;stairs.enter(blocker,'droid',seg.trip,seg.t+.75);
+    const f=seg.trip.frame(Math.max(0,seg.t-c.gap));spot={x:f.x,y:f.y,z:f.z};stairs.bodies=()=>[{agent:body,...spot}];}}];
+  for(let t=0;actor.busy&&t<150;t+=1/60){
+    for(const e of events)if(!e.done&&e.when(actor)){e.done=true;e.run(actor);}
+    actor.stairs.update(1/60);actor.update(1/60);
+    if(spot&&!actor.climbing){const w=stairs.walker(actor),p=w?stairs.position(w):worldActor(actor);
+      if(Math.abs(p.y-spot.y)<1){const d=Math.hypot(p.x-spot.x,p.z-spot.z);start??=d;if(stairs.walker(actor))closest=Math.min(closest,d);}}
+  }
+  if(!events[0].done)return;
+  assert.equal(arrived,1,'arrives by the ladder');
+  assert.ok(closest>=Math.min(start,T.body.space)-1e-6,`steps back to ${closest.toFixed(3)} m of someone ${start.toFixed(3)} m behind`);
+}
+test('bug: STAIR-23 step-back - giving the stairs up, the crew steps back no closer than its body space to someone behind it',()=>{
+  forAll(gen.record({pair:gen.pick([[2,1],[1,2],[1,0],[0,1]]),into:gen.float(.3,.98),gap:gen.float(.3,1),from:gen.int(330,640)}),backsClear,{runs:20});
 });
 
 // bug: WALK-05 (the root surged over 2 m/s on a nearer retarget or when leaving the stair cycle)

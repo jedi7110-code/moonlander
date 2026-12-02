@@ -73,6 +73,18 @@ export class CabinStairs {
   trip(fromFloor,toFloor,fromX,toX,options={}){return nearestStairTrip(fromFloor,toFloor,fromX,toX,{right:this.right,...options});}
   // everybody the cabin reports who is not on a stair trip (and is not `agent`)
   bystanders(agent){return this.bodies?this.bodies().filter(b=>b.agent!==agent&&!this.walkers.has(b.agent)):[];}
+  // May the walker `agent` step back along its trip to `t` (giving the stairs up)? Not closer than
+  // its body space to someone off the trips, nor than its stair clearance to another walker: a step
+  // back has nobody's way kept clear for it.
+  backHeld(agent,t){
+    const walker=this.walkers.get(agent);if(!walker)return false;
+    const from=walker.trip.frame(walker.t),to=walker.trip.frame(t);
+    const nearer=(p,r)=>{if(Math.abs(p.y-to.y)>T.height)return false;
+      const before=Math.hypot(from.x-p.x,from.z-p.z),after=Math.hypot(to.x-p.x,to.z-p.z);return after<r&&after<before-1e-9;};
+    for(const b of this.bystanders(agent))if(nearer(b,b.small?T.body.cat:T.body.space))return true;
+    for(const o of this.walkers.values())if(o!==walker&&nearer(this.position(o),walker.kind==='cat'||o.kind==='cat'?T.clearance.cat:T.clearance.default))return true;
+    return false;
+  }
   // May someone who is not on a trip walk from `from` to `to` this step? Not
   // when that brings them closer than T.body.giveWay to a walker on a trip,
   // or closer than T.body.clear to the next T.body.path metres of its way

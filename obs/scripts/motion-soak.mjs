@@ -291,12 +291,14 @@ export function createChecker(c,limits=LIMITS){
         const conflict=ladderPathsConflict(pa,pb);
         rec.check('LADDER-MUTEX',`${a}+${bn}`,conflict,t,1,()=>({paths:{[a]:pa,[bn]:pb},...detail()}));
       }
-      // STAIR-SPACING: walkers in one lane, going the same way, on the same tower. A follower
-      // breaks it by walking into the gap (its t grew this tick); one standing where an earlier
-      // walker's way crosses in front of it (an exit or entry stretch meeting its entry) is
-      // passed, not closing up, and that pass is held to the body clearance (CLEARANCE).
+      // STAIR-SPACING: walkers in one lane, going the same way, on the same tower. It is broken
+      // when the gap is closed: the follower walked into it (its t grew this tick) or the walker
+      // in front stepped back into it (its t fell, as when giving the stairs up). A follower
+      // standing still while an earlier walker's way crosses in front of it (an exit or entry
+      // stretch meeting its entry) is passed, not closed on; that pass is held to CLEARANCE.
       const walkers=[...stairs.walkers.values()];
-      const advanced=w=>w.t>(stairT.get(w)??-Infinity)+1e-9;
+      const moved=w=>w.t-(stairT.get(w)??w.t);
+      const closing=(w,o)=>moved(w)>1e-9||moved(o)< -1e-9;
       for(const w of walkers)for(const o of walkers){
         if(o===w||(o.trip.side??-1)!==(w.trip.side??-1)||o.trip.direction!==w.trip.direction)continue;
         const me=stairs.position(w),p=stairs.position(o);if(Math.abs(p.y-me.y)>STAIR_TRAFFIC.height)continue;
@@ -306,7 +308,7 @@ export function createChecker(c,limits=LIMITS){
         const exempt=w.waiting>=STAIR_TRAFFIC.patience||o.waiting>=STAIR_TRAFFIC.patience;
         const name=x=>x.agent===actor?'milo':x.agent===curtis?'curtis':x.agent===droid?'droid':'cat';
         rec.stat('closest stair lane gap (m)',along,'min',`seed ${c.seed} t=${r3(t)}`);
-        rec.check('STAIR-SPACING',`${name(w)} behind ${name(o)}`,!exempt&&advanced(w)&&along<clearance-limits.stairGapSlack,t,along,()=>({gap:r3(along),clearance,...detail()}));
+        rec.check('STAIR-SPACING',`${name(w)} behind ${name(o)}`,!exempt&&closing(w,o)&&along<clearance-limits.stairGapSlack,t,along,()=>({gap:r3(along),clearance,...detail()}));
       }
       for(const w of walkers)stairT.set(w,w.t);
       // VISIT-FINISH

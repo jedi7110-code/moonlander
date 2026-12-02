@@ -70,13 +70,49 @@ A counterexample is identified by its seed and its time. The run is deterministi
 checks that one seed gives the same result twice. Run with `--trace` from a few seconds before
 the reported time to watch the counterexample happen.
 
+## Status after round 2 (2026-12-02)
+
+After the four units were merged, the soak found violations that no unit showed on its own. They
+were fixed in a second round (branches `omh-r2-cat` and `omh-r2-droid-curtis`, then commit
+0fe2312b). With those fixes **every invariant holds** in:
+
+- 64 seeds × 30 min (seeds 1..64);
+- 64 fresh seeds × 30 min (seeds 65..128, not used while fixing);
+- 17 seeds × 120 min (seeds 1..16 and 25, which include every long-run counterexample below).
+
+| Fix | Counterexample (before) | Cause | Regression test |
+| --- | --- | --- | --- |
+| CABIN-CAT-01..03 | Milo/Lucy 0.158 m (seed 11); Lucy stalled 60.25 s (seed 28); stair merge 0.633 m (seed 17) | see cat-mouse.md | replays of seeds 11, 17, 28 |
+| CABIN-DC-01 | droid and Curtis hold each other for good (seeds 10, 24, 28) | Curtis, waiting for the shaft, stepped aside onto the droid's lane: only the droid's current walk step was kept clear, and a short step ended just before him while the next ran through him. He now keeps clear of the droid's next 2.5 m of walk across its following walk steps (`droidWayAhead`), and does not count as "at the landing" a droid he holds himself. | replays of seeds 10, 24, 28 (mutation-checked) |
+| CABIN-DC-02 | droid walks through a held Milo (seed 11: 0.266 m; seed 25: 0.138 m) | the droid looked only at Milo's body, not at the way he walks to clear it | replay of seed 25 |
+| CABIN-CAT-04 | droid and Lucy wait for each other 2.8 s (seed 39) | a tick that ended in Lucy's turn on the spot kept her wait from the tick before | unit test of the reset; replay of seed 39 |
+| CABIN-CAT-05 | the same pair for one tick | Lucy's plan can change after her wait was decided in that tick | the droid does not wait for a cat that waits for it, so the two flags are exclusive after the droid's update (both directions now carry the guard) |
+| STAIR-23 | Milo jumps 0.097 m in a tick (seed 1, 120 min) | giving the stairs up after stepping onto the entry stretch put him back on the aisle line at once | he steps back along the stretch first; STAIR-23 property in obs-pbt-stairs-ladder-crew (no longer todo) and a replay |
+| STAIR-23 step-back (review) | in a planted case the step back came to 0.334 m of someone standing behind him, and to 0.438 m of a walker behind on the same trip | the step back had no clearance check | `CabinStairs.backHeld`: he steps back only where he comes no closer than the body space or the stair clearance, else stands, and after 10 s gives up from where he is; properties in obs-pbt-stairs-ladder and obs-pbt-stairs-ladder-crew (mutation-checked) |
+| CABIN-DC-03 (review) | the droid claimed the shaft over Curtis queued 17 s for the same stretch (seed 8, t=775.23 s) | when a walk set off its look-ahead dropped, so for one tick he no longer counted as entering and his place in the queue was wiped | he keeps his place, since when he queued, while the shaft is still ahead of him; LADDER-QUEUE replay (mutation-checked) |
+
+**Change to the checker (STAIR-SPACING).** Two counterexamples (seed 8: Milo 0.273 m behind Lucy;
+seed 1: Lucy 0.494 m behind the droid) were a walker standing still at its entry while an earlier
+walker, with the right of way, passed in front of it where an exit or entry stretch meets that
+entry. The follower did not close the gap; the actual body distance stayed 0.53 m and 0.63 m, above
+the crew/cat and droid/cat clearance of 0.38 m. STAIR-SPACING now counts a tick in which the gap is
+closed: the follower's trip position advanced, or the walker in front stepped back (its position
+fell, as when giving the stairs up). Being passed while standing is held to CLEARANCE. With the
+stair spacing rule removed from the traffic, the checker still reports close following at once
+(seed 4). A leader stepping back into a standing follower counts as closing by the rule's
+definition; the first, follower-only version of this change missed that case (the review's planted
+case: 23 ticks under the old rule, none under that version). This last case was not replayed
+through the soak checker, because the step back no longer comes that close.
+
+The status column of the table below is the first survey, before any fix.
+
 ## The invariants
 
 Each check records one *episode* for each uninterrupted run of ticks in which a rule fails. For
 every episode it keeps the first counterexample and the worst one.
 
 The status column gives the result of 32 seeds × 30 minutes (seeds 1..32). The longer
-32 × 120-minute run is described [further down](#longer-runs-32-seeds--120-minutes).
+32 × 120-minute run is described [further down](#longer-runs-32-seeds--120-minutes-first-survey-all-fixed-since).
 
 | Id | Statement | Bound and its source | Status (32 × 30 min) |
 | --- | --- | --- | --- |
@@ -177,7 +213,7 @@ because the actor appears or disappears:
 | A Milo trip | 300 s | he is `busy` |
 | A Lucy trip | 300 s | she is `busy` (not during the bunk wake-up) |
 
-## Failing today
+## Failures found by the first survey (all fixed since, see the round-2 status above)
 
 ### CLEARANCE Milo/Lucy: Lucy leaves the bowl past Milo's feet (fixed, CABIN-CAT-01)
 
@@ -238,7 +274,7 @@ node scripts/motion-soak.mjs --seeds 24 --minutes 13 --trace 774..776
 
 The test file has this as a `test.todo`, which runs seed 2 for 29 minutes.
 
-## Longer runs (32 seeds × 120 minutes)
+## Longer runs (32 seeds × 120 minutes, first survey; all fixed since)
 
 These runs were made with `node scripts/motion-soak.mjs --seeds 1..32 --minutes 120`. Each seed
 took 50-90 s of wall time with all cores in use. They turn up failures that 30 minutes

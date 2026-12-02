@@ -513,6 +513,7 @@ export class CurtisRoutine {
     const near=this.planned&&s.kind==='walk'?this.ahead(this.reach):this.position;
     const approaching=s.kind==='walk'&&Math.abs(near.x)<=CURTIS_LADDER_TRAFFIC.waitX&&Math.abs(s.to.x)<Math.abs(this.position.x)-1e-8;
     const entering=s.kind==='climb'||approaching;
+    let heldByDroid=false;
     if(path&&entering&&!this.ladderClaim){
       // (planned: Milo walking cannot stop on the spot: within where he waits for the shaft, and as far as he still goes)
       const crewNear=actor&&(actor.climbing||Math.abs((actor.x-700)*.022)<1.5||(this.planned&&actor.busy&&Math.abs((actor.x-700)*.022)<CURTIS_LADDER_TRAFFIC.crewWaitX+(actor.reach??0)*.022));
@@ -526,7 +527,7 @@ export class CurtisRoutine {
         // Waiting only for the crew, he is queued for this stretch of the shaft (since when): a droid
         // that comes to wait for it later lets him go first, see DroidRoutine (otherwise its
         // narrower crew clearance frees it first, every time the crew leaves the shaft).
-        this.ladderQueue=droidHolds?null:{path,since:queued?.since??this.time};
+        this.ladderQueue=droidHolds?null:{path,since:queued?.since??this.time};heldByDroid=droidHolds;
         if(this.planned&&this.gait){this.holdWalk(dt);return;}
         if(Math.abs(this.position.x)>CURTIS_LADDER_TRAFFIC.bridgeX){
           const position=this.trafficPosition,shift=Math.max(0,Math.min(CURTIS_LADDER_TRAFFIC.passZ-position.z,dt*.85));
@@ -554,8 +555,11 @@ export class CurtisRoutine {
     // Keep the shaft reserved until the arriving visitor has cleared its bridge.
     if(this.ladderClaim&&s.kind!=='climb'&&(Math.abs(this.position.x)>CURTIS_LADDER_TRAFFIC.clearX||
       (!path&&Math.abs(this.position.x)>CURTIS_LADDER_TRAFFIC.mergeX)))this.ladderClaim=false;
-    // (free to go, but still too far out to keep a claim: he stays queued for the shaft)
-    if(path&&entering&&!this.ladderClaim)this.ladderQueue={path,since:queued?.since??this.time};
+    // (free to go, but still too far out to keep a claim: he stays queued for the shaft; and
+    // stays so, since when he queued, while the shaft is still ahead of him, also in a tick he
+    // does not count as entering, as when a walk sets off and its look-ahead drops: one such tick
+    // would otherwise give his place to a droid that came to wait after him)
+    if(path&&!this.ladderClaim&&!heldByDroid&&(entering||queued))this.ladderQueue={path,since:queued?.since??this.time};
     if(s.kind==='walk'){
       // walking in the cabin, the visitor gives way to anyone on a stair trip
       if(this.stairs){

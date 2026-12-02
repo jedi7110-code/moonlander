@@ -387,3 +387,22 @@ test('bug: HSTAIR-04 - along the route and the walk-off a standing leg reaches i
   },{runs:400});
 });
 void EXIT_START;
+
+// bug: STAIR-23 step-back (round-2 review): giving the stairs up, the crew steps back along its
+// entry stretch; that step must not bring it closer than its body space to someone standing off
+// the trips, nor than the stair clearance to a walker behind it.
+test('bug: STAIR-23 step-back - backHeld refuses a step back toward anyone within reach, and allows it otherwise',()=>{
+  forAll(gen.record({pair:gen.pick([[2,1],[1,2],[1,0],[0,1]]),t:gen.float(.2,.98),gap:gen.float(.05,1.2),kind:gen.pick(['crew','cat']),behind:gen.pick(['body','walker'])}),c=>{
+    const trip=stairTrip(...c.pair),stairs=new CabinStairs(),me={},other={};
+    stairs.enter(me,'crew',trip,c.t);
+    const back=Math.max(0,c.t-.01),from=trip.frame(c.t),to=trip.frame(back);
+    // someone c.gap metres behind him, on the way he steps back along
+    const dx=to.x-from.x,dz=to.z-from.z,l=Math.hypot(dx,dz)||1,p={x:from.x+dx/l*c.gap,y:from.y,z:from.z+dz/l*c.gap};
+    let r;
+    if(c.behind==='body'){stairs.bodies=()=>[{agent:other,...p,small:c.kind==='cat'}];r=c.kind==='cat'?T.body.cat:T.body.space;}
+    else{stairs.enter(other,c.kind,trip,Math.max(0,c.t-c.gap));r=c.kind==='cat'?T.clearance.cat:T.clearance.default;
+      const q=stairs.position(stairs.walker(other));p.x=q.x;p.y=q.y;p.z=q.z;}
+    const before=Math.hypot(from.x-p.x,from.z-p.z),after=Math.hypot(to.x-p.x,to.z-p.z);
+    assert.equal(stairs.backHeld(me,back),after<r&&after<before-1e-9);
+  },{runs:300});
+});

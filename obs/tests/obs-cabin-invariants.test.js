@@ -115,14 +115,22 @@ test('MUTUAL-HOLD droid-cat: the droid and Lucy never wait for each other at the
   assert.ok(!r.violations['MUTUAL-HOLD']?.keys['droid-cat'],r.violations['MUTUAL-HOLD']&&describe(r.violations['MUTUAL-HOLD']));
 });
 
-// Found only by longer runs (node scripts/motion-soak.mjs --seeds 1..32 --minutes 120); too slow to
-// replay here, see cabin.md for the replay commands.
-test.todo('MUTUAL-HOLD droid-curtis: the droid and Curtis lock at the deck-0 rear-room doorway, 0.640 m apart (seed 6, t~5879.5 s to the end of a 120 min run)');
-test.todo('CLEARANCE milo-droid: the droid crossing the crew lane at the deck-2 rear-room doorway walks through a held Milo (seed 25, t=2497.65 s: 0.138 m)');
-// Milo's smoking visit walks him from the aisle to the ashtray ledge by the left tower's foot whoever
-// stands there; Lucy, coming off the stairs, has stopped short of him at the stair traffic's arm's length.
-test.todo('CLEARANCE milo-cat: Milo\'s walk to the smoking ledge passes Lucy stopped at the foot of the left stair tower on deck 1 (seed 12, t=1217.05 s: 0.295 m)');
-test.todo('WAIT-60 curtis: Curtis waits beside the sofa with Lucy resting in her lane (seed 25, t~2285-2391 s: 106.2 s)');
+// Found only by longer runs (node scripts/motion-soak.mjs --seeds 1..16,25 --minutes 120): all hold
+// since the round-2 fixes. The droid/Curtis lock at the deck-0 rear-room doorway (seed 6,
+// t~5879.5 s to the end of a 120 min run) is too slow to replay here; that soak covers it.
+let seed25=null;const run25=()=>seed25??=soakSeed({seed:25,minutes:42});
+test('CLEARANCE milo-droid: the droid crossing the crew lane at the deck-2 rear-room doorway keeps clear of a held Milo (was seed 25 t=2497.65 s: 0.138 m)',()=>{
+  const r=run25();assert.ok(!r.violations.CLEARANCE?.keys['milo-droid'],r.violations.CLEARANCE&&describe(r.violations.CLEARANCE));
+});
+test('WAIT-60 curtis: Curtis does not wait beside the sofa while Lucy rests in her lane (was seed 25 t~2285-2391 s: 106.2 s)',()=>{
+  const r=run25();assert.ok(!r.violations['WAIT-60']?.keys.curtis,r.violations['WAIT-60']&&describe(r.violations['WAIT-60']));
+});
+// Milo's smoking visit walked him from the aisle to the ashtray ledge by the left tower's foot past
+// Lucy stopped there at the stair traffic's arm's length.
+test('CLEARANCE milo-cat: Milo\'s walk to the smoking ledge keeps clear of Lucy at the foot of the left stair tower (was seed 12 t=1217.05 s: 0.295 m)',()=>{
+  const r=soakSeed({seed:12,minutes:21});
+  assert.ok(!r.violations.CLEARANCE?.keys['milo-cat'],r.violations.CLEARANCE&&describe(r.violations.CLEARANCE));
+});
 
 // Lucy turning on the spot at the bowl (a tick that ends in the turn) kept her wait for the droid
 // from the tick before: the droid then waited for her crossing while she counted as waiting for it.
@@ -140,4 +148,22 @@ test('CatMotion: a tick that ends in a turn on the spot leaves no wait for the c
 test('TELEPORT milo: giving up the stairs for the ladder, he steps back to the aisle (was seed 1 t=4853.683 s: 0.097 m)',()=>{
   const r=soakSeed({seed:1,minutes:81});
   assert.ok(!r.violations.TELEPORT?.keys.milo,r.violations.TELEPORT&&describe(r.violations.TELEPORT));
+});
+
+// Round-2 review: Curtis, queued for a stretch of the shaft, lost his place for one tick when a walk
+// set off (its look-ahead dropped and he no longer counted as entering), and a droid that came to
+// wait after him claimed the shaft first (seed 8, t=775.23 s: queued since 758.13 s, droid since
+// 769.62 s). A droid never takes the shaft over a visitor queued longer for a stretch they share.
+test('LADDER-QUEUE: the droid never claims the shaft over Curtis queued longer for the same stretch (was seed 8 t=775.23 s)',async()=>{
+  const {ladderPathsConflict}=await import('../src/obs/ladder-traffic.js');
+  const c=createCabin({seed:8}),{curtis,droid}=c,inversions=[];
+  let lastQ=null,lastQAt=-1;const update=droid.update.bind(droid);
+  droid.update=dt=>{
+    const q=curtis.ladderQueue;if(q){lastQ=q;lastQAt=c.elapsed;}
+    const before=droid.ladderClaim,s=droid.step;update(dt);
+    if(!before&&droid.ladderClaim&&s?.ladderEntry&&curtis.active&&lastQ&&c.elapsed-lastQAt<1&&
+      ladderPathsConflict(s.ladderPath,lastQ.path)&&curtis.time-lastQ.since>droid.time-s.since+1e-9)inversions.push(+c.elapsed.toFixed(2));
+  };
+  try{for(let i=0;i<Math.round(13.5*60/DT);i++)c.step();}finally{c.dispose();}
+  assert.deepEqual(inversions,[]);
 });

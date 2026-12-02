@@ -11,6 +11,7 @@ import {humanTripDistance,humanTripStride} from './human-stair-gait.js';
 import {MiloWalker} from './milo-gait.js';
 import {miloWalkData} from './mocap-walk.js';
 import {turnSeconds} from './heading.js';
+import {STAIR_TRAFFIC} from './stair-traffic.js';
 
 const toPx=x=>x/.022+700,toPxY=y=>870-y/.016;
 
@@ -205,9 +206,15 @@ export class CrewMotion {
       // where he joined the trip, no further than STAIR_TRAFFIC.turnBack), still a walker there,
       // before taking the ladder: the crew's place across the deck is the aisle's, and leaving
       // the trip anywhere else would put him back in the aisle in one tick.
-      seg.t=Math.max(seg.joined??0,seg.t-this.walkSpeed*.022*.5*Math.max(0,dt));this.stairs.walker(this).t=seg.t;
+      // (not closer to anyone, see CabinStairs.backHeld: he stands meanwhile, and after
+      // STAIR_TRAFFIC.body.limit seconds gives the stairs up from where he stands)
+      const back=Math.max(seg.joined??0,seg.t-this.walkSpeed*.022*.5*Math.max(0,dt));
+      const held=this.stairs.backHeld(this,back);
+      seg.backWait=held?(seg.backWait??0)+Math.max(0,dt):0;this.stairWaiting=held;
+      if(held&&seg.backWait<STAIR_TRAFFIC.body.limit)return;
+      if(!held){seg.t=back;this.stairs.walker(this).t=seg.t;}
       const f=seg.trip.frame(seg.t);this.x=toPx(f.x);this.y=toPxY(f.y);this.stairWalk(seg);
-      if(seg.t<=(seg.joined??0)||this.inAisle(f)){this.stairs.giveUp(this);this.stairsFallback(seg);}
+      if(held||seg.t<=(seg.joined??0)||this.inAisle(f)){this.stairWaiting=false;this.stairs.giveUp(this);this.stairsFallback(seg);}
       return;
     }
     const want=this.stairTravel(seg,Math.max(0,dt));
