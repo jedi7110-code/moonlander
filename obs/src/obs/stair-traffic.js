@@ -15,6 +15,14 @@
 // STAIR_TRAFFIC.stuck seconds gives up, avoids the stairs for a while and
 // takes the central ladder instead (the cat takes its wall passage).
 //
+// Between the ladder and the stairs a walker takes the quicker way, except
+// that while somebody else is using the ladder (climbing it, holding it or
+// waiting at it) on a stretch it shares, it takes the stairs, however much
+// longer the way round (ladderBusy, prefersLadder). Walkers that set off for
+// the ladder and find it taken on the way, or standing at it, go round by the
+// stairs in the same way when they are usable. Only when the stairs are not
+// usable either does a walker wait for the ladder.
+//
 // The cabin also tells the stairs where everybody is (`bodies`), so that
 // trips and people who are not on a trip keep off each other: the robot at
 // work next to an entrance, someone crossing a trip on the way to a station.
@@ -27,8 +35,9 @@
 //   (blocksBystander, asked by the cabin's own walking). Where two paths
 //   cross, the bystander therefore stops short and the walker on the trip
 //   goes by without stopping.
-import {nearestStairTrip} from './stair-trip.js';
+import {nearestStairTrip,stairTrip,rightStairTrip,servedByRightTower} from './stair-trip.js';
 import {CABIN_FLOOR_Y} from './layout.js';
+import {ladderPathsConflict} from './ladder-traffic.js';
 
 export const STAIR_TRAFFIC=Object.freeze({
   clearance:{default:1.0,cat:.7}, // distance kept behind the walker in front (m)
@@ -50,6 +59,8 @@ export const STAIR_TRAFFIC=Object.freeze({
 });
 
 const T=STAIR_TRAFFIC;
+// distance in plan from p to the segment a-b
+const segmentGap=(p,a,b)=>{const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz,u=l>0?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/l)):0;return Math.hypot(p.x-a.x-dx*u,p.z-a.z-dz*u);};
 // Where the tower meets each deck, paths cross: walkers entering the stairs
 // from the aisle, walkers leaving them for the aisle and (on the middle deck)
 // walkers passing between the outer decks. One kind of stream uses a deck's
@@ -57,7 +68,9 @@ const T=STAIR_TRAFFIC;
 const DECKS=CABIN_FLOOR_Y.map((y,deck)=>[deck,y]);
 // (the crossing of a deck at either tower: `${side}:${deck}`, side -1 left, 1 right)
 const crossingDeck=p=>{const x=Math.abs(p.x),side=Math.sign(p.x);if(x<11.6||x>13.45)return null;for(const [deck,y] of DECKS)if(Math.abs(p.y-y)<.06)return `${side}:${deck}`;return null;};
-const role=(trip,crossing)=>{const deck=+crossing.split(':')[1];return trip.fromFloor===deck?'enter':trip.toFloor===deck?'exit':`through${trip.direction}`;};
+// (on the middle deck the up and the down ways into the stairs, and out of them, run head-on
+// along the same landing line: each direction is a stream of its own there)
+const role=(trip,crossing)=>{const deck=+crossing.split(':')[1];return `${trip.fromFloor===deck?'enter':trip.toFloor===deck?'exit':'through'}${trip.direction}`;};
 // both trips by the same tower (their route distances are comparable)
 const sameTower=(a,b)=>(a.side??-1)===(b.side??-1);
 const near=(a,b,r)=>Math.abs(a.y-b.y)<T.height&&Math.hypot(a.x-b.x,a.z-b.z)<r;
@@ -67,10 +80,32 @@ export class CabinStairs {
   // `right`: the cabin also has the right stair tower (LEVEL 3 <-> LEVEL 2).
   // quickest: walkers take the ladder when it is the quicker way (false: the stairs whenever usable, for the stair studies)
   constructor({right=false,quickest=true}={}){this.walkers=new Map();this.time=0;this.order=0;this.avoid=new Map();this.bodies=null;this.gaveWay=new Map();this.right=right;this.quickest=quickest;}
-  ladderQuicker(trip,fromX,toX,walker){return this.quickest&&ladderQuicker(trip,fromX,toX,walker);}
+  // Is the central ladder in use on the stretch `path` ({from, to}: heights, m) by anybody the
+  // cabin reports other than `agent`: climbing it, holding it or waiting for it (their ladderUse())?
+  ladderBusy(agent,path){
+    return (this.bodies?.()??[]).some(({agent:other})=>{
+      if(other===agent)return false;
+      const use=other?.ladderUse?.();
+      return Boolean(use)&&ladderPathsConflict(path,use);
+    });
+  }
+  // Does a walker take the ladder for `trip`? When it is the quicker way, unless (given `agent`)
+  // somebody else is using it on that stretch: then the stairs, however much longer the way round.
+  prefersLadder(trip,fromX,toX,walker,agent=null){
+    return this.quickest&&ladderQuicker(trip,fromX,toX,walker)&&!(agent&&this.ladderBusy(agent,tripLadderPath(trip)));
+  }
   // The trip between two floors for a walk from x `fromX` to x `toX` (world
   // metres): by the nearer tower that serves both floors.
   trip(fromFloor,toFloor,fromX,toX,options={}){return nearestStairTrip(fromFloor,toFloor,fromX,toX,{right:this.right,...options});}
+  // The nearer trip by a tower on the same side of the central ladder as `fromX`, or null. (Round a
+  // busy ladder only by such a tower: the way to one beyond it passes the ladder, where anyone using
+  // it holds a walker going by.)
+  tripBeside(fromFloor,toFloor,fromX,toX,options={}){
+    const trips=[stairTrip(fromFloor,toFloor,options)];
+    if(this.right&&servedByRightTower(fromFloor,toFloor))trips.push(rightStairTrip(fromFloor,toFloor,options));
+    const cost=trip=>Math.abs(fromX-trip.from.x)+trip.length+Math.abs(trip.to.x-toX);
+    return trips.filter(trip=>Math.sign(trip.from.x)===Math.sign(fromX)&&fromX!==0).sort((a,b)=>cost(a)-cost(b))[0]??null;
+  }
   // everybody the cabin reports who is not on a stair trip (and is not `agent`)
   bystanders(agent){return this.bodies?this.bodies().filter(b=>b.agent!==agent&&!this.walkers.has(b.agent)):[];}
   // May the walker `agent` step back along its trip to `t` (giving the stairs up)? Not closer than
@@ -93,13 +128,23 @@ export class CabinStairs {
   // Nobody gives way for more than T.body.limit seconds in a row.
   blocksBystander(agent,from,to,dt){
     let held=false;
+    const last=this.gaveWay.get(agent),giving=Boolean(last&&this.time-last.at<.25);
     if(!this.walkers.has(agent)){
       const gaps=p=>Math.abs(p.y-to.y)>T.height?null:[Math.hypot(from.x-p.x,from.z-p.z),Math.hypot(to.x-p.x,to.z-p.z)];
       for(const w of this.walkers.values()){
         const g=gaps(this.position(w));if(!g)continue;
         // its way ahead: someone already in it walks on to get out of it, someone outside stays out
-        let before=Infinity,after=Infinity;
-        for(let d=.1;d<=T.body.path;d+=.1){const a=gaps(w.trip.frame(w.t+d));if(a){before=Math.min(before,a[0]);after=Math.min(after,a[1]);}}
+        // (measured to the way's segments between samples, not to the samples: as the walker goes on
+        // they slide along the way, and a bystander stopped at its edge would read in and out of it)
+        let before=Infinity,after=Infinity,prev=null;
+        for(let d=.1;d<=T.body.path+1e-9;d+=.1){
+          const q=w.trip.frame(w.t+d);
+          if(Math.abs(q.y-to.y)<=T.height){
+            before=Math.min(before,prev?segmentGap(from,prev,q):Math.hypot(from.x-q.x,from.z-q.z));
+            after=Math.min(after,prev?segmentGap(to,prev,q):Math.hypot(to.x-q.x,to.z-q.z));
+            prev=q;
+          }else prev=null;
+        }
         const inWay=before<T.body.clear,stopped=(w.bodyWait??0)>T.yieldAfter;
         if(!inWay&&!stopped&&after<T.body.clear)held=true;
         // the walker itself: at giveWay; at arm's length when it has stopped for a bystander; and someone
@@ -109,7 +154,7 @@ export class CabinStairs {
       }
     }
     // (a count that was not asked about for a while starts again)
-    const last=this.gaveWay.get(agent),waited=held?(last&&this.time-last.at<.25?last.waited:0)+dt:0;
+    const waited=held?(giving?last.waited:0)+dt:0;
     if(held)this.gaveWay.set(agent,{waited,at:this.time});else this.gaveWay.delete(agent);
     return held&&waited<T.body.limit;
   }
@@ -147,7 +192,7 @@ export class CabinStairs {
     return sameWay<T.sameWay;
   }
   enter(agent,kind,trip,t=0){
-    const walker={agent,kind,trip,t,waiting:0,order:this.order++};
+    const walker={agent,kind,trip,t,from:t,waiting:0,order:this.order++};
     this.walkers.set(agent,walker);return walker;
   }
   leave(agent){this.walkers.delete(agent);}
@@ -187,11 +232,21 @@ export class CabinStairs {
   }
   // Walkers of another kind of stream in the deck crossing that `walker` is
   // about to enter after `travel` (none once it is inside it).
+  // (Trips from the aisle start inside the crossing. A walker that has not yet taken a step of
+  // its trip there waits for anyone in it going the other way: on the middle deck the up and the
+  // down ways in and out run head-on along the same landing line. Of two setting off at once the
+  // earlier goes.)
   crossingUsers(walker,travel){
+    if(this.unstarted(walker)){
+      const deck=crossingDeck(walker.trip.frame(walker.t));if(deck===null)return [];
+      return [...this.walkers.values()].filter(o=>o!==walker&&crossingDeck(this.position(o))===deck
+        &&o.trip.direction!==walker.trip.direction&&!(this.unstarted(o)&&o.order>walker.order));
+    }
     const here=crossingDeck(walker.trip.frame(walker.t)),ahead=crossingDeck(walker.trip.frame(walker.t+travel+.35));
     return ahead!==null&&here!==ahead?[...this.walkers.values()].filter(o=>
       o!==walker&&crossingDeck(this.position(o))===ahead&&role(o.trip,ahead)!==role(walker.trip,ahead)):[];
   }
+  unstarted(walker){return walker.t<=walker.from+1e-9&&walker.t<walker.trip.enterLength;}
   // Is `other` held by `walker`, in its lane or outside a crossing, directly
   // or through others who have stopped? (a ring: `other` waits for `walker`)
   // (judged for the step `other` last asked to take, as its own advance did)
@@ -222,6 +277,9 @@ export class CabinStairs {
       const wait=walker.crossingWait??0,giveWay=using.some(o=>o.waiting<T.yieldAfter||o.order<walker.order);
       if(wait<T.crossing||(giveWay&&wait<T.crossingLimit)){travel=0;walker.crossingWait=wait+dt;}
     }
+    // (one waiting at its entrance for a walker coming the other way only stands until that one has
+    // gone by, while it is moving; one stopped, for this walker perhaps, is a jam: see `stuck`)
+    const headOn=travel===0&&this.unstarted(walker)&&using.some(o=>o.waiting<T.yieldAfter);
     for(const {other,gap,clearance} of this.blockers(walker,travel)){
       // Where paths cross on a landing two walkers may hold each other. A
       // walker that has already stopped yields to anyone who entered before
@@ -255,7 +313,7 @@ export class CabinStairs {
     walker.waiting=waiting?walker.waiting+dt:0;
     // only give up before reaching the stair itself; once on it, keep going
     // (and only near the aisle: further in, a walker that turned back would stand in the way of those coming out)
-    const stuck=waiting&&walker.waiting>=T.stuck&&walker.t<Math.min(walker.trip.enterLength,T.turnBack);
+    const stuck=waiting&&!headOn&&walker.waiting>=T.stuck&&walker.t<Math.min(walker.trip.enterLength,T.turnBack);
     return {travel,waiting,stuck};
   }
 }
@@ -275,6 +333,8 @@ export function ladderSeconds(trip,fromX,toX,{speed,climb,transfer}){
   return (Math.abs(fromX)+Math.abs(toX))/speed+Math.abs(trip.to.y-trip.from.y)/climb+transfer;
 }
 export const ladderQuicker=(trip,fromX,toX,walker)=>ladderSeconds(trip,fromX,toX,walker)<stairSeconds(trip,fromX,toX,walker.speed);
+// The stretch of the ladder that the same change of decks would use (heights, m).
+export const tripLadderPath=trip=>({from:trip.from.y,to:trip.to.y});
 
 export function cabinBodies({actor,droid=null,catMotion=null,curtis=null,crewDepth}){
   return ()=>{

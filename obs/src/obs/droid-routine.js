@@ -158,9 +158,11 @@ export class DroidRoutine {
   }
   travel(floor,x,z){
     this.walk(this.plan.x,LANE);
-    // (by the ladder when it is the quicker way)
+    // (by the ladder when it is the quicker way; planned ahead, the ladder route is taken
+    // round by the stairs when somebody is using the ladder as the robot sets off for it,
+    // see stairsForLadder)
     const trip=floor!==this.plan.floor&&this.stairs?this.stairs.trip(this.plan.floor,floor,this.plan.x,x,{fromZ:LANE,toZ:LANE}):null;
-    if(trip&&!this.stairs.ladderQuicker(trip,this.plan.x,x,{speed:SPEED,climb:CLIMB_SPEED,transfer:LADDER_ENTRY.seconds+DROID_LADDER_LANDING.seconds})){
+    if(trip&&!this.stairs.prefersLadder(trip,this.plan.x,x,{speed:SPEED,climb:CLIMB_SPEED,transfer:LADDER_ENTRY.seconds+DROID_LADDER_LANDING.seconds})){
       // By the nearer stair tower when it is usable when the robot gets there;
       // otherwise the step expands into the ladder route below (same end).
       const out=-(trip.side??-1);
@@ -169,15 +171,16 @@ export class DroidRoutine {
       this.turn(-out*Math.PI/2);
       this.add('stairs',Infinity,null,{trip,t:0,floor,decided:false});
       this.plan={x:trip.to.x,y:DROID_FLOORS[floor],z:LANE,floor,yaw:out*Math.PI/2};
-    }else if(floor!==this.plan.floor)this.ladderSteps(floor,x);
+    }else if(floor!==this.plan.floor)this.ladderSteps(floor,x,null,Boolean(this.stairs));
     this.walk(x,LANE);this.walk(x,z,floor);
   }
   // Ladder route from the current plan position to (endX, lane) on `floor`.
-  ladderSteps(floor,x,endX=null){
+  // `fork`: the stairs may still be taken instead (not after giving them up for the ladder).
+  ladderSteps(floor,x,endX=null,fork=false){
     {
       const side=Math.sign(this.plan.x)||Math.sign(x)||-1;
       this.walk(side*DROID_LADDER_TRAFFIC.droidWaitX,LANE);
-      this.add('ladder-wait',.1,null,{ladderEntry:true,ladderPath:{from:this.plan.y,to:DROID_FLOORS[floor]}});
+      this.add('ladder-wait',.1,null,{ladderEntry:true,ladderPath:{from:this.plan.y,to:DROID_FLOORS[floor]},fork:fork?{fromFloor:this.plan.floor,floor}:null});
       this.walk(0,LANE);this.walk(0,ladderApproachDepth(this.plan.floor,true));this.turn(Math.PI);
       const descending=DROID_FLOORS[floor]<this.plan.y;
       const to={...this.plan,floor,y:DROID_FLOORS[floor],z:ladderApproachDepth(floor,true)};
@@ -208,6 +211,57 @@ export class DroidRoutine {
     if(end)this.turn(end.yaw);else this.turn(-(s.trip.side??-1)*Math.PI/2);
     const ladder=this.steps;this.steps=saved;this.plan=plan;
     this.steps.splice(0,n,...ladder);this.age=0;
+  }
+  // The ladder as others see it (CabinStairs.ladderBusy): the stretch it holds or climbs, or
+  // waits at the ladder for; otherwise null.
+  ladderUse(){
+    if(this.docked)return null;
+    const s=this.step;
+    if(this.ladderClaim)return this.ladderPath??s?.ladderPath??null;
+    if(s?.kind==='climb')return {from:s.from.y,to:s.to.y};
+    return s?.ladderEntry&&this.waiting?s.ladderPath:null;
+  }
+  // Setting off along the aisle for the ladder (the head step starts on the lane and the
+  // steps up to the ladder are lane walks and turns), or standing at it, while somebody
+  // else is using it on the same stretch: round by the stairs instead, when they are usable.
+  // The ladder route is replaced up to its end and the lane walk planned after it on the
+  // arrival deck is folded in, as stairsToLadder does the other way. True if so.
+  stairsForLadder(){
+    if(!this.stairs||this.age>0||this.ladderClaim||Math.abs(this.position.z-LANE)>1e-6)return false;
+    let k=0;
+    for(;k<this.steps.length;k++){
+      const s=this.steps[k];
+      if(s.kind==='ladder-wait')break;
+      if(!['walk','turn'].includes(s.kind)||s.action||!s.to||Math.abs(s.to.z-LANE)>1e-6||s.to.floor!==this.position.floor)return false;
+    }
+    const wait=this.steps[k];
+    if(!wait?.fork||!this.stairs.ladderBusy(this,wait.ladderPath))return false;
+    const floor=wait.fork.floor;
+    let n=k+1;
+    while(n<this.steps.length&&this.steps[n].kind!=='ladder-release')n++;
+    if(n>=this.steps.length)return false;
+    let end=null;
+    for(let i=n-1;i>k&&!end;i--)if(this.steps[i].to)end=this.steps[i].to;
+    for(n++;n<this.steps.length;n++){
+      const next=this.steps[n];
+      if(!['walk','turn'].includes(next.kind)||next.action||!next.to||next.to.floor!==floor||Math.abs(next.to.z-LANE)>1e-6)break;
+      end=next.to;
+    }
+    if(!end||end.floor!==floor||Math.abs(end.z-LANE)>1e-6)return false;
+    const trip=this.stairs.trip(wait.fork.fromFloor,floor,this.position.x,end.x,{fromZ:LANE,toZ:LANE});
+    if(!trip||!this.stairs.available(this,trip))return false;
+    const saved=this.steps,plan=this.plan,out=-(trip.side??-1);
+    this.steps=[];this.plan={...this.position};
+    if(Math.abs(this.plan.x-trip.from.x)>.05)this.walk(trip.from.x,LANE);
+    this.turn(-out*Math.PI/2);
+    this.add('stairs',Infinity,null,{trip,t:0,floor,decided:false});
+    this.plan={x:trip.to.x,y:DROID_FLOORS[floor],z:LANE,floor,yaw:out*Math.PI/2};
+    this.walk(end.x,LANE);this.turn(end.yaw);
+    const route=this.steps;this.steps=saved;this.plan=plan;
+    // (a turn at the head carries the last walking footprints, see advance: so does the one replacing it)
+    const entryWalk=saved[0]?.turn?.entryWalk;if(entryWalk&&route[0]?.turn)route[0].turn.entryWalk=entryWalk;
+    this.steps.splice(0,n,...route);this.age=0;this.waiting=false;
+    return true;
   }
   stairsStep(s,dt){
     if(!s.decided){
@@ -323,6 +377,7 @@ export class DroidRoutine {
     this.battery=Math.max(0,Math.min(1,this.battery+dt*(this.docked?1/45:-1/600)));
     this.waiting=false;this.waitingForCat=false;
     if(this.docked){if(this.time>=this.restUntil){const job=this.choose();if(job)this.request(job);}return;}
+    if(this.stairsForLadder()&&!this.step)return;
     const s=this.step;if(!s)return;
     for(const route of crewPassages(this.actor))if(s.kind==='walk'&&route.floor===this.actor.floor){
       const crew=worldActor(this.actor),next=nextDroid(this,dt);

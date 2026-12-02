@@ -127,8 +127,11 @@ export class CurtisRoutine {
   // usable when he gets there; otherwise (or without stairs) by the ladder.
   changeDeck(from,to,toX=null){
     const at=this.steps.at(-1)?.to??this.position,trip=this.stairs?.trip(from,to,at.x,toX??at.x);
-    // (when the ladder is the quicker way, the ladder: the towers stand at the ends of the cabin)
-    if(!trip||this.stairs.ladderQuicker(trip,at.x,toX??at.x,{speed:CURTIS_WALK_SPEED,climb:.46,transfer:2.4})){this.aisleTo(0,from);this.climbTo(to);return;}
+    // (when the ladder is the quicker way, the ladder: the towers stand at the ends of the cabin.
+    // Unlike Milo and the droid he does not turn to the stairs when somebody is using the ladder:
+    // he and Milo walk the same aisle line into and out of a tower, where one standing at a deck's
+    // entrance holds the other coming out, which the stair traffic does not resolve between two people)
+    if(!trip||this.stairs.prefersLadder(trip,at.x,toX??at.x,{speed:CURTIS_WALK_SPEED,climb:.46,transfer:2.4})){this.aisleTo(0,from);this.climbTo(to);return;}
     this.aisleTo(trip.from.x,from);
     const last=this.steps.at(-1)?.to??this.position;
     this.steps.push({kind:'stairs',from:{...last},to:{x:trip.to.x,y:FLOORS[to],z:trip.to.z},duration:Infinity,trip,t:0,decided:false,fromFloor:from,floor:to});
@@ -146,6 +149,14 @@ export class CurtisRoutine {
     const saved=this.steps;this.steps=[];
     this.aisleTo(0,s.fromFloor);this.climbTo(s.floor);this.aisleTo(end.x,s.floor);
     const ladder=this.steps;this.steps=saved;this.steps.splice(0,n,...ladder);this.age=0;
+  }
+  // The ladder as others see it (CabinStairs.ladderBusy): the stretch he holds, is queued
+  // for or climbs; otherwise null.
+  ladderUse(){
+    if(!this.active)return null;
+    if(this.ladderClaim)return this.ladderPath;
+    if(this.ladderQueue)return this.ladderQueue.path;
+    return this.step?.kind==='climb'?{from:this.position.y,to:this.step.to.y}:null;
   }
   stairsStep(s,dt){
     // Back from the passing side-step onto the aisle before the trip starts.

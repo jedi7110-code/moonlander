@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {soakSeed,createCabin,createChecker,bodies,DT} from '../scripts/motion-soak.mjs';
+import {worldActor} from '../src/obs/curtis-traffic.js';
 import {CatMotion,CrewMotion,FLOORS,getStation,advanceCabinTraffic} from '../src/obs/state.js';
 import {CAT_BOWL,CAT_PORT} from '../src/obs/layout.js';
 
@@ -166,4 +167,39 @@ test('LADDER-QUEUE: the droid never claims the shaft over Curtis queued longer f
   };
   try{for(let i=0;i<Math.round(13.5*60/DT);i++)c.step();}finally{c.dispose();}
   assert.deepEqual(inversions,[]);
+});
+
+// The busy-ladder change (2026-12-02: Milo takes the stairs when the ladder he would wait for is in
+// use) put him on the stairs and at the far end of the lounge more often, and three soak seeds found
+// what that exposed. On the middle deck the up and the down ways into and out of the stairs run
+// head-on along one landing line: Milo setting off there and Lucy coming the other way held each
+// other, and the earlier walked through him (STAIR-17). Coming to the lounge from the right tower he
+// met Curtis head-on in front of the lounge table, where his way bulges out to Curtis's passing lane,
+// and neither moved again (he now steps back the way he came, see VISITOR_BACK_OFF in state.js).
+// (Seeds 75 and 122 no longer come to their scenes once Milo rounds a busy ladder only on his side of
+// it, so they are not replayed here: STAIR-17 in obs-pbt-stairs-ladder and the step back in
+// obs-ladder-busy test the rules themselves. Seed 73 still fails without STAIR-17.)
+test('CLEARANCE milo-cat: Milo setting off up the left stairs waits for Lucy coming the other way along the middle landing (was seed 73 t=743.283 s: 0 m)',()=>{
+  const r=soakSeed({seed:73,minutes:13});
+  assert.ok(!r.violations.CLEARANCE?.keys['milo-cat'],r.violations.CLEARANCE&&describe(r.violations.CLEARANCE));
+});
+// (found by the 120-minute soak after the fixes above: Milo walking the lounge-table bulge passed
+// 0.32 m from Lucy standing in her lane there; he now stops short of her and she gives way, CAT_CROWD)
+test('CLEARANCE milo-cat: Milo in front of the lounge table keeps clear of Lucy standing in her lane (was seed 10 t=3360.217 s: 0.32 m)',()=>{
+  // (the seed no longer comes to that scene since Milo rounds a busy ladder only on his side of it,
+  // so the scene is set up here: Lucy standing in her lane by the table, Milo walking by from either side)
+  const worldCat=m=>({x:(m.x-700)*.022,z:m.z});
+  // (and Lucy walking toward him along her lane, CABIN-CAT-07: seed 25 t=7122.683 s, 0.32 m)
+  for(const [from,to] of [[11.3,6.91],[5.2,10.4]])for(const catX of [7.3,7.8,8.25,8.55,9.1])for(const walks of [false,true]){
+    const actor=new CrewMotion({floor:1,x:700+from/.022,planned:true}),m=new CatMotion({turns:true});
+    Object.assign(m,{floor:1,y:FLOORS[1].y,x:700+catX/.022,z:CAT_PORT.walkZ,onSofa:false,elevation:0,heading:Math.PI/2});
+    if(walks)m.goTo({floor:1,x:700+(from>to?10.6:5.6)/.022,z:CAT_PORT.walkZ});
+    let arrived=false,closest=9;actor.goTo({floor:1,x:700+to/.022},()=>{arrived=true;});
+    for(let i=0;i<30*60&&!arrived;i++){
+      advanceCabinTraffic(actor,{motion:m,update:(dt,a,d)=>m.update(dt,a,d)},DT);
+      const p=worldActor(actor),c=worldCat(m);closest=Math.min(closest,Math.hypot(p.x-c.x,p.z-c.z));
+    }
+    assert.ok(arrived,`Milo gets by (from ${from}, Lucy at ${catX}${walks?', walking':''})`);
+    assert.ok(closest>=.38,`from ${from}, Lucy at ${catX}${walks?', walking':''}: ${closest.toFixed(3)} m`);
+  }
 });

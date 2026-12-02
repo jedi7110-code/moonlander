@@ -105,6 +105,8 @@ property failed; then the code was restored.
 | STAIR-13 | pbt: `bug: STAIR-13 - two walkers on trips at the same height never come closer than 0.4 m ...`; pbt: `bug: STAIR-13 - a walker leaving the stairs does not pass through one held in its first metre at the entrance ...` | yes (no turn-back clause in the yield rule) |
 | STAIR-15 | pbt: `bug: STAIR-15, SL-25 - a trip walker and someone who asks to pass stay 0.4 m apart, and a walker never steps closer than its spacing to anyone ...` | yes (walkers ignore bystanders) |
 | STAIR-16 | pbt: `bug: STAIR-16 - a bystander crossing or passing a straight stretch of a trip and the walker on it never hold each other` | yes (no corridor rule and no "in the way" rule) |
+| STAIR-17 | pbt: `bug: STAIR-17 - one setting off from the aisle waits for a walker coming the other way along the middle landing ...`; cabin replay of soak seed 73 | yes (without the rule for walkers that have not yet set off, the pbt and the seed 73 replay fail) |
+| STAIR-18 | pbt: `bug: STAIR-18 - a bystander stopped at the edge of a walker's way stays there while the walker goes by ...` (120-min soak seed 25: the droid leaving its dock and Milo off the top of the left stairs, 0.187 m) | yes (the way measured at its samples, not its segments: 0.022 m) |
 | STAIR-19 | pbt: `bug: STAIR-19 - after a pause of at least 0.25 s without being held, a new hold gets the whole limit ...` | yes (both stale counters) |
 | STAIR-23 | crew: `bug: STAIR-23 - giving the stairs up for the ladder in the first half metre never moves the crew by 4 cm or more in a tick`, and `... anywhere in the first metre (T.turnBack) ...` (the residual, fixed in round 2) | yes (round 2) |
 | SEAM-06 | crew: `bug: SEAM-06 - any joint swapped faster than a person can move is taken up over 0.28-0.75 s within its part limit ...` | yes (blend off) |
@@ -242,6 +244,14 @@ and the lane blockers keep such pairs apart: in random runs, walkers at the same
 least 0.4 m apart (pbt `STAIR-13`). What the code does guarantee is pinned by inv `SL-02`: a walker that steps into a crossing
 from outside while another stream uses it has waited there `T.crossing` first, or is impatient. The
 test also pins the exception, that every trip starts inside its own crossing.
+
+One part of the start is now covered (STAIR-17, 2026-12-02). On the middle deck the up and the down
+ways into the stairs, and out of them, run head-on along one landing line (x = -12.8). A walker that
+has not yet taken a step of its trip (`CabinStairs.unstarted`) waits for anyone in its crossing going
+the other way, entering or leaving; of two setting off at once the earlier goes. While that one is
+moving, the wait does not count toward `stuck`; once it has stopped (for this walker, perhaps) the
+usual give-up applies. Roles in a crossing also carry the direction now (`enter1` and `enter-1` are
+different streams), which only changes the middle deck, the one deck with both directions.
 
 **SL-03.** `DROID_STAIR_GAIT.cycle` (0.65 m of route) is a little shorter than two treads along the slope
 (2 x 3.113/9 = 0.692 m). A foot therefore mostly advances two treads, and now and then one, onto the

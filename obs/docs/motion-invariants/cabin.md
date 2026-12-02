@@ -106,6 +106,29 @@ through the soak checker, because the step back no longer comes that close.
 
 The status column of the table below is the first survey, before any fix.
 
+## The busy-ladder change (2026-12-02)
+
+Milo and the droid now take the stairs when the ladder they would wait for is in use (Curtis keeps
+the quicker way; see obs/README.md). That put Milo on the stairs, and at the far ends of the decks,
+in places and at moments the earlier soaks never reached, and the 128 × 30 min soak found three
+failures that the change exposed rather than wrote:
+
+| Fix | Counterexample (before) | Cause | Regression test |
+| --- | --- | --- | --- |
+| STAIR-17 | Milo/Lucy 0 m (seed 73, t=743.283 s) and 0.045 m (seed 75, t=386.6 s) at the left tower's middle-deck entrance | the up and the down ways into and out of the stairs run head-on along one landing line there, and a walker that had not yet set off never applied the crossing rule (every trip starts inside its crossing): Milo and Lucy held each other, and the earlier walked through him | a walker that has not yet set off waits for anyone in its crossing going the other way (`CabinStairs.unstarted`), not counted toward `stuck` while that one moves; roles in a crossing carry the direction. Pbt STAIR-17 and a replay of seed 73 (stairs-ladder.md; seed 75 no longer comes to the scene after Review R1) |
+| CABIN-MC-01 | Milo and Curtis hold each other for good (seed 122, t≈176.5 s to the end of the run) | by the right tower Milo came to the lounge from the right and met Curtis head-on in front of the lounge table, where Milo's way bulges out to Curtis's passing lane, so Curtis's side-step does not clear him | held there by Curtis, who waits for him in turn, for `VISITOR_BACK_OFF.after` (1 s), Milo steps back the way he came (1.6 m) and then walks on (`visitorBackOff` in state.js). Unit test in obs-ladder-busy (seed 122 no longer comes to the scene after Review R1, so it is not replayed) |
+| CABIN-CAT-06 | Milo/Lucy 0.32 m (seed 10, t=3360.217 s, 120-min run) | Milo's way bulges out in front of the lounge table to 0.32 m from Lucy's lane, and only her crossings held him: he walked past her standing there | he stops short of her standing or walking in her lane (`CAT_CROWD.pass` 0.45 m, as far ahead as he still goes), and after `CAT_CROWD.after` (0.6 s) she gives way along her lane, away from him. A scene test in obs-cabin-invariants, Lucy at five places and Milo from either side (fails without the rule: 0.329 m); seed 10 no longer comes to the scene |
+| Review R1 | Milo, switched to the stairs while held up for the ladder, still stood 10-15 s beside it (11 of 34 switches in 30 × 15 min; seed 23, t≈115.8-140 s) | the nearer tower was often beyond the ladder, and the way there passes it, where its user holds anyone going by (`ladderHoldsCrew`) | he rounds a busy ladder only by a tower on his side of it (`CabinStairs.tripBeside`), and otherwise waits for the ladder; property tests in obs-ladder-busy (0 of 34 after the fix) |
+| Review R2 | the droid's feet moved 0.19-0.26 m in a tick when it turned for the stairs (36 of 71 switches) | the turn that replaced the head turn did not carry the last walking footprints (`entryWalk`) | it carries them over |
+| STAIR-18 | Milo/droid 0.187 m (seed 25, t=5717.433 s, 120-min run) | the droid leaving its dock stopped at the edge of Milo's way off the top of the left stairs; that way was measured at samples 0.1 m apart which slid along it as he walked, so the droid read out of it and then in it, walked on in front of him, and the two held each other until he pushed by after `T.body.limit` | `blocksBystander` measures to the way's segments; pbt STAIR-18 (stairs-ladder.md) |
+| CABIN-CAT-07 | Milo/Lucy 0.32 m (seed 25, t=7122.683 s, 120-min run) | after CABIN-CAT-06 Milo stopped short of her, but she walked on in her lane up to him | she does not walk within `CAT_CROWD.pass` of him either, and after `CAT_CROWD.after` turns back out of his way (`CatMotion.crowdsCrew`); the scene test of CABIN-CAT-06 covers both sides |
+
+With these fixes every invariant holds in 128 seeds × 30 min (seeds 1..128) and in 17 seeds × 120 min
+(seeds 1..16 and 25). Closest pairs over both: Milo/droid 0.403 m, Milo/Lucy 0.452 m, Milo/Curtis
+0.562 m; longest mutual holds: Lucy/Curtis 2.5 s, Milo/Curtis 0.983 s, Milo/droid 0.883 s. Over 24 seeds
+× 30 min, Milo's time held up for the ladder fell from 1787 s to 17 s and the droid's from 1379 s to
+26 s (Curtis's from 463 s to 171 s, as the others leave the ladder to him).
+
 ## The invariants
 
 Each check records one *episode* for each uninterrupted run of ticks in which a rule fails. For

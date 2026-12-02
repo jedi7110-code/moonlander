@@ -136,7 +136,9 @@ test('bug: STAIR-13 - a walker leaving the stairs does not pass through one held
     // the walker leaving onto a deck entered first; the other stands in its first metre on the same deck
     const A=stairTrip(...c.leaving,{fromZ:c.lanes[0]}),B=stairTrip(...c.entering,{fromZ:c.lanes[1]}),stairs=new CabinStairs(),a={},b={};
     stairs.enter(a,c.kinds[0],A,Math.max(0,A.exitStart-c.back));stairs.enter(b,c.kinds[1],B,c.at*T.turnBack);
-    const wa=stairs.walker(a),wb=stairs.walker(b),gap=()=>{const p=stairs.position(wa),q=stairs.position(wb);return Math.abs(p.y-q.y)<.3?Math.hypot(p.x-q.x,p.z-q.z):Infinity;};
+    // (b has walked there: one that has not yet set off waits for a outside instead, see the next test)
+    const wa=stairs.walker(a),wb=stairs.walker(b);wb.from=-1;
+    const gap=()=>{const p=stairs.position(wa),q=stairs.position(wb);return Math.abs(p.y-q.y)<.3?Math.hypot(p.x-q.x,p.z-q.z):Infinity;};
     if(gap()<.6)return; // (not generated on top of each other)
     let gaveUp=false,ring=false;
     for(let t=0;t<30&&stairs.walker(a);t+=c.dt){
@@ -149,6 +151,62 @@ test('bug: STAIR-13 - a walker leaving the stairs does not pass through one held
     assert.ok(gaveUp||!stairs.walker(a),'the two do not hold each other for good');
   },{runs:1500});
   assert.ok(rings>30,`${rings} entrance rings generated`);
+});
+
+// bug: STAIR-17 (soak seeds 73 and 75 of the busy-ladder change: on the middle deck the up and the
+// down ways in and out of the stairs run head-on along one landing line; Milo setting off from the
+// aisle there and Lucy coming the other way held each other, and the earlier walked through him)
+test('bug: STAIR-17 - one setting off from the aisle waits for a walker coming the other way along the middle landing: never closer than 0.4 m, and it does not give up while that one moves',()=>{
+  const g=gen.record({mine:gen.pick([[1,0],[1,2]]),theirs:gen.int(0,1),lanes:gen.tuple(gen.pick(LANES),gen.pick(LANES)),ahead:gen.float(0,1.5),
+    kinds:gen.tuple(gen.pick(['crew','droid','cat']),gen.pick(['crew','droid','cat'])),speeds:gen.tuple(gen.float(.35,.8),gen.float(.35,.8)),dt:gen.pick([1/30,1/60,1/120])});
+  let waits=0;
+  forAll(g,c=>{
+    // the other: going in from the middle deck the other way, or coming out onto it the other way
+    const down=c.mine[1]===2,other=c.theirs===0?[1,down?0:2]:[down?2:0,1];
+    const A=stairTrip(...c.mine,{fromZ:c.lanes[0]}),B=stairTrip(...other,{fromZ:c.lanes[1],toZ:c.lanes[1]}),stairs=new CabinStairs(),a={},b={};
+    stairs.enter(b,c.kinds[1],B,c.theirs===0?c.ahead:Math.max(0,B.exitStart-c.ahead));stairs.enter(a,c.kinds[0],A,0);
+    const wa=stairs.walker(a),wb=stairs.walker(b);
+    {const p=stairs.position(wa),q=stairs.position(wb);if(Math.abs(p.y-q.y)<.3&&Math.hypot(p.x-q.x,p.z-q.z)<.6)return;} // (not generated on top of each other)
+    let gaveUp=false,waited=false;
+    for(let t=0;t<90&&(stairs.walker(a)||stairs.walker(b));t+=c.dt){
+      stairs.update(c.dt);
+      if(stairs.walker(b)){stairs.advance(b,c.speeds[1]*c.dt,c.dt);if(wb.t>=B.length)stairs.leave(b);}
+      if(stairs.walker(a)){const r=stairs.advance(a,c.speeds[0]*c.dt,c.dt);waited||=r.waiting&&wa.t===0;if(r.stuck){stairs.giveUp(a);gaveUp=wb.waiting<T.yieldAfter;}else if(wa.t>=A.length)stairs.leave(a);}
+      if(stairs.walker(a)&&stairs.walker(b)){
+        const p=stairs.position(wa),q=stairs.position(wb);
+        if(Math.abs(p.y-q.y)<.3)assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>=.4,`${Math.hypot(p.x-q.x,p.z-q.z).toFixed(3)} m apart`);
+      }
+    }
+    if(waited)waits++;
+    // (it gives up only for one that has stopped, at its own start perhaps: a jam)
+    assert.ok(!gaveUp,'the one setting off waits for the other to go by while it moves');
+    assert.ok(!stairs.walker(a)&&!stairs.walker(b),'both get through (or the one setting off gives up)');
+  },{runs:400});
+  assert.ok(waits>40,`${waits} waits at the entrance generated`);
+});
+
+// bug: STAIR-18 (120-min soak seed 25 after the busy-ladder change: the droid leaving its dock across
+// the crew lane stopped at the edge of Milo's way off the top of the left stairs; the way, measured
+// at samples 0.1 m apart that slid along it as he walked on, read the droid out of it and then in it,
+// so it walked on in front of him, and the two held each other until he pushed by at 0.187 m)
+test('bug: STAIR-18 - a bystander stopped at the edge of a walker\'s way stays there while the walker goes by: neither comes closer than 0.4 m',()=>{
+  const g=gen.record({left:gen.float(1.2,4),delay:gen.float(0,2.5),speed:gen.float(.6,1),walk:gen.float(.6,1.1),dockX:gen.float(-12.05,-11.75),dt:gen.pick([1/30,1/60,1/120])});
+  let stops=0;
+  forAll(g,c=>{
+    const trip=stairTrip(1,0),stairs=new CabinStairs(),W={},B={};
+    stairs.enter(W,'crew',trip,Math.max(0,trip.length-c.left));
+    let pos={x:c.dockX,y:trip.to.y,z:-.52},closest=9,stopped=false;stairs.bodies=()=>[{agent:B,...pos}];
+    for(let t=0;t<30&&(stairs.walker(W)||pos.z<1.48);t+=c.dt){
+      stairs.update(c.dt);
+      if(t>=c.delay&&pos.z<1.48){const to={...pos,z:Math.min(1.48,pos.z+c.speed*c.dt)};if(stairs.blocksBystander(B,pos,to,c.dt))stopped=true;else pos=to;}
+      if(stairs.walker(W)){stairs.advance(W,c.walk*c.dt,c.dt);const w=stairs.walker(W);if(w.t>=trip.length)stairs.leave(W);
+        else{const p=stairs.position(w);if(Math.abs(p.y-pos.y)<.3)closest=Math.min(closest,Math.hypot(p.x-pos.x,p.z-pos.z));}}
+    }
+    if(stopped)stops++;
+    assert.ok(!stairs.walker(W)&&pos.z>=1.48,'both get through');
+    assert.ok(closest>=.4,`${closest.toFixed(3)} m apart`);
+  },{runs:400});
+  assert.ok(stops>40,`${stops} stops at the edge generated`);
 });
 
 // bug: STAIR-15 (trip walkers and bystanders passed through each other next to the tower)

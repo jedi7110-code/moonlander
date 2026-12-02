@@ -12,6 +12,7 @@ import {MiloWalker} from './milo-gait.js';
 import {miloWalkData} from './mocap-walk.js';
 import {turnSeconds} from './heading.js';
 import {STAIR_TRAFFIC} from './stair-traffic.js';
+import {crewLadderPath} from './ladder-traffic.js';
 
 const toPx=x=>x/.022+700,toPxY=y=>870-y/.016;
 
@@ -42,6 +43,43 @@ function robotDetour(actor,droid){
   if(Math.abs((walk.x-700)*.022-p.x)<D.halfWidth)return;
   actor.loungeAvoidance={robot:true,floor:actor.floor,x:p.x,halfWidth:D.halfWidth,depth:p.z+D.clear};
 }
+// The robot has come to work in Milo's lane where he already stands too close to it to bend round
+// (robotDetour sets the bend only while he is outside it) and his walk goes on past it: he steps
+// back out of the bend's reach first, and then walks round it. True if so.
+function robotBackOff(actor,droid){
+  const walk=actor.queue[0],p=droid?.position,D=ROBOT_DETOUR,x=(actor.x-700)*.022;
+  if(walk?.type!=='walk'||walk.backOff||actor.loungeAvoidance||!p||!['work','turn'].includes(droid.step?.kind))return false;
+  if(Math.abs(p.y-(870-FLOORS[actor.floor].y)*.016)>.6||Math.abs(p.z-CABIN_AISLE.crewZ)>=D.near||Math.abs(x-p.x)>=D.halfWidth)return false;
+  const to=(walk.x-700)*.022,way=Math.sign(p.x-x);
+  if(!way||Math.sign(to-x)!==way||Math.abs(to-p.x)<D.halfWidth)return false;
+  actor.queue.unshift({type:'walk',x:toPx(p.x-way*(D.halfWidth+.05)),backOff:true});
+  return true;
+}
+// Milo and Curtis coming head-on where they cannot pass (in front of the lounge table Milo's way
+// bulges out to Curtis's passing lane): held up there by Curtis, who waits for him in turn, Milo
+// steps back the way he came (VISITOR_BACK_OFF.step metres) and then walks on. True if so.
+// In front of the lounge table Milo's way bulges out to 0.32 m from Lucy's lane: walking there he
+// stops short of her standing or walking in her lane (CAT_CROWD.pass from her, as far ahead as he
+// still goes), and she, after CAT_CROWD.after seconds, gives way along her lane, away from him.
+export const CAT_CROWD=Object.freeze({pass:.45,after:.6});
+function crowdsCat(actor,m,dt){
+  if(actor.queue[0]?.type!=='walk'||!m||m.hidden||m.onSofa||m.elevation>0||m.onStairTrip?.()||m.portal||m.hop||m.crossing||m.waitingForCrew)return false;
+  if(m.floor!==actor.floor||Math.abs(m.z-CAT_PORT.walkZ)>.05)return false;
+  const from=worldActor(actor),to=nextActor(actor,dt,(actor.reach??0)*.022+.05),cx=(m.x-700)*.022;
+  const before=Math.hypot(from.x-cx,from.z-m.z),after=Math.hypot(to.x-cx,to.z-m.z);
+  return after<CAT_CROWD.pass&&after<before-1e-9;
+}
+export const VISITOR_BACK_OFF=Object.freeze({after:1,step:1.6,reach:2.5,deckEnd:11});
+function visitorBackOff(actor,curtis){
+  const walk=actor.queue[0],D=VISITOR_BACK_OFF;
+  if(walk?.type!=='walk'||walk.backOff||!curtis?.active||!curtis.waiting||curtis.step?.kind!=='walk')return false;
+  const p=curtis.trafficPosition,s=curtis.step,x=(actor.x-700)*.022,way=Math.sign(walk.x-actor.x);
+  if(!way||Math.abs(p.y-(870-actor.y)*.016)>.6||Math.sign(p.x-x)!==way||Math.abs(p.x-x)>D.reach||Math.sign(s.to.x-s.from.x)!==-way)return false;
+  const back=Math.max(-D.deckEnd,Math.min(D.deckEnd,x-way*D.step));
+  if(Math.abs(back-x)<.3)return false;
+  actor.queue.unshift({type:'walk',x:toPx(back),backOff:true});
+  return true;
+}
 // If the robot moves on to a work spot next to the first one while Milo is in its bend, the bend
 // drifts over to it, as he walks along it: in the same tick as a step of his (standing, his lane
 // does not slide away under him).
@@ -57,6 +95,9 @@ export function advanceCabinTraffic(actor,cat,dt,droid=null){
   if(dt<=0)return;
   robotDetour(actor,droid);
   actor.waitingForCat=cat.motion.blocksCrew(actor,dt);
+  const crowding=!actor.waitingForCat&&!actor.onStairs&&crowdsCat(actor,cat.motion,dt);
+  if(crowding)actor.waitingForCat=true;
+  actor.catCrowdWait=crowding?(actor.catCrowdWait??0)+dt:0;
   // walking in the cabin, the crew gives way to anyone on a stair trip
   actor.waitingForStairs=Boolean(actor.queue[0]?.type==='walk'&&actor.stairs?.blocksBystander(actor,worldActor(actor),nextActor(actor,dt),dt));
   // ... and does not walk into the robot (the robot goes first: it crosses
@@ -83,7 +124,12 @@ export function advanceCabinTraffic(actor,cat,dt,droid=null){
   // (a robot that is itself held up is not going to move out of the way: Milo only waits a moment for it)
   const patience=droid?.waiting?ROBOT_DETOUR.moment:ROBOT_DETOUR.limit;
   if(blocked&&actor.robotWait>1&&actor.queue[1]?.type==='stairs'&&!actor.queue[1].entered)actor.stairsFallback(actor.queue[1]);
+  else if(blocked&&actor.robotWait>1&&robotBackOff(actor,droid))actor.waitingForStairs=true;
   else if(blocked&&actor.robotWait<patience)actor.waitingForStairs=true;
+  // held up for the ladder by somebody using it: round by the stairs when they are usable
+  if(actor.waitingForDroid||actor.waitingForVisitor)actor.ladderToStairs?.();
+  actor.visitorWait=actor.waitingForVisitor?(actor.visitorWait??0)+dt:0;
+  if(actor.visitorWait>VISITOR_BACK_OFF.after&&visitorBackOff(actor,cat.motion.visitor??droid?.visitor)){actor.visitorWait=0;actor.waitingForVisitor=false;}
   // On the stair tower only the stair traffic holds the crew (as it does the cat): no one in
   // the aisle stops him mid-flight.
   if(actor.onStairs)actor.waitingForHatch=actor.waitingForCat=actor.waitingForDroid=actor.waitingForVisitor=false;
@@ -155,12 +201,20 @@ export class CrewMotion {
   }
   // Floor changes take the stair tower when a shared CabinStairs is attached
   // and the stairs are usable; otherwise (and in plain studies) the ladder.
-  planRoute(target,{ladder=false}={}){
+  // `ladder`: the stairs have been given up (no going back to them); `stairs`:
+  // the ladder is taken, by the stairs whenever they are usable.
+  // (`beside`: the stairs only by a tower on his side of the ladder, see CabinStairs.tripBeside)
+  planRoute(target,{ladder=false,stairs=false,beside=false}={}){
     const queue=[],atFloor=this.y===FLOORS[this.floor].y;
     if(!ladder&&this.stairs&&atFloor&&target.floor!==this.floor){
-      const fromX=(this.x-700)*.022,toX=(target.x-700)*.022,trip=this.stairs.trip(this.floor,target.floor,fromX,toX);
-      // (when the ladder is the quicker way, the ladder)
-      const ladder=this.stairs.ladderQuicker(trip,fromX,toX,{speed:this.walkSpeed*.022,climb:this.climbSpeed*.016,transfer:LADDER_ENTRY.seconds+LADDER_LANDING.seconds});
+      const fromX=(this.x-700)*.022,toX=(target.x-700)*.022,walker={speed:this.walkSpeed*.022,climb:this.climbSpeed*.016,transfer:LADDER_ENTRY.seconds+LADDER_LANDING.seconds};
+      let trip=beside?this.stairs.tripBeside(this.floor,target.floor,fromX,toX):this.stairs.trip(this.floor,target.floor,fromX,toX);
+      // (when the ladder is the quicker way and nobody else is using it, the ladder; in use, the
+      // stairs by a tower on his side of it, or else the ladder after all)
+      let ladder=!trip||!stairs&&this.stairs.prefersLadder(trip,fromX,toX,walker,this);
+      if(!ladder&&!stairs&&!beside&&this.stairs.prefersLadder(trip,fromX,toX,walker)){
+        trip=this.stairs.tripBeside(this.floor,target.floor,fromX,toX);ladder=!trip;
+      }
       if(!ladder&&this.stairs.available(this,trip)){
         if(this.x!==toPx(trip.from.x))queue.push({type:'walk',x:toPx(trip.from.x)});
         queue.push({type:'stairs',trip,floor:target.floor,t:0,entered:false,target});
@@ -171,7 +225,7 @@ export class CrewMotion {
     if(this.y!==FLOORS[target.floor].y){
       if(this.x!==LADDER_X)queue.push({type:'walk',x:LADDER_X});
       queue.push({type:'climb',floor:target.floor,y:FLOORS[target.floor].y,startY:this.y,
-        mounting:this.y===FLOORS[this.floor].y});
+        mounting:this.y===FLOORS[this.floor].y,target,fallback:ladder});
     }
     queue.push({type:'walk',x:target.x});return queue;
   }
@@ -182,6 +236,24 @@ export class CrewMotion {
     return target.loungeAccess&&target.floor!==this.floor?[...queue.slice(0,-1),{type:'replan',target}]:queue;
   }
   stairsFallback(seg){this.queue=this.routeTo(seg.target,{ladder:true});}
+  // The ladder as others see it (CabinStairs.ladderBusy): the stretch he is climbing, or is
+  // standing at the foot of, or is held up beside it waiting for; otherwise null.
+  ladderUse(){
+    const first=this.queue[0];
+    if(!(first?.type==='climb'||(first?.type==='walk'&&this.queue[1]?.type==='climb')))return null;
+    const near=Math.abs(this.x-LADDER_X)*.022<1.5;
+    return this.climbing||((this.waitingForDroid||this.waitingForVisitor)&&near)?crewLadderPath(this):null;
+  }
+  // Held up on the way to the ladder, or at its foot, by somebody using it: by the stairs
+  // instead when they are usable (not after giving the stairs up for the ladder). True if so.
+  ladderToStairs(){
+    if(!this.stairs||this.y!==FLOORS[this.floor].y)return false;
+    const climb=this.queue[0]?.type==='climb'?this.queue[0]:this.queue[0]?.type==='walk'&&this.queue[1]?.type==='climb'?this.queue[1]:null;
+    if(!climb?.target||climb.fallback||!climb.mounting||!this.stairs.ladderBusy(this,crewLadderPath(this)))return false;
+    const queue=this.routeTo(climb.target,{stairs:true,beside:true});
+    if(!queue.some(seg=>seg.type==='stairs'))return false;
+    this.queue=queue;return true;
+  }
   // Is the trip frame `f` on the aisle line (where a crew member off a trip stands)?
   inAisle(f){return Math.abs(f.z-actorWalkway(this,f.x).z)<1e-3;}
   // Travel wanted on a stair trip this step. The trip is walked at the cabin
@@ -612,6 +684,12 @@ export class CatMotion extends CrewMotion {
       return;
     }
     this.visitorHold=0;
+    // Milo held up by her in his way in front of the lounge table (CAT_CROWD): she gives way.
+    if((actor?.catCrowdWait??0)>=CAT_CROWD.after&&!this.retreating&&!this.turn&&!this.hop&&!this.portal&&!this.chase&&!this.onSofa){
+      const s=this.queue[0],away=Math.sign(this.x-actor.x)||Math.sign(this.x-(s?.x??this.x))||1;
+      const x=Math.max(CAT_GIVE_WAY.min,Math.min(CAT_GIVE_WAY.max,this.x+away*CAT_GIVE_WAY.distance/.022));
+      if(Math.abs(x-this.x)>4){this.queue.unshift({type:'walk',x,giveWay:true},...(s?.type==='depth'?[{type:'walk',x:this.x}]:[]));actor.catCrowdWait=0;}
+    }
     if(this.turn){this.advanceTurn(dt);return;}
     if(this.turns&&!this.portal){
       const segment=this.queue[0];let desired=null;
@@ -624,6 +702,18 @@ export class CatMotion extends CrewMotion {
     this.waitingForCrew=Boolean(crossing&&!crossing.active&&!actor?.waitingForCat&&this.crewInCrossing(actor,crossing.seconds));
     this.waitingForDroid=Boolean(crossing&&!crossing.active&&!droid?.waitingForCat&&this.droidInCrossing(droid,crossing.seconds));
     if(this.waitingForCrew||this.waitingForDroid)return;
+    // Nor does she walk up to Milo standing or walking where his way comes near her lane, in front
+    // of the lounge table (CAT_CROWD): she stops short, and after a moment turns back out of his way.
+    if(this.crowdsCrew(actor,dt)){
+      this.crewCrowdWait=(this.crewCrowdWait??0)+dt;
+      if(this.crewCrowdWait>=CAT_CROWD.after&&!this.retreating&&!this.turn&&!this.chase){
+        const s=this.queue[0],away=Math.sign(this.x-actor.x)||-Math.sign(s.x-this.x)||1;
+        const x=Math.max(CAT_GIVE_WAY.min,Math.min(CAT_GIVE_WAY.max,this.x+away*CAT_GIVE_WAY.distance/.022));
+        if(Math.abs(x-this.x)>4){this.queue.unshift({type:'walk',x,giveWay:true});this.crewCrowdWait=0;}
+      }
+      return;
+    }
+    this.crewCrowdWait=0;
     if(this.hop){
       this.hop.started=true;
       while(dt>0&&this.hop){
@@ -683,6 +773,15 @@ export class CatMotion extends CrewMotion {
   }
   // giving way: walking back along her lane (whoever replaced the queue since)
   get retreating(){return this.queue[0]?.giveWay===true;}
+  // Would her next step in her lane come within CAT_CROWD.pass of the crew, and nearer?
+  crowdsCrew(actor,dt){
+    const s=this.queue[0];
+    if(!actor||s?.type!=='walk'||this.hop||this.portal||this.onSofa||this.elevation>0||this.onStairTrip()||actor.onStairs||actor.climbing)return false;
+    if(actor.floor!==this.floor||Math.abs(this.z-CAT_PORT.walkZ)>.05)return false;
+    const p=worldActor(actor),x=(this.x-700)*.022,next=x+Math.sign(s.x-this.x)*Math.min(Math.abs(s.x-this.x),this.walkSpeed*dt)*.022;
+    const before=Math.hypot(x-p.x,this.z-p.z),after=Math.hypot(next-p.x,this.z-p.z);
+    return after<CAT_CROWD.pass&&after<before-1e-9;
+  }
   get passagePose(){
     const p=this.portal;if(!p)return null;
     const t=p.age/p.duration,s=t*t*(3-2*t);

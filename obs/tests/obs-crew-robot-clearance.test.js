@@ -61,3 +61,21 @@ test('Milo lets the robot cross his lane and neither walks into the other',()=>{
     assert(waited<ROBOT_DETOUR.limit,`start ${start}: Milo waits ${waited.toFixed(1)} s`);
   }
 });
+
+test('Milo already beside the robot when it starts work in his lane steps back out of the bend and walks round it',()=>{
+  // (the bend is not put under his feet, see above: he would otherwise wait ROBOT_DETOUR.limit and
+  // then walk past it 0.12 m off, as after a stair trip down beside the galley, soak seed 58)
+  for(const offset of [.42,.5,.6,.8,1.0,1.2])for(const side of [-1,1]){
+    const at=-10.25+side*offset,droid=robot(-10.25,.66,2,{kind:'work'}),actor=new CrewMotion({floor:2,x:px(at)});
+    let arrived=false,closest=9,previous=worldActor(actor).z,jump=0;
+    actor.goTo({floor:2,x:px(-10.25-side*4)},()=>{arrived=true;});
+    for(let i=0;i<60*40&&actor.busy;i++){
+      advanceCabinTraffic(actor,cat,1/60,droid);
+      const p=worldActor(actor);closest=Math.min(closest,Math.hypot(p.x-droid.position.x,p.z-droid.position.z));
+      jump=Math.max(jump,Math.abs(p.z-previous));previous=p.z;
+    }
+    assert(arrived,`arrives (from ${at.toFixed(2)})`);
+    assert(closest>=ROBOT_DETOUR.brush,`from ${at.toFixed(2)}: passes ${closest.toFixed(2)} m from the robot`);
+    assert(jump<.02,`no sideways jump (${jump.toFixed(3)} m in a frame)`);
+  }
+});
