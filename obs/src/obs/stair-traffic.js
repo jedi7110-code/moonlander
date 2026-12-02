@@ -46,6 +46,7 @@ export const STAIR_TRAFFIC=Object.freeze({
   // people who are not on a trip (m, s); a trip is crowded when someone is within `start` of its first `reach` metres
   body:{space:.5,giveWay:.8,brush:.4,clear:.62,path:2.5,cat:.38,start:.6,reach:2.6,limit:10},
   avoid:12,           // then keep off the stairs for this long (s)
+  merge:2.5,          // m of the way ahead of an earlier walker going the same way kept clear of the lane just in front of a later one (blockers)
 });
 
 const T=STAIR_TRAFFIC;
@@ -151,7 +152,24 @@ export class CabinStairs {
       const clearance=walker.kind==='cat'||other.kind==='cat'?T.clearance.cat:T.clearance.default;
       // (on the stairs themselves the two directions keep to their own lanes)
       if(other.trip.direction!==walker.trip.direction&&other.trip.routeS(other.t)!==null&&Math.abs(p.y-me.y)>.05)continue;
-      if(along>-.05&&along<clearance&&across<T.width)out.push({other,gap:along,clearance});
+      if(along>-.05&&along<clearance&&across<T.width){out.push({other,gap:along,clearance});continue;}
+      // Where two entry stretches meet the flight, a walker going the same way that set off
+      // before this one can be about to cross the lane just in front of it: keep the clearance
+      // from the next T.merge metres of its way too, so that it passes in front without
+      // coming closer, and follow it. (The earlier walker goes first, as in a ring below; and
+      // not from one behind in this lane: it follows, and its way ahead is this lane. Nor once
+      // this walker stands in that way itself, where the other will keep its clearance behind it:
+      // stopping there would only hold the other, so it walks on out of it.)
+      if(other.order>walker.order||other.trip.direction!==walker.trip.direction||!sameTower(other.trip,walker.trip)||(along<=0&&across<T.width))continue;
+      const here=this.position(walker);let gap=Infinity;
+      for(let d=0;d<=T.merge+1e-9;d+=.05){
+        const q=other.trip.frame(other.t+d);if(Math.abs(q.y-me.y)>T.height)continue;
+        const hx=here.x-q.x,hz=here.z-q.z,h=hx*q.dx+hz*q.dz;
+        if(Math.abs(here.y-q.y)<T.height&&h>-.05&&h<clearance&&Math.abs(hx*q.dz-hz*q.dx)<T.width){gap=Infinity;break;}
+        const qx=q.x-me.x,qz=q.z-me.z,a=qx*me.dx+qz*me.dz;
+        if(a>-.05&&a<clearance&&Math.abs(qx*me.dz-qz*me.dx)<T.width)gap=Math.min(gap,a);
+      }
+      if(gap<Infinity)out.push({other,gap,clearance});
     }
     return out;
   }

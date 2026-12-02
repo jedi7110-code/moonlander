@@ -106,6 +106,11 @@ property failed. The mutations are listed in the last column.
 | STAIR-17 | `bug: STAIR-17 — Milo and Lucy sharing the stairs never stand still longer than the traffic patience, and both arrive` | no | Whole `CatMotion` + `CrewMotion` walkers next to the left tower, on the same or the opposite flight. Both are on the stairs at once in more than half the runs (asserted). Neither mutation above fails it, because whole walkers rarely stop inside the band. It pins liveness of the real walkers. The test above is the one that reaches the band. |
 | TRAFFIC-04 | `bug: TRAFFIC-04 — a cat at the bowl never holds the crew; a cat crossing the aisle does hold an approaching walker` | yes | `!this.atBowl` removed from `blocksCrew` |
 | MOUSE-01 | `bug: MOUSE-01 — with crew walking past, every chase ends in bounded time, Lucy moves continuously, and no mouse respawns at once` | yes | the next mouse may come at once |
+| CABIN-CAT-01 | `CABIN-CAT-01 — Lucy leaving the bowl never comes within 0.38 m of Milo walking the aisle, and both arrive` (obs-pbt-cat-cabin-traffic) | yes | `&&!this.atBowlSpot` removed from the depth crossing's `active` |
+| CABIN-CAT-02 | `CABIN-CAT-02 — Lucy crosses past a crew member standing farther than CAT_CLEARANCE without waiting, …` | yes | the standing-crew rule in `crewInCrossing` removed (`if(false)`) |
+| CABIN-CAT-02 | `CABIN-CAT-02 — on the way up to the sofa, Lucy waits for a crew member standing anywhere in her crossing band` | yes | `&&!crossing.sofa` removed (the standing rule applied at the sofa too) |
+| CABIN-CAT-02 | `CABIN-CAT-02 — Lucy held on her way up to or down from the sofa settles again after CAT_GIVE_WAY.after; …` | yes | the settle-back in `CatRoutine.update` disabled |
+| CABIN-CAT-03 | `CABIN-CAT-03 — a walker never steps into the lane just in front of another going the same way; both arrive` | yes | each separately: the look-ahead in `CabinStairs.blockers` removed; its `other.order>walker.order` guard removed; its "already in the other's way" exception removed |
 
 MB-38 also covers Milo's authored transitions (lounge, capsule, gym, smoking). Those belong to the
 crew units. Here it covers Lucy's jump and wall passage.
@@ -292,7 +297,12 @@ and then runs `cat.update`), then `droid.update` (which sets `W_d`).
    `W_c` false. The other writers between ticks keep the crossing inactive or make it null:
    - `goTo`/`plan` creates unstarted segments and never a jump;
    - `beginBunkWake` empties the queue and puts her on the lane;
-   - the chase empties the queue and keeps z.
+   - the chase empties the queue and keeps z;
+   - the sofa settle-back in `CatRoutine.update` (CABIN-CAT-02) drops the jump and the queue and sets
+     `W_c` false.
+
+   Standing at the bowl spot, an unstarted depth step is inactive (CABIN-CAT-01); `atBowlSpot`
+   changes only when she moves, which again happens after the waiting check.
 5. So in a tick where `W_c` is stale and true, the crossing at the start of `cat.update` is inactive,
    and `W_a` is false.
 6. The droid is symmetric with the order reversed. `W_cd` is computed during `cat.update` from the
@@ -511,3 +521,89 @@ these changes. Two remarks on seed 9:
 - In both versions Curtis passes 0.07 m from Lucy, and she is held for 45 s.
 - This predates the changes and is outside the scope of these fixes. It is reported here and not
   fixed.
+
+## Lucy and the crew in the whole-cabin soak (CABIN-CAT-01 to -03)
+
+The whole-cabin soak (`scripts/motion-soak.mjs`, [cabin.md](cabin.md)) reported on the merged
+hardening branch, 64 seeds × 30 min: CLEARANCE Milo/Lucy in 8 seeds (worst 0.158 m, seed 11
+t=140.35 s), STAIR-SPACING "Lucy behind Milo" 0.633 m against 0.65 m (seed 17 t=190.817 s), and
+STALL-60/WAIT-60 for Lucy in seeds 28, 36 and 49 (worst 83.5 s, seed 36). The properties are in
+`tests/obs-pbt-cat-cabin-traffic.test.js`; each builds the situation from generated positions and
+timings, not from a soak seed. `obs-cabin-invariants.test.js` also replays the three soak seeds.
+
+**CABIN-CAT-01: Lucy leaving the bowl walked through Milo.** Every Milo/Lucy clearance failure of the
+merged branch was this one. Lucy eats at the bowl, behind the crew aisle (z −0.20). `atBowl` lets
+Milo walk up to her while she eats. When she leaves, her depth step back to her lane counted as a
+crossing already in progress from its first tick, because `z < catZ − .08` was read as "standing in
+the aisle". An active crossing holds Milo (`blocksCrew`) but never holds her, so she walked across
+the aisle through the place where he had just stopped (he stops in step, 0.16 m from her line).
+*Fix* (`CatMotion.crossing`): standing at the bowl spot (`atBowlSpot`, the position part of
+`atBowl`), her crossing is in progress only once she has stepped (`segment.started`). Until then it
+is an unstarted crossing: she waits (`waitingForCrew`) while he is in it, as she does from her lane.
+CM-09 still holds: the change only makes a crossing inactive in more states, and it becomes active
+only by her stepping, after the waiting check (Lemma Q below).
+
+**CABIN-CAT-02: a crew member standing still held Lucy for the whole crossing band.** In seeds 28, 36
+and 49 Lucy stood 60-84 s at the start of her crossing to the bowl while Milo stood at the plant
+(x −6.93 m, 0.95 m beside her crossing at −7.88 m) for a harvest delivery. `crewInCrossing` projects
+the crew's walk; for someone standing still the projection is his own x, and that was compared with
+the whole band (±48 px = ±1.06 m), which is the room an approaching walker needs to stop.
+*Fix* (`crewInCrossing`): someone with no walk ahead is in her way only if he stands within
+`CAT_CLEARANCE` (0.62 m, the distance the visitor keeps from her) of the crossing's span. If he sets
+off towards her while she crosses, his first step (`reach`, at least the 0.6 m start room) reaches
+into the band and `blocksCrew` holds him. The galley (0.92 m) and the plant (0.95 m) are both
+farther than that from the bowl.
+
+*Except at the sofa.* With that rule also applied to her way up to the sofa, the soak found Milo
+leaving the lounge through her (seeds 7 and 8, 0.105 m): during the lounge entry and exit
+(`brain.loungeEntry`/`loungeExit`) the brain moves him between his seat and the aisle by an authored
+pose while `actor.x` stays at the lounge station (1080 px), and no hold stops it. So a crossing to or
+from the sofa (`crossing.sofa`) keeps the whole band. That band contains the lounge seat, which makes
+her wait as long as Milo lounges, about a minute (seed 21, 62.5 s on the seat; seed 23, 56.9 s in her
+lane). *Fix* (`CatRoutine.update`): held by the crew before a sofa crossing for `CAT_GIVE_WAY.after`
+(2.5 s), she drops that way and rests where she is (`look`, 6-13 s), then chooses again. On the seat
+she could not give way (CM-14). The rest clears the jump and the queue, so the crossing is null and
+`waitingForCrew` is false: Lemma Q's list of writers that keep the crossing inactive gains this one.
+
+**CABIN-CAT-03: a walker stepped into the stair lane just in front of another.** In seed 17 Lucy was on
+her trip from deck 1 when Milo set off on his. Their entry stretches (hers from her lane at z 2.20,
+his from the crew lane at 0.78) meet the flight from opposite sides. `CabinStairs.blockers` keeps a
+walker behind anyone *in front of it in its lane*, but nothing kept a walker from stepping into the
+lane *in front of another*: Milo merged 0.633 m ahead of her. The property also found the mirror
+case: the earlier walker's way crosses close in front of a later one that has just stepped on.
+*Fix* (`blockers`): a walker also keeps its clearance from the next `STAIR_TRAFFIC.merge` (2.5 m) of
+the way of an earlier walker (lower `order`) going the same way by the same tower, so at a merge the
+later walker stops short and follows. The earlier walker goes first, as in the existing ring rule.
+Two exceptions keep this from making new rings: not for a walker behind in its own lane (it follows),
+and not when this walker already stands in the other's way (some point of that way has it in front
+within the clearance and lane width): then the other will wait for it, so it walks on. Without the
+second exception the soak found a waiting Lucy passed by the droid at 0.016 m in its lane (seed 21),
+because the existing ring rule then lets the earlier walker go through the later one.
+
+### Soak, merged branch → this change
+
+`node scripts/motion-soak.mjs --seeds 1..64 --minutes 30` and `--seeds 1..16 --minutes 120`:
+
+| | 64 × 30 min, merged branch | 64 × 30 min, this change | 16 × 120 min, merged branch | 16 × 120 min, this change |
+|---|---|---|---|---|
+| CLEARANCE Milo/Lucy | 8 seeds, worst 0.158 m (bowl) | 1 seed: 0.295 m (seed 12, smoking ledge, below) | 5 seeds / 8 episodes, worst 0.030 m (bowl) | 2 seeds: 0.295 m, 0.309 m (smoking ledge) |
+| STAIR-SPACING | 0.633 m (seed 17) | holds; closest 0.697 m | holds | holds; closest 0.697 m |
+| STALL-60 / WAIT-60 Lucy | seeds 28, 36, 49; worst 83.5 s | holds; longest 49.0 s | holds; longest 58.9 s | holds; longest 40.4 s |
+| Closest droid/Lucy, Lucy/Curtis | 0.640 m, 0.620 m | 0.487 m, 0.523 m | 0.640 m, 0.586 m | 0.487 m, 0.620 m |
+| Other failures | droid/Curtis deadlock (24, 43), milo-droid (11, 20), droid-curtis 0.613 m (50) | droid/Curtis deadlock (24), milo-droid (47), droid-curtis 0.613 m (50) | STALL-60 Curtis 64.0 s (10), milo-droid (10) | droid-curtis 0.611 m (6), milo-droid (7) |
+
+The failures outside Lucy's are the same kinds as on the merged branch (other areas own them); they
+move between seeds because any change of behaviour changes every later random draw. The closest
+droid/Lucy and Lucy/Curtis distances are lower than before but keep the 0.38 m allowance.
+
+### Not fixed here
+
+- **Milo's walk to the smoking ledge passes Lucy at the foot of the left stair tower** (64 × 30 min:
+  seed 12 t=1217.05 s, 0.295 m; 16 × 120 min: seeds 4 and 12, 0.309 m and 0.295 m). Milo, ahead of her off the stairs, walks to the
+  smoking spot (x −11.75); Lucy, coming off the stairs to her lane, stops at the stair traffic's arm's
+  length from him (`body.space`, 0.5 m). Then `SmokingVisit` walks him from the aisle to the ashtray
+  ledge (z 0.78 → −0.50) whoever stands beside that path, 0.3 m from her. The cause is in the crew's
+  authored approach (`smoking-visit.js` has no hold), not in the cat or the stair traffic. Suggested
+  fix: the approach waits while a body is within the clearance of its remaining depth path (for
+  example through `stairs.bodies`). `obs-cabin-invariants.test.js` keeps it as a `test.todo`.
+

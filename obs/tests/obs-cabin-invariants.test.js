@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {soakSeed,createCabin,createChecker,bodies,DT} from '../scripts/motion-soak.mjs';
+import {CatMotion,CrewMotion,FLOORS,getStation,advanceCabinTraffic} from '../src/obs/state.js';
+import {CAT_BOWL,CAT_PORT} from '../src/obs/layout.js';
 
 const SEEDS=[1,3,5,7],MINUTES=6;
 let cached=null;
@@ -58,12 +60,29 @@ test('the checker reports an injected teleport, a body walked into and a ladder 
   }finally{c.dispose();}
 });
 
-// --- failing today (cabin.md) ----------------------------------------------------------------
-// Lucy leaving the bowl crosses the crew aisle while Milo stands next to her: her crossing is
-// already "in progress" (she starts behind the aisle), so he is held but she walks on, past his feet.
-test.todo('CLEARANCE milo-cat: Lucy leaving the bowl keeps 0.38 m from Milo (seed 11 t=140.333 s: 0.145 m)',()=>{
+// --- fixed: Lucy and the crew (cabin.md, cat-mouse.md CABIN-CAT-*; the properties are in
+// obs-pbt-cat-cabin-traffic.test.js) -------------------------------------------------------------
+// Lucy leaving the bowl crossed the crew aisle while Milo stood next to her: her crossing counted as
+// "in progress" from the start (she starts behind the aisle), so he was held but she walked on, past his feet.
+test('CLEARANCE milo-cat: Lucy leaving the bowl keeps 0.38 m from Milo (was seed 11 t=140.35 s: 0.158 m)',()=>{
   const r=soakSeed({seed:11,minutes:2.4});
   assert.equal(r.violations.CLEARANCE,undefined,r.violations.CLEARANCE&&describe(r.violations.CLEARANCE));
+});
+// Milo stepped on to his stair trip where its entry stretch joins the flight just in front of Lucy.
+test('STAIR-SPACING: Milo does not step into Lucy\'s stair lane just in front of her (was seed 17 t=190.817 s: 0.633 m of 0.65 m)',()=>{
+  const r=soakSeed({seed:17,minutes:3.3});
+  assert.equal(r.violations['STAIR-SPACING'],undefined,r.violations['STAIR-SPACING']&&describe(r.violations['STAIR-SPACING']));
+});
+// Lucy waited at the start of her crossing to the bowl for the whole harvest delivery while Milo stood
+// at the plant, 0.95 m beside her crossing: a crew member standing still held her for the whole band.
+test('STALL-60 cat: Lucy crosses to the bowl past Milo standing at the plant (was seed 28 t=473 s: 60.25 s)',()=>{
+  const r=soakSeed({seed:28,minutes:8.2});
+  for(const id of ['STALL-60','WAIT-60'])assert.ok(!r.violations[id]?.keys.cat,r.violations[id]&&describe(r.violations[id]));
+  const plant=getStation('plant'),actor=new CrewMotion({floor:plant.floor,x:plant.x,planned:true}),m=new CatMotion({turns:true});
+  Object.assign(m,{floor:CAT_BOWL.floor,y:FLOORS[CAT_BOWL.floor].y,x:CAT_BOWL.approachX,z:CAT_PORT.walkZ,onSofa:false,elevation:0,heading:Math.PI/2});
+  let arrived=false;m.goTo({floor:CAT_BOWL.floor,x:CAT_BOWL.approachX,z:CAT_BOWL.depth},()=>{arrived=true;});
+  for(let i=0;i<12*60&&!arrived;i++){advanceCabinTraffic(actor,{motion:m,update:(dt,a,d)=>m.update(dt,a,d)},DT);assert.equal(m.waitingForCrew,false);}
+  assert.ok(arrived,'Lucy reaches the bowl');
 });
 // The give-way walk before the sofa hop leaves her away from the floor point the hop flight starts
 // from, and the flight snaps her back (survey CM-01/CM-02).
@@ -76,7 +95,7 @@ test.todo('TELEPORT cat: the sofa hop starts where Lucy stands (seed 2 t=1733.15
 // replay here, see cabin.md for the replay commands.
 test.todo('MUTUAL-HOLD droid-curtis: the droid and Curtis lock at the deck-0 rear-room doorway, 0.640 m apart (seed 6, t~5879.5 s to the end of a 120 min run)');
 test.todo('CLEARANCE milo-droid: the droid crossing the crew lane at the deck-2 rear-room doorway walks through a held Milo (seed 25, t=2497.65 s: 0.138 m)');
-test.todo('CLEARANCE milo-cat: Lucy passes Milo at the foot of the left stair tower on deck 1 (seed 23, t=4541.367 s: 0.109 m)');
-test.todo('STAIR-SPACING: Lucy closes up behind Milo in one stair lane (seed 3, t=4640.433 s: 0.367 m of 0.65 m)');
-test.todo('WAIT-60 cat: Lucy waits at the bowl crossing while Milo delivers the harvest (seed 29, t~4688-4808 s: 119.8 s)');
+// Milo's smoking visit walks him from the aisle to the ashtray ledge by the left tower's foot whoever
+// stands there; Lucy, coming off the stairs, has stopped short of him at the stair traffic's arm's length.
+test.todo('CLEARANCE milo-cat: Milo\'s walk to the smoking ledge passes Lucy stopped at the foot of the left stair tower on deck 1 (seed 12, t=1217.05 s: 0.295 m)');
 test.todo('WAIT-60 curtis: Curtis waits beside the sofa with Lucy resting in her lane (seed 25, t~2285-2391 s: 106.2 s)');
