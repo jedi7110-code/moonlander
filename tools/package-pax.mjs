@@ -31,6 +31,7 @@ const LICENCE=/(licen[cs]e|credits|attribution)[^/]*\.(txt|md)$/i;
 const hidden=file=>{
   const parts=file.split('/');
   if(parts[0]==='obs'||parts[0]==='tools')return true; // obs comes from the pax build
+  if(file==='server.js')return true; // the local Express server; no page loads it
   if(!WEB.test(file)&&!LICENCE.test(file))return true;
   if(parts.some(part=>part.startsWith('.')||part==='tests'))return true;
   return privatePatterns.some(pattern=>pattern.endsWith('/')
