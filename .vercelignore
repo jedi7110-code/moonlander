@@ -11,3 +11,13 @@ story/以前作ったこの感じがいいんですよね。.md
 # paxcreation.com 向けの FTP 一式を作るスクリプトと、その出力
 tools/
 pax-upload/
+
+# 制作メモ・資料・原稿（.md / .txt）は公開しない。素材のライセンス表記だけは残す
+# （tools/package-pax.mjs が paxcreation.com 向けに使う規則と同じ考え方）
+obs/docs/
+*.md
+*.txt
+!**/CREDITS.md
+!**/ATTRIBUTION.txt
+!**/*License*.txt
+!**/*LICENSES.txt
