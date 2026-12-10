@@ -7,6 +7,7 @@ import {CABIN_FLOOR_Y as FLOORS,CABIN_AISLE,LOUNGE_TABLE,LOUNGE_ACCESS,getStatio
 import {crewWalkway} from './cabin-walkway.js';
 import {crewLadderPath,ladderPathsConflict} from './ladder-traffic.js';
 import {CREW_WALK_SPEED} from './pace.js';
+import {CURTIS_CAT} from './curtis-cat-encounter.js';
 import {CURTIS_COFFEE} from './curtis-coffee.js';
 import {loungeWorldPose} from './lounge-conversation.js';
 
@@ -416,6 +417,12 @@ export class CurtisRoutine {
   beginVisit(){
     this.active=true;this.visits++;this.age=0;this.passOffset=0;this.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};
     this.climbTo(1,{enter:true});
+    if(this.visits===2){
+      this.aisleTo(CURTIS_CAT.x,CURTIS_CAT.floor);
+      this.walk(CURTIS_CAT.x,FLOORS[CURTIS_CAT.floor],CURTIS_CAT.z);
+      this.hold('catEncounter',CURTIS_CAT.wait);
+      this.walk(CURTIS_CAT.x,FLOORS[CURTIS_CAT.floor],curtisWalkway(CURTIS_CAT.x,CURTIS_CAT.floor));
+    }
     if(this.random()<.5){this.lounge();this.coffee();}else{this.coffee();this.lounge();}
     this.changeDeck(1,0,CURTIS.roomX);this.aisleTo(CURTIS.roomX,0);
     // The rear room has an open portal and a raised 11 cm metal floor.

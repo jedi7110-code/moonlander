@@ -18,7 +18,7 @@ export class CabinMouseChase {
   canReact(cat){
     const m=cat.motion;
     // (not on the stair tower: the chase takes over her plan on a floor only)
-    return !cat.bunkWake&&!cat.pendingMove&&!cat.playHost&&!m.onSofa&&!m.hop&&!m.portal&&!m.turn&&!m.onStairTrip?.()
+    return !cat.curtisEncounter?.requested&&!cat.curtisEncounter?.active&&!cat.bunkWake&&!cat.pendingMove&&!cat.playHost&&!m.onSofa&&!m.hop&&!m.portal&&!m.turn&&!m.onStairTrip?.()
       &&!m.waitingForCrew&&!m.waitingForDroid&&m.elevation===0&&Math.abs(m.z-CAT_PORT.walkZ)<.001
       &&cat.hunger>25&&cat.energy>20&&INTERRUPTIBLE.has(cat.mode);
   }

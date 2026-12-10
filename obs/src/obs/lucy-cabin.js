@@ -132,6 +132,11 @@ export function animateCabinLucy(root,options={}){
   }
   c.eyes.forEach(m=>m.visible=!closed);c.lids.forEach(m=>m.visible=closed);
   if(turn)c.turnRig.update(turn,{restore:false});
+  const fright=options.fright??0;
+  if(fright>0){
+    // Tense the tail in an arch while the approved crouch keeps all paws planted.
+    for(let i=1;i<=4;i++){const b=root.getObjectByName('tail'+i);if(b)b.rotation.x+=(i===1?-.5:.20)*fright;}
+  }
   root.updateMatrixWorld(true);
   c.groom.update((s.weights.Groom??0)>0,actionTime,{weight:s.weights.Groom??0});
 }

@@ -24,6 +24,7 @@ import {AirlockPassage} from './airlock.js';
 import {Sprout} from 'lucide';
 import {healthDisplay} from './health-display.js';
 import {DroidRoutine} from './droid-routine.js';
+import {createCurtisCatPreview} from './curtis-cat-preview.js';
 import {CurtisRoutine} from './curtis-routine.js';
 import {runDeferredPreparation} from './deferred-preparation.js';
 import {createPreparationScheduler} from './background-preparation.js';
@@ -166,7 +167,7 @@ function updateHUD(reopenCameraControls=false){
   if(!paused&&brain.isSeatedInLounge()&&LEISURE_LABELS[brain.leisure])$('milo-activity').textContent=words(...LEISURE_LABELS[brain.leisure]);
   if(!paused&&brain.loungeExit)$('milo-activity').textContent=words('ラウンジから立ち上がる','Getting up from the lounge');
   updateHealthHUD();updateNeedDetails();
-  const catStates={play:['マイロと遊んでいる','Playing with Milo'],joinPlay:['マイロのそばへ','Joining Milo'],sleep:['眠っている','Sleeping'],groom:['毛づくろい','Grooming'],look:['周りを見ている','Looking around'],stretch:['伸びをしている','Stretching'],prone:['伏せて休んでいる','Resting on belly'],follow:['マイロについて歩く','Following Milo'],eat:['食事中','Eating'],fetch:['餌のところへ','Going to the bowl'],walk:['船内を散歩中','Exploring']};
+  const catStates={curtisApproach:['カーティスのそばへ','Approaching Curtis'],curtisNotice:['カーティスの様子をうかがう','Watching Curtis'],curtisFear:['異変に気づいて怯える','Startled by Curtis'],curtisFlee:['カーティスから逃げる','Fleeing from Curtis'],curtisWatch:['離れて警戒している','Keeping a wary distance'],play:['マイロと遊んでいる','Playing with Milo'],joinPlay:['マイロのそばへ','Joining Milo'],sleep:['眠っている','Sleeping'],groom:['毛づくろい','Grooming'],look:['周りを見ている','Looking around'],stretch:['伸びをしている','Stretching'],prone:['伏せて休んでいる','Resting on belly'],follow:['マイロについて歩く','Following Milo'],eat:['食事中','Eating'],fetch:['餌のところへ','Going to the bowl'],walk:['船内を散歩中','Exploring']};
   const passage=cat.motion.portal;
   $('cat-activity').textContent=cat.motion.turnPose?words('向きを変えている','Turning around'):passage?words(...(passage.phase==='transit'?['壁裏を移動中','In wall passage']:['turnIn','open','enter','close'].includes(passage.phase)?['猫穴に入る','Entering passage']:['猫穴から出る','Leaving passage'])):words(...(catStates[cat.mode]??['立っている','Standing']));
   if(cat.bunkWake)$('cat-activity').textContent=cat.bunkWake.visit.phase==='sleeping'?words('マイロと眠っている','Sleeping with Milo'):words('マイロと目を覚ます','Waking up with Milo');
@@ -407,6 +408,8 @@ async function start(){
     });
     view.immersive=immersive;
     brain.catRoutine=cat;
+    const curtisCatPreview=createCurtisCatPreview({view,curtis,cat,actor,brain});
+    if(curtisCatPreview)openingMousePending=false;
     const loungeConversationPreview=new URLSearchParams(location.search).get('preview')==='lounge-conversation';
     let conversationPreviewStarted=false;
     const startConversationPreview=()=>{
@@ -468,9 +471,9 @@ async function start(){
     previous=performance.now();
     let firstVisibleFrame=true;
     function tick(now,xrFrame){
-      const frameDt=Math.max(0,(now-previous)/1000),dt=Math.min(frameDt,.05);previous=now;
+      const frameDt=Math.max(0,(now-previous)/1000),dt=Math.min(frameDt,.05)*(curtisCatPreview?.rate??1);previous=now;
       const visible=!exterior.open&&(immersive.active?immersive.visible:!document.hidden);
-      idleCamera.update(now,{blocked:immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});
+      idleCamera.update(now,{blocked:Boolean(curtisCatPreview)||immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});
       if(!paused&&visible&&!games.open){
         accumulator+=dt;
         if(view.catRun&&openingMousePending&&(cat.mouseChase.appearOpening(cat)||!brain.openingWake))openingMousePending=false;
@@ -481,7 +484,7 @@ async function start(){
           actor.waitingForDroid=droid.blocksCrew(actor,step);advanceCabinTraffic(actor,cat,step,droid);brain.update(step);droid.update(step);soundEvents.update(step,{actor,brain,droid,airlock,care,cat,curtis});for(let i=timers.length-1;i>=0;i--)if(timers[i].at<=elapsed){const timer=timers.splice(i,1)[0];timer.callback();}accumulator-=step;}
         if(pendingHQ&&brain.state==='reading'){pendingHQ=false;showMessage(line('hq'),'HQ');}
       }
-      if(visible){view.startupLighting?.update(paused||games.open||firstVisibleFrame?0:frameDt);startConversationPreview();feedback.update(dt,brain,actor,paused||games.open);view.render(dt,elapsed,actor,brain,cat,care,paused||games.open,airlock,xrFrame);firstVisibleFrame=false;if(!immersive.active)updateLoungeGamePrompt($('lounge-game-prompt'),brain,games.open,view);}
+      if(visible){view.startupLighting?.update(paused||games.open||firstVisibleFrame?0:frameDt);startConversationPreview();curtisCatPreview?.update();feedback.update(dt,brain,actor,paused||games.open);view.render(dt,elapsed,actor,brain,cat,care,paused||games.open,airlock,xrFrame);firstVisibleFrame=false;if(!immersive.active)updateLoungeGamePrompt($('lounge-game-prompt'),brain,games.open,view);}
       if(visible&&audio.enabled){
         const camera=immersive.active?view.renderer.xr.getCamera(view.camera):view.camera;
         audio.setViewListener(camera,view,immersive.active||Boolean(view.characterCamera?.active));

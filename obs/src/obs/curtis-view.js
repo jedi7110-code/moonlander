@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {createCurtis} from './curtis-model.js?v=print12';
 import {animateMilo} from './characters.js';
+import {updateMiloBandage} from './milo-bandage.js';
 import {poseHumanTrip} from './human-stair-gait.js';
 import {applyThighHands} from './seated-pose.js';
 import {applyCabinLadder} from './cabin-ladder.js';
@@ -47,6 +48,8 @@ export class CurtisView {
   }
   constructor(root,view){
     this.root=root;this.view=view;
+    root.userData.bandage.name='Curtis right forearm lunar injury bandage';
+    root.userData.bandage.visible=true;
     const {water}=root.userData.dining;
     for(const part of [water,water.userData.edge]){
       part.material=part.material.clone();part.material.color.set('#231007');part.material.opacity=1;part.material.transparent=false;
@@ -116,6 +119,15 @@ export class CurtisView {
       applyCabinLadder(root,{height:p.y,startHeight:s.enter?s.from.y+2:s.from.y,
         endHeight:s.leave?s.to.y+2:s.to.y,startYaw:s.enter?Math.PI:s.startYaw,startDepth:s.from.z,
         endYaw:s.enter?Math.PI/2:-Math.PI/2,endDepth:s.to.z});
+    }else if(s.kind==='catEncounter'){
+      const encounter=routine.catEncounter,reach=encounter?.reach??0;
+      // Face the cat in the front lane, including the deferred model's initial pose.
+      root.rotation.y+=Math.atan2(Math.sin(-root.rotation.y),Math.cos(-root.rotation.y))*(1-Math.exp(-5*dt));
+      root.userData.head.rotation.x=.20+(encounter?.fear??0)*.06;
+      root.userData.head.rotation.y=encounter?.phase==='flee'?-.35*THREE.MathUtils.smoothstep(encounter.age,0,1):0;
+      const rig=root.userData.arms.find(a=>a.side===-1);
+      rig.arm.rotation.x-=.65*reach;rig.elbow.rotation.x-=.35*reach;
+      root.userData.updateWristTwists?.();
     }else if(s.kind==='relax'){
       // Rest on the thighs; the visitor's seat is left of Milo and Lucy.
       if(!conversation)root.userData.head.rotation.y=.17*Math.sin(age*.16);
@@ -166,6 +178,10 @@ export class CurtisView {
     this.poseBlend??=new MiloPoseBlend(root);
     if(routine.poseSeam){routine.poseSeam=false;this.poseBlend.begin();}
     this.poseBlend.apply(dt,{detect:s.kind!=='climb'&&s.kind!=='stairs'});
+    // His moon injury is already dressed on arrival, independent of Milo's
+    // treatment timer. Refit after the ladder/hand corrections have finished.
+    root.userData.bandage.visible=true;
+    updateMiloBandage(root);
     root.visible=true;
     if(!coffee?.brewing){root.userData.dining.water.scale.y=1;root.userData.dining.water.visible=true;}
     if(this.view.ship.coffeeMug)this.view.ship.coffeeMug.visible=!coffee;

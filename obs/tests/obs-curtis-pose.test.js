@@ -58,6 +58,7 @@ test('visit poses use the real body rig, remain finite, and restore the parked m
           assert.ok(wrist.y<1.15,'hands stay below the chest while resting on the thighs');
         }
       }
+      assert.equal(root.userData.bandage.visible,true,`${step.kind}: the lunar injury stays dressed`);
       root.traverse(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite),`${step.kind}: ${node.name}`));
       if(step.kind==='coffee'){
         assert.equal(view.ship.coffeeMug.visible,false);assert.equal(root.userData.dining.mug.visible,true);
@@ -97,4 +98,35 @@ test('coffee keeps the same cup and grip through extraction, drinking and return
     const rim=root.userData.dining.mug.localToWorld(new Vector3(0,.067,-.043));assert.ok(rim.distanceTo(lip)<.007);
     sample(CURTIS_COFFEE.duration);assert.ok(root.userData.dining.mug.getWorldPosition(new Vector3()).distanceTo(visitor.cupHome)<1e-8);
   }finally{visitor.dispose();}
+});
+
+
+test('Curtis faces the approaching cat and lowers his reaching hand toward her',()=>{
+  const root=createMilo(new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()}));
+  const scene=new Scene();scene.add(root);
+  const visitor=new CurtisView(root,{scene,ship:{coffeeMug:new Object3D()},width:1200,height:800});visitor.toon={update(){},dispose(){}};
+  visitor.poseBlend={apply(){return false;},begin(){},reset(){}};
+  const routine=new CurtisRoutine();routine.active=true;routine.visits=2;routine.position={x:4.1,y:3.392,z:1.52};routine.hold('catEncounter',240);
+  root.rotation.y=Math.PI;
+  routine.catEncounter={phase:'notice',reach:0,fear:0,age:0};
+  for(let i=0;i<120;i++)visitor.render(routine,1/60);
+  const arm=root.userData.arms.find(a=>a.side===-1),rest=arm.hand.getWorldPosition(new Vector3());
+  routine.catEncounter.reach=1;visitor.render(routine,1/60);
+  const reaching=arm.hand.getWorldPosition(new Vector3());
+  assert.ok(Math.cos(root.rotation.y)>.999,'face toward the front lane, not the back wall');
+  assert.ok(reaching.z>rest.z+.15,'hand reaches toward the cat');
+  assert.ok(reaching.y<routine.position.y+1.3,'hand remains low');
+  const {bodySkin:skin,bandage}=root.userData;
+  assert.equal(bandage.visible,true,'the bandage stays on while reaching for Lucy');
+  root.updateMatrixWorld(true);skin.skeleton.update();
+  for(let i=0;i<bandage.geometry.attributes.position.count;i++){
+    const j=bandage.userData.skinVertices[i];
+    assert.ok(skin.geometry.attributes.position.getX(j)<0,'the dressing is on his right arm');
+    const surface=skin.getVertexPosition(j,new Vector3()).applyMatrix4(skin.matrixWorld);
+    const cloth=bandage.getVertexPosition(i,new Vector3()).applyMatrix4(bandage.matrixWorld);
+    const gap=cloth.distanceTo(surface);
+    assert.ok(gap>.001&&gap<.003,`gauze follows the arm within 1–3 mm: ${gap}`);
+  }
+  root.traverse(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite),node.name));
+  visitor.dispose();
 });

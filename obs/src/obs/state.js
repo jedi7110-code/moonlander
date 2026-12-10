@@ -6,6 +6,7 @@ import {APPROVED_RESTS,approvedRestRelease} from './cat-approved-rest.js';
 import {BUNK_PHASE_SECONDS} from './bunk-visit.js';
 import {actorWalkway,LOUNGE_TABLE_PASSAGE} from './cabin-walkway.js';
 import {worldActor,nextActor,CAT_CLEARANCE} from './curtis-traffic.js';
+import {CurtisCatEncounter} from './curtis-cat-encounter.js';
 import {CabinMouseChase} from './mouse-chase.js';
 import {humanTripDistance,humanTripStride} from './human-stair-gait.js';
 import {MiloWalker} from './milo-gait.js';
@@ -835,6 +836,7 @@ export class CatRoutine {
     this.hunger=this.between(48,90);this.energy=this.between(35,80);this.groomNeed=this.between(20,80);this.curiosity=this.between(30,90);
     this.rest('sleep',this.between(8,16));this.companion=null;this.followLeft=0;this.retargetIn=0;
     this.bunkWake=null;
+    this.curtisEncounter=new CurtisCatEncounter();
     this.mouseChase=mouseChase?new CabinMouseChase({random}):null;
   }
   beginBunkWake(visit){
@@ -867,7 +869,7 @@ export class CatRoutine {
   }
   between(min,max){return min+(max-min)*this.random();}
   get poseYaw(){return this.motion.turns?(this.motion.turnPose?.yaw??this.motion.heading):!this.motion.busy&&CAT_FREE_REST_MODES.has(this.mode)?this.restYaw:this.motion.laneYaw;}
-  canPlayLounge(){return !this.mouseChase?.controlled&&this.motion.floor===CAT_SOFA.floor&&!this.motion.portal&&!this.motion.hop&&this.hunger>35&&this.energy>25&&this.mode!=='fetch'&&!this.pendingMove&&Math.abs(this.motion.x-CAT_SOFA.seatX)<220;}
+  canPlayLounge(){return !this.curtisEncounter.requested&&!this.curtisEncounter.active&&!this.mouseChase?.controlled&&this.motion.floor===CAT_SOFA.floor&&!this.motion.portal&&!this.motion.hop&&this.hunger>35&&this.energy>25&&this.mode!=='fetch'&&!this.pendingMove&&Math.abs(this.motion.x-CAT_SOFA.seatX)<220;}
   inviteLounge(brain){
     this.playHost=brain;
     this.depart(()=>{
@@ -927,6 +929,7 @@ export class CatRoutine {
   update(dt,actor=null,droid=null){
     if(dt<=0)return;
     this.companion=actor;
+    if(this.curtisEncounter.update(dt,this,actor,droid))return;
     const chasing=this.mouseChase?.update(dt,this);
     // (the faster pace belongs to following alone, whichever way following ended)
     if(this.mode!=='follow')this.motion.walkSpeed=CAT_WALK_SPEED;
@@ -1009,7 +1012,7 @@ export class CatRoutine {
     if(this.mode==='eat')this.groomNeed=Math.min(100,this.groomNeed+25);
     this.choose();
   }
-  fetch(){if(this.care.catBowlFilling){this.waitForDroidFood=true;return;}if(this.mode==='fetch'||this.pendingMove?.kind==='fetch')return;this.depart(()=>{this.mode='fetch';this.modeTime=0;this.motion.walkSpeed=CAT_WALK_SPEED;this.motion.goTo({floor:CAT_BOWL.floor,x:CAT_BOWL.approachX,z:CAT_BOWL.depth},()=>{if(this.care.eatCatFood()){this.motion.facing=-1;this.hunger=100;this.rest('eat',8);}else this.rest(this.groomAvailable?'groom':'look',4);});},'fetch');}
+  fetch(){if(this.curtisEncounter.active||this.curtisEncounter.requested){this.curtisEncounter.feedAfter=true;return;}if(this.care.catBowlFilling){this.waitForDroidFood=true;return;}if(this.mode==='fetch'||this.pendingMove?.kind==='fetch')return;this.depart(()=>{this.mode='fetch';this.modeTime=0;this.motion.walkSpeed=CAT_WALK_SPEED;this.motion.goTo({floor:CAT_BOWL.floor,x:CAT_BOWL.approachX,z:CAT_BOWL.depth},()=>{if(this.care.eatCatFood()){this.motion.facing=-1;this.hunger=100;this.rest('eat',8);}else this.rest(this.groomAvailable?'groom':'look',4);});},'fetch');}
 }
 
 export function currentAction(brain){return brain.bathroom?.id??brain.reclineExit?.id??(brain.hatchRepair?brain.cur?.id:brain.smokingVisit?(brain.smokingVisit.seated?'lounge':'smoking'):brain.bunkVisit?'bunk':brain.gymVisit?'gym':brain.loungeEntry||brain.loungeStow||brain.loungeExit||brain.state==='playingGame'?'lounge':['reading','orderingSupply'].includes(brain.state)?'console':brain.state==='performing'?brain.cur?.id:null);}

@@ -57,7 +57,7 @@ export function createLucy(gltf,{random=Math.random}={}){
   return root;
 }
 
-export function animateLucy(root,{time=0,dt=null,moving=false,facing=1,yaw=null,headingControlled=false,mode='look',walkDistance=0,passage=null,hop=null,actionTime=0,remaining=Infinity,playRelease=null}){
+export function animateLucy(root,{time=0,dt=null,moving=false,facing=1,yaw=null,headingControlled=false,mode='look',walkDistance=0,passage=null,hop=null,actionTime=0,remaining=Infinity,playRelease=null,fright=0}){
   const s=root.userData;
   dt=dt===null?(s.lastTime===null?0:THREE.MathUtils.clamp(time-s.lastTime,0,.1)):THREE.MathUtils.clamp(dt,0,.1);
   s.lastTime=time;
@@ -76,6 +76,7 @@ export function animateLucy(root,{time=0,dt=null,moving=false,facing=1,yaw=null,
       weights.Sit=weights.Play*release;weights.Play*=1-release;
     }
   }
+  if(quiet&&fright>0)weights.Crouch=.85*fright;
   if(passage)weights.Crouch=.55*passage.crouch;
   if(hop){
     const t=THREE.MathUtils.clamp(hop.age/hop.duration,0,1);
@@ -89,6 +90,7 @@ export function animateLucy(root,{time=0,dt=null,moving=false,facing=1,yaw=null,
   for(const [name,action]of Object.entries(s.actions)){
     action.setEffectiveWeight(weights[name]??0);
     action.time=TAIL_POSES.includes(name)?((travel/LUCY.stride*LUCY.cycle)%LUCY.cycle+LUCY.cycle)%LUCY.cycle:
+      name==='Crouch'&&fright>0?.5:
       name==='Idle'?time%action.getClip().duration:
       name==='Play'&&playRelease?(actionTime-playRelease.age)%action.getClip().duration:
       actionTime%action.getClip().duration;
@@ -105,7 +107,7 @@ export function animateLucy(root,{time=0,dt=null,moving=false,facing=1,yaw=null,
     if(s.initialized)rotation.slerp(bone.quaternion,tailBlend);else rotation.copy(bone.quaternion);
     bone.quaternion.copy(rotation);
   });
-  const blink=Math.max(weights.Sleep,Math.pow(Math.max(0,Math.sin(time*1.1)),32)*.94);
+  const blink=Math.max(weights.Sleep,Math.pow(Math.max(0,Math.sin(time*1.1)),32)*.94)*(1-fright);
   s.model.traverse(mesh=>{
     const index=mesh.morphTargetDictionary?.Blink;if(index!==undefined)mesh.morphTargetInfluences[index]=blink;
     const face=mesh.morphTargetDictionary?.FaceRefine;
