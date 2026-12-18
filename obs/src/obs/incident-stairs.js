@@ -1,12 +1,12 @@
 import {animateMilo} from './characters.js';
 import {poseHumanTrip,humanTripDistance} from './human-stair-gait.js';
 
-// The pursuit keeps moving for a few strides after the last riser. Blending
+// One step clears the exit before the player takes over. Blending
 // to the cabin gait lets both boots travel with the pelvis beyond the last
 // scheduled stair footprint, instead of stretching back toward the landing.
-export function posePursuitStairs(milo,{trip,at,entry},time,moving,health){
+export function posePursuitStairs(milo,{trip,at,entry,exit},time,moving,health){
   const lane=trip.frame(at);
-  const turn=Math.min(1,Math.max(0,(at-trip.length-2.46)/.79));
+  const turn=Math.min(1,Math.max(0,(at-trip.length)/(exit-trip.length)));
   const yaw=lane.yaw+trip.side*Math.PI*turn*turn*(3-2*turn);
   milo.position.set(lane.x,lane.y,lane.z);
   milo.rotation.set(0,yaw,0);

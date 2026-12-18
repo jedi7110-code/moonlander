@@ -414,17 +414,30 @@ export class CurtisRoutine {
     this.hold('coffee',CURTIS_COFFEE.duration,{yaw:Math.PI});
     this.walk(CURTIS.coffeeX,FLOORS[1],CABIN_AISLE.crewZ);
   }
-  beginVisit({catVisit}={}){
+  riseForIncident(){
+    // Keep the normal rise from the cushion. Walk from the end of that
+    // motion to the first film mark. On cancellation rejoin the old path.
+    const [seat,stand]=this.steps;
+    const rest=this.steps.splice(2);
+    seat.duration=this.age;stand.painAt=.75;
+    this.walk(CURTIS_CAT.x,FLOORS[1],CURTIS_CAT.z);
+    this.hold('incident',CURTIS_CAT.wait);
+    this.add('walk',stand.to);
+    this.steps.push(...rest);
+  }
+  beginVisit({catVisit=false,incident}={}){
     this.active=true;this.visits++;this.age=0;this.passOffset=0;this.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};
     this.climbTo(1,{enter:true});
-    // One draw per visit. A disinterested Lucy leaves no waiting stop.
-    if(this.visits>=2&&(catVisit??(this.random()<CURTIS_CAT.interest))){
+    // Only the standalone cat preview uses the original aisle encounter.
+    const gather=this.visits>=2&&!catVisit&&(incident??(this.random()<CURTIS_CAT.chance));
+    if(this.visits>=2&&catVisit){
       this.aisleTo(CURTIS_CAT.x,CURTIS_CAT.floor);
       this.walk(CURTIS_CAT.x,FLOORS[CURTIS_CAT.floor],CURTIS_CAT.z);
       this.hold('catEncounter',CURTIS_CAT.wait);
       this.walk(CURTIS_CAT.x,FLOORS[CURTIS_CAT.floor],curtisWalkway(CURTIS_CAT.x,CURTIS_CAT.floor));
     }
     if(this.random()<.5){this.lounge();this.coffee();}else{this.coffee();this.lounge();}
+    if(gather)this.steps.find(s=>s.kind==='relax').gather=true;
     this.changeDeck(1,0,CURTIS.roomX);this.aisleTo(CURTIS.roomX,0);
     // The rear room has an open portal and a raised 11 cm metal floor.
     this.walk(CURTIS.roomX,FLOORS[0],-1.30);
@@ -438,7 +451,7 @@ export class CurtisRoutine {
     // Schedule on the simulation clock, with both hands free. No random
     // draws in render, and no extra stop in the aisle or on the stairs.
     for(const step of this.steps){
-      if(step.kind!=='relax'&&step.kind!=='window')continue;
+      if(step.gather||(step.kind!=='relax'&&step.kind!=='window'))continue;
       if(this.random()<(step.kind==='relax' ? .45 : .25))step.painAt=this.range([3,step.duration-6]);
     }
   }
@@ -471,7 +484,10 @@ export class CurtisRoutine {
     if(s?.type==='depth')next.z+=Math.sign(s.z-m.z)*Math.min(Math.abs(s.z-m.z),m.walkSpeed*.022*dt);
     // Reserve a sofa landing before a jump starts; a jump in progress has priority.
     // (planned: not while he stands waiting for her himself: then she goes first)
-    if(m.hop?.phase==='prepare'&&!m.hop.started&&close(p,this.trafficPosition,1.4)&&!(this.planned&&this.waiting&&!this.gait))return true;
+    // From the adjacent cushion Lucy jumps outwards. Even the nearest end
+    // of the jump is 66 cm to his right while he stays seated for her.
+    const seatedForLucy=this.step?.kind==='relax'&&this.catEncounter?.story?.gathering&&m.hop&&!m.hop.up;
+    if(!seatedForLucy&&m.hop?.phase==='prepare'&&!m.hop.started&&close(p,this.trafficPosition,1.4)&&!(this.planned&&this.waiting&&!this.gait))return true;
     if(m.crossing&&!m.crossing.active&&Math.abs(p.y-this.position.y)<.8&&Math.abs(p.x-this.position.x)<CAT_CLEARANCE+.06)return true;
     if(approaches(p,next,this.trafficPosition,CAT_CLEARANCE))return true;
     // (planned: also where his walk still goes before it can stop, as for the crew)

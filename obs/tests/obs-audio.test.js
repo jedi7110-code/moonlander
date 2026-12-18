@@ -73,10 +73,14 @@ test('actual discharge starts one synchronized alarm until Curtis falls, without
     tick({spray:true});
     for(let i=0;i<15;i++)tick({spray:true});
     assert.ok(fight.jet);assert.equal(audio.loops.get(key),voice);
-    for(let i=0;i<850&&fight.floor===1;i++)tick({left:true});
+    // Allow for the lead from the spray and slower pursuit through both flights.
+    for(let i=0;i<20*60&&fight.floor===1;i++)tick({left:true});
     assert.equal(fight.floor,2);assert.equal(audio.loops.get(key),voice);assert.equal(environment.fault,null);
     fight.hits=MAX_HP.curtis-1;
-    for(let i=0;i<100&&fight.curtisLife;i++)tick({attack:fight.gap<2.6});
+    // Milo can now reach the landing several seconds ahead of Curtis.
+    for(let i=0;i<10*60&&fight.curtisStairs;i++)tick();
+    assert.ok(!fight.curtisStairs);
+    for(let i=0;i<4*60&&fight.curtisLife;i++)tick({attack:fight.gap<2.6});
     assert.equal(fight.result,'defeated');assert.ok(voice.stopping);assert.equal(lights.fault,false);
     for(let i=0;i<80;i++)tick();
     assert.equal(lights.amount.value,0);assert.equal(audio.loops.size,0);
@@ -1366,4 +1370,50 @@ test('the extinguisher hiss loops once during a hold and stops on release or mut
   audio.audible=false;sound.syncSpray(true);
   assert.ok(hoses()[1].stopped);
   sound.stop();
+});
+
+test('pursuit remains audible on the approach, both flights, turn and exit, independent of Milo',()=>{
+  for(const fps of [30,60,120])for(const up of [false,true]){
+    const ctx=context(),calls=[];
+    ctx.createBuffer=(_,length,rate)=>({seconds:length/rate,copyToChannel(samples){
+      assert.ok(samples.every(Number.isFinite)&&samples.some(s=>Math.abs(s)>.08));
+    }});
+    const audio={context:ctx,audible:true,loadDeferred:async()=>{},master:{},
+      play(id,options){assert.equal(id,'incidentVoices');calls.push(options);return {ended:true};}};
+    const sound=incidentAudio(audio,()=>0);
+    const f=new CabinFight({x:0,y:-30,z:0});
+    if(up)Object.assign(f,{floor:2,side:-1,curtisX:-3});
+    const steps=[],dt=1/fps;
+    for(let i=0;i<32*fps;i++){
+      const previous=f.stride,route=f.curtisStairs,n=ctx.created.length;
+      f.update(dt,{left:!up,right:up});
+      sound.syncPursuit(f,previous,route);
+      if(!route)continue;
+      const {trip,chaser}=route;
+      for(const node of ctx.created.slice(n))if(node.started){
+        const flight=trip.flights.findIndex(a=>chaser>=a.t0&&chaser<a.t1);
+        steps.push({at:f.time,flight,turn:trip.betweenFlights(chaser)&&flight<0,
+          approach:chaser<0,player:!!f.stairs,length:node.buffer.seconds,pitch:node.playbackRate.value});
+        node.onended();
+      }
+      if(!f.curtisStairs)break;
+    }
+    assert.ok(steps.some(s=>s.player&&s.approach));
+    assert.ok(steps.some(s=>s.turn));
+    assert.ok(steps.some(s=>!s.player));
+    for(const flight of [0,1]){
+      const strikes=steps.filter(s=>s.flight===flight);
+      assert.ok(strikes.length>=4);
+      assert.ok(strikes.some(s=>s.pitch<1)&&strikes.some(s=>s.pitch>1));
+      assert.ok(strikes.every(s=>Math.abs(s.length-(up?.31:.36))<.001));
+    }
+    assert.ok(calls.length>=2&&calls.every(c=>c.rate<.91&&c.volume>0&&c.volume<1));
+    assert.notEqual(calls[0].offset,calls[1].offset);
+    const before=ctx.created.length;
+    sound.syncPursuit(f,f.stride,null);
+    audio.audible=false;sound.syncPursuit(f,f.stride-1,null);
+    audio.audible=true;f.life=0;sound.syncPursuit(f,f.stride-1,null);
+    assert.equal(ctx.created.length,before);
+    sound.stop();
+  }
 });

@@ -479,6 +479,11 @@ export class ObservationView {
       this.milo.position.x=pose.x;this.milo.position.z=pose.z;
     }
     const miloPose={stationStep:step,gait:actor.planned?actor.walkPose:undefined,moving:actor.busy&&!actor.climbing,waiting:actor.waitingForVisitor||actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForStairs||Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:positionX(actor.walkDistance)-positionX(0),action,time,shipHour:brain.hour,dt:paused?0:dt,actionTime:step?step.time:actionTime,actionDuration:step?step.duration:brain.curDurSec,callingTime:brain.state==='knocking'?brain.knockT:null,health:brain.health,bathroom,diningDocks:this.ship.diningDocks[action],conversation:brain.isSeatedInLounge()&&brain.leisure==='conversation'?brain.loungeCompanion:null,leisure:brain.loungeStow?.leisure??brain.loungeExit?.leisure??(brain.state==='performing'||brain.loungeEntry?brain.leisure:null),catReady:catRoutine.mode==='play',loungeDocks:this.ship.loungeProps,loungeStow:brain.loungeStow,loungeExit:brain.loungeExit,gymVisit:brain.gymVisit,loungeEntry:brain.loungeEntry,reclineExit:brain.reclineExit,bunkVisit:brain.bunkVisit,smokingVisit:brain.smokingVisit,hatchRepair:brain.hatchRepair};
+    if(this.incident?.gathering&&this.incident.walking&&!actor.busy){
+      miloPose.gait=this.incident.retreatGait;
+      miloPose.walkYaw=Math.PI/2;
+      miloPose.waiting=!miloPose.gait;
+    }
     // On a stair trip the cabin walk carries Milo up to the stairs and away
     // from them; the stair walk places the body and legs at the flights.
     if(stairTrip&&!brain.grooming)poseHumanTrip(this.milo,stairTrip.trip,stairTrip.t,time,{waiting:actor.stairWaiting,arrival:stairTrip.arrival,cabinPose:(walkDistance,walkStride)=>animateMilo(this.milo,{...miloPose,gait:undefined,waiting:miloPose.waiting||actor.stairWaiting,walkDistance,walkStride})});
@@ -542,7 +547,7 @@ export class ObservationView {
     if(action==='bunk')this.milo.position.z=THREE.MathUtils.lerp(.78,BUNK_BED.depth,reclineProgress(actionTime,brain.curDurSec,BUNK_BED.transition));
     if(brain.reclineExit?.id==='bunk')this.milo.position.z=THREE.MathUtils.lerp(.78,BUNK_BED.depth,reclineExitProgress(brain.reclineExit));
     if(brain.bunkVisit)this.milo.position.z=brain.bunkVisit.pose.depth;
-    updateTableLeisureProps(this.ship.loungeProps,this.milo.userData.leisure);
+    if(!this.incident?.fight)updateTableLeisureProps(this.ship.loungeProps,this.milo.userData.leisure);
     const grooming=brain.grooming;
     if(grooming){
       this.prepareGroomingMotion();
@@ -574,6 +579,14 @@ export class ObservationView {
     if(this.mode==='milo')this.targetCenter.copy(this.milo.position).add(new THREE.Vector3(0,.9,0));
     if(this.mode==='cat')this.targetCenter.copy(this.cat.position).add(new THREE.Vector3(0,.37*this.cat.scale.y,0));
     if(this.mode==='droid')this.targetCenter.copy(this.droidService.actorRoot.position).add(new THREE.Vector3(0,.9,0));
+    // Frame the arrivals and the rise before the first close-up.
+    if(this.incident?.gathering&&!this.immersive?.active&&
+        actor.floor===1&&catMotion.floor===1&&Math.abs(this.milo.position.x-4.1)<3&&Math.abs(this.cat.position.x-4.1)<3){
+      if(this.mode!=='manual')this.setMode('manual');
+      this.targetCenter.set(4.35,4.25,.8);
+      this.targetHeight=Math.max(3.15,7*this.height/this.width);
+      this.zoom=this.fitHeight/this.targetHeight;
+    }
     const lerp=1-Math.exp(-dt*5);this.center.lerp(this.targetCenter,lerp);this.viewHeight=THREE.MathUtils.lerp(this.viewHeight,this.targetHeight,lerp);
     this.characterCamera?.update(dt,{actor,brain,catRoutine});this.setFrustum();
     // Late ladder/medical fitting must reach the bandage before GPU upload.

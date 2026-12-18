@@ -177,7 +177,7 @@ function buildSchedule(path,walk=null){
     return (lo+hi)/2;
   };
   const blocks=order.map(f=>{
-    const block=[],dx=f.sign*path.direction,yaw=Math.atan2(dx,0),z=f.a[2]-dx*G.lane;
+    const block=[],dx=f.sign*path.direction,yaw=Math.atan2(dx,0),z=f.a[2]-dx*(path.lane??G.lane);
     // going up, the floor steps before the first riser are left to the even
     // approach below (no forced step against the riser, which would make one
     // quick, long step onto the stair)

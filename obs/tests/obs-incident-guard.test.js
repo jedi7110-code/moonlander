@@ -37,7 +37,8 @@ test('Milo veers around the droid, Curtis must stop, hit it once, and resume pur
 
 test('a burst can interrupt the windup without breaking the droid early',()=>{
   const f=new CabinFight();
-  for(let i=0;i<200&&!f.smash;i++)f.update(1/60,{left:true});
+  // Backpedal to stay in hose range. Running now opens a much larger gap.
+  for(let i=0;i<260&&!f.smash;i++)f.update(1/60,{left:true,shift:true});
   assert.ok(f.smash>0);for(let i=0;i<45;i++)f.update(1/60,{spray:true});
   assert.equal(f.smash,0);assert.equal(f.brokenAt,Infinity);
   for(let i=0;i<280&&f.brokenAt===Infinity;i++)f.update(1/60);
@@ -56,7 +57,7 @@ test('the actual service rig breaks, clears the bunk, settles on the deck and re
   }
   try{
     const start=bounds(f);assert.ok(start.max.z<1.7&&start.max.y>DECK_Y+1.67);
-    for(let i=0;i<240;i++){
+    for(let i=0;i<360&&f.wreckAge<1.2;i++){
       f.update(1/60,{left:true});
       if(f.wreckAge>=0&&f.wreckAge<=1.2){
         const box=bounds(f);

@@ -69,7 +69,7 @@ export async function loadMiloBody(url=`${import.meta.env?.BASE_URL??'/obs/'}ass
   const base=import.meta.env?.BASE_URL??'/obs/',loader=typeof document!=='undefined'?new THREE.TextureLoader():null;
   const prints=loader?Promise.all(['tattoo-cosmo-atomic-bold.webp','tattoo-cat-red.webp','tshirt-back-print.webp','tattoo-right-upper.webp'].map(name=>loader.loadAsync(`${base}assets/obs/milo/${name}`))):null;
   prints?.catch(()=>{});
-  const response=await fetch(url);if(!response.ok)throw new Error('Milo body could not be loaded');
+  const response=await fetch(url);if(!response.ok)throw Object.assign(new Error('Milo body could not be loaded'),{assetName:url.split('/').at(-1),status:response.status});
   const data=await response.json();
   if(prints){
     const maps=await prints;

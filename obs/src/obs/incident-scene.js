@@ -27,16 +27,22 @@ function cameraCut(view,cast,frame,t,fight){
   if(fight){
     if(fight.stairs){
       const {trip,at,chaser}=fight.stairs;
-      const a=trip.frame(at),b=trip.frame(chaser);
-      const w=ease(0,2,at)*(1-ease(trip.length-2,trip.length,chaser));
+      // Follow Milo around the bend and back out, even if Curtis is a deck behind.
+      const a=trip.frame(at),b=trip.frame(Math.max(chaser,at-6.8));
+      const exit=ease(trip.exitStart,trip.length,at),w=ease(0,2,at)*(1-exit);
+      const span=Math.min(6.8,fight.gap);
       const target=v((a.x+b.x)/2,(a.y+b.y)/2+1.29,1.4-.7*w);
+      target.lerp(v(a.x+trip.side*span*.49,a.y+1.29,1.4),exit);
+      const width=THREE.MathUtils.lerp(Math.abs(a.x-b.x),span,exit);
       return shot(target,v(.18,.67*w-.43,6.6+3.5*w),3.47+2.25*w,
-        Math.max(4.24,Math.abs(a.x-b.x)+1.85+2.05*w));
+        Math.max(4.24,width+1.85+2.05*w));
     }
     const span=Math.min(6.8,fight.gap);
     const around=view.reducedMotion?0:fight.dodge;
-    const shock=ease(0,.035,fight.wreckAge)*(1-ease(.035,.29,fight.wreckAge));
-    const shake=view.reducedMotion?0:Math.sin(75*t)*(.027*(ease(.38,.59,fight.hurt)+ease(.66,.9,fight.stun))+.086*shock);
+    const age=Math.min(...[fight.wreckAge,fight.tableAge].filter(a=>a>=0));
+    const shock=ease(0,.035,age)*(1-ease(.035,.29,age));
+    const thud=Math.max(0,1-(fight.time-(fight.thudAt??-1))/.145)*(1-ease(3,7,span));
+    const shake=view.reducedMotion?0:Math.sin(75*t)*(.027*(ease(.38,.59,fight.hurt)+ease(.66,.9,fight.stun))+.086*shock+.031*thud);
     const fallen=ease(0,.86,fight.fall),back=fallen*(fight.life===0?.82:.06);
     return shot(v(fight.miloX+fight.side*(span*.49-back),fight.y+1.29+shake-.17*fallen,1.4),
       v(.18-1.34*around,-.43+2.22*around+1.25*fallen,6.6),3.47+1.47*around+.55*fallen,
@@ -168,7 +174,9 @@ export async function createIncidentScene({view,incident,audio,words,setPause,is
   }
   return {resetInput,
     step(dt){
+      const f=incident.fight,previous=f?.stride,route=f?.curtisStairs;
       incident.tick(dt,input,sound.play);input.attack=false;
+      if(f)sound.syncPursuit(f,previous,route);
       sound.syncSpray(incident.fight?.jet);
       if(!incident.fight)sound.syncChange(incident.time-VOICE_CHANGE_AT);
     },

@@ -156,7 +156,7 @@ function updateHUD(reopenCameraControls=false){
   $('milo-mood').textContent=t('mood_'+brain.mood);
   $('milo-activity').textContent=games.open?games.title:paused?words('一時停止','Paused'):actor.waitingForDroid?words('ハシゴの空き待ち','Waiting beside the ladder'):actor.waitingForHatch?words('船内ハッチの開放待ち','Waiting for inner hatch'):brain.gamePending?words('ゲームをしにラウンジへ','Going to the lounge to play'):currentAction(brain)==='gym'?words('ジムで運動中','Exercising in the gym'):currentAction(brain)==='medical'?(brain.health.treatment?words('医療区画で治療中','Treatment in progress'):words('医療区画で健診中','Checkup in progress')):brain.state==='orderingSupply'?words('コンソールで配送を依頼中','Ordering supplies at console'):brain.actStation?stationName(brain.actStation)+(actor.busy?words('へ移動中',' / en route'):['eva','airlock','innerHatch'].includes(brain.actStation)?words('を点検中',' / inspecting'):words('で過ごしている',' / occupied')):t('state_'+brain.actKey);
   if(brain.openingWake)$('milo-activity').textContent=brain.bunkVisit?.phase==='sleeping'?words('ルーシーと眠っている','Sleeping with Lucy'):words('ルーシーと目を覚ます','Waking up with Lucy');
-  if(!paused&&view?.incident?.walking)$('milo-activity').textContent=words('カーティスのそばへ','Approaching Curtis');
+  if(!paused&&view?.incident?.walking)$('milo-activity').textContent=actor.busy?words('カーティスのそばへ','Approaching Curtis'):words('カーティスを見守る','Watching Curtis');
   if(!paused&&brain.grooming)$('milo-activity').textContent=words(brain.grooming.pose.label,'Cutting hair and shaving at the washbasin');
   if(!paused&&brain.smokingVisit)$('milo-activity').textContent=words(brain.smokingVisit.pose.gesture?.label??'灰皿の前へ移動する','Taking a smoke break');
   if(!paused&&brain.hatchRepair)$('milo-activity').textContent=words(...HATCH_REPAIR_LABELS[brain.hatchRepair.phase]);
@@ -485,7 +485,7 @@ async function start(){
     function tick(now,xrFrame){
       const frameDt=Math.max(0,(now-previous)/1000),dt=Math.min(frameDt,.05)*(curtisCatPreview?.rate??1);previous=now;
       const visible=!exterior.open&&(immersive.active?immersive.visible:!document.hidden);
-      idleCamera.update(now,{blocked:Boolean(curtisCatPreview||incident?.active)||immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});
+      idleCamera.update(now,{blocked:Boolean(curtisCatPreview||incident?.gathering||incident?.active)||immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});
       if(!paused&&visible&&!games.open){
         accumulator+=dt;
         if(view.catRun&&openingMousePending&&(cat.mouseChase.appearOpening(cat)||!brain.openingWake))openingMousePending=false;
@@ -529,7 +529,16 @@ async function start(){
     ],{cancelled:()=>view.disposed,canPrepare:()=>!document.hidden&&!exterior.open&&!games.open&&!immersive.active&&(view.startupLighting.waiting||view.startupLighting.done)})
       .then(done=>{if(done)document.documentElement.dataset.cabinDeferredReadyMs=performance.now().toFixed(1);})
       .catch(error=>console.warn('Optional cabin preparation unavailable.',error));
-  }catch(error){console.error(error);exterior.hostReady();$('space-boot').hidden=true;$('loading').hidden=true;$('obs-error').hidden=false;$('obs-error').textContent=words('船内映像を開けませんでした。WebGLが有効なブラウザで再読み込みしてください。','The habitat view could not load. Reload in a browser with WebGL enabled.');}
+  }catch(error){
+    console.error(error);exterior.hostReady();$('space-boot').hidden=true;$('loading').hidden=true;
+    const alert=$('obs-error');alert.hidden=false;
+    if(error?.assetName){
+      const status=error.status?' (HTTP '+error.status+')':'';
+      alert.textContent=words('船内データを読み込めませんでした。','Could not load cabin data. ')+error.assetName+status;
+    }else if(/WebGL/i.test(error?.message)){
+      alert.textContent=words('WebGLを初期化できませんでした。ブラウザの設定をご確認ください。','WebGL could not start. Check your browser settings.');
+    }else alert.textContent=words('船内映像を開けませんでした。ページを再読み込みしてください。','The habitat view could not load. Reload the page.');
+  }
 }
 $('ship-view').addEventListener('webglcontextlost',event=>{event.preventDefault();setPause(true);$('obs-error').hidden=false;$('obs-error').textContent=words('映像接続が中断されました。ページを再読み込みしてください。','Graphics connection interrupted. Please reload the page.');});
 window.addEventListener('pagehide',event=>{audio.pause(true);if(!event.persisted){unbindAudioGestures();exterior.dispose();unbindStartupLighting?.();unbindIdleCamera?.();games.dispose();view?.dispose();audio.dispose();}});

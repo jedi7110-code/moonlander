@@ -29,8 +29,8 @@ export function createCurtisCatPreview({view,curtis,cat,actor,brain}){
     Object.assign(cat.motion,{floor:CURTIS_CAT.floor,y:FLOORS[CURTIS_CAT.floor].y,x:700+6.1/.022,z:CAT_PORT.walkZ,
       queue:[],onArrive:null,destination:null,onDestination:null,turn:null,onSofa:false,elevation:0,hop:null,portal:null,heading:-Math.PI/2});
     delete cat.motion.pendingHeading;
-    curtis.steps=[];curtis.visits=1;curtis.beginVisit({catVisit:!pain});
-    curtis.steps.splice(0,curtis.steps.findIndex(s=>s.kind===(pain?'relax':'catEncounter')));
+    curtis.steps=[];curtis.visits=1;curtis.beginVisit({catVisit:!pain&&!incident,incident});
+    curtis.steps.splice(0,curtis.steps.findIndex(s=>s.kind===(pain||incident?'relax':'catEncounter')));
     curtis.position={...curtis.step.from};curtis.age=0;curtis.yaw=0;curtis.gait=null;curtis.turn=null;curtis.passOffset=0;curtis.ladderClaim=false;
     view.curtis.root.rotation.y=0;
     view.setMode('manual');
@@ -41,8 +41,8 @@ export function createCurtisCatPreview({view,curtis,cat,actor,brain}){
       view.viewHeight=view.targetHeight=Math.max(1.96,1.6*view.height/view.width);
       view.zoom=view.fitHeight/view.viewHeight;return;
     }
-    view.center.set(incident?3.86:5.1,4.25,.8);view.targetCenter.copy(view.center);
-    view.viewHeight=view.targetHeight=incident?Math.max(3.1,5.56*view.height/view.width):4.6;view.zoom=view.fitHeight/view.viewHeight;
+    view.center.set(incident?4.15:5.1,4.25,.8);view.targetCenter.copy(view.center);
+    view.viewHeight=view.targetHeight=incident?Math.max(3.1,6.8*view.height/view.width):4.6;view.zoom=view.fitHeight/view.viewHeight;
   };
   replay.addEventListener('click',begin);
   void view.prepareCurtis().then(()=>{curtis.ready=true;}).catch(error=>{failed=true;status.textContent='場面を準備できませんでした';console.error(error);});

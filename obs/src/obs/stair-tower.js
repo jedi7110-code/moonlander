@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {box,rod,pipe,cylinder,batchStatic} from './materials.js';
-import {STAIRS} from './stair-route.js';
+import {STAIRS,STAIR_RAIL} from './stair-route.js';
 import {CABIN_AISLE} from './layout.js';
 import {CABIN_LIGHT_COLOR} from './lighting.js';
 import {cableRun} from './industrial.js';
@@ -143,15 +143,15 @@ export function createStairTowerGroup(materials,{levels=3}={}){
         box(root,steel,x,top-.028,z,STAIRS.tread,.056,width);
         box(root,safety,start+sign*((i-1)*STAIRS.tread+.024),top+.003,z,.028,.006,width-.06);
         if(i%2===1)for(const side of [-1,1]){
-          const zz=z+side*(width/2+.035);
+          const zz=z+side*STAIR_RAIL.offset;
           rod(root,dark,[x,top-.04,zz],[x,top+.98,zz],.022);
           box(root,steel,x,top-.044,zz,.12,.055,.11);
         }
       }
       for(const side of [-1,1]){
-        const zz=z+side*(width/2+.035);
+        const zz=z+side*STAIR_RAIL.offset;
         beam(root,dark,[start,base-.13,zz],[end,base+rise*10-.13,zz],.10,.17);
-        rod(root,steel,[start,base+.96,zz],[end,base+rise*10+.96,zz],.028);
+        rod(root,steel,[start,base+STAIR_RAIL.height,zz],[end,base+rise*10+STAIR_RAIL.height,zz],STAIR_RAIL.radius);
         // Low continuous curb keeps paws and dropped objects inside the stair.
         beam(root,paint,[start,base+.09,zz],[end,base+rise*10+.09,zz],.10,.10);
       }

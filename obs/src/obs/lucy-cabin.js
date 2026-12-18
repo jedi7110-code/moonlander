@@ -23,7 +23,8 @@ export function decodeGroomCache(buffer,metadata){
 export const LUCY_ASSET_VERSION='20260915-approved-2';
 async function readLucyAsset(name,method){
   const base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/lucy/`;
-  const response=await fetch(`${base}${name}?v=${LUCY_ASSET_VERSION}`);if(!response.ok)throw new Error(`Lucy ${name}: ${response.status}`);return response[method]();
+  const response=await fetch(`${base}${name}?v=${LUCY_ASSET_VERSION}`);if(!response.ok)throw Object.assign(new Error(`Lucy ${name}: ${response.status}`),{assetName:name,status:response.status});
+  return response[method]();
 }
 // The 21 MB grooming correction is needed only once Lucy grooms. The cabin
 // defers it until after its first frame; studies keep loading it up front.

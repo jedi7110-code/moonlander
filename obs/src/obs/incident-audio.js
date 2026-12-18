@@ -1,8 +1,13 @@
+import {pursuitContact} from './incident-gait.js';
+import {CONTROL_AT,incidentFrame} from './curtis-incident.js';
+
+const startDistance=incidentFrame(CONTROL_AT).advance;
+
 // A strained breath passes into a subharmonic growl. Resonances move from
 // a closed throat to an open vowel. Route all cues through the cabin mixer.
 function samples(kind,rate){
   const voice=['pain','growl','snarl'].includes(kind);
-  const length={pain:1.28,growl:2.36,snarl:.86,swing:.31,spray:.76,impact:.46,smash:.84,pickup:.32}[kind];
+  const length={pain:1.28,growl:2.36,snarl:.86,swing:.31,spray:.76,impact:.46,smash:.84,table:.74,stomp:.28,tread:.36,scrape:.31,pickup:.32}[kind];
   const data=new Float32Array(Math.ceil(rate*length));
   let phase=0,breath=0,peak=.01;
   const filters=[[0,0],[0,0],[0,0]];
@@ -20,11 +25,23 @@ function samples(kind,rate){
       const source=pulse*(.87+.34*Math.sin(Math.PI*phase)+breath)+breath*(.18+.33*u);
       const vowel=formant(0,source,305+290*open,95)+1.25*formant(1,source,740+370*open,134)+.6*formant(2,source,2210,230);
       data[i]=Math.tanh(5*vowel)*Math.min(1,t*14)*Math.pow(1-u,.48)*(.78+.20*Math.sin(t*17));
-    }else if(kind==='smash'){
+    }else if(kind==='tread'){
+      // A heavy palm on the steel tread followed by the short ring of
+      // the stair frame. Leave room in the mix for the pursuer's voice.
+      const thump=Math.sin(6.283*(104-144*t)*t)*Math.exp(-20*t);
+      const steel=.148*Math.sin(6.283*254*t)+.08*Math.sin(6.283*613*t);
+      data[i]=thump+steel*Math.exp(-13*t)+.48*noise*Math.exp(-61*t);
+    }else if(kind==='stomp'){
+      const slam=Math.sin(6.283*(92-105*t)*t)*Math.exp(-19*t);
+      data[i]=slam+.61*breath*Math.exp(-34*t)+.24*Math.sin(6.283*198*t)*Math.exp(-26*t);
+    }else if(kind==='scrape'){
+      const rub=formant(0,noise,620+260*u,120)+.4*formant(1,noise,1780,180);
+      data[i]=rub*Math.sin(Math.PI*u)+.36*noise*Math.exp(-48*t);
+    }else if(kind==='smash'||kind==='table'){
       // Crumpling casing, then smaller metal strikes as the pieces land.
       for(const hit of [0,.047,.138,.326,.492]){
         const a=t-hit;if(a<0)continue;
-        const tone=295+hit*1480;
+        const tone=(kind==='table'?172:295)+hit*1480;
         data[i]+=(hit===0?1:.35)*((noise*.48+breath*2)*Math.exp(-25*a)+
           Math.sin(6.283*(84-50*a)*a)*.54*Math.exp(-16*a)+
           (.20*Math.sin(6.283*tone*a)+.12*Math.sin(6.283*2.33*tone*a))*Math.exp(-10*a));
@@ -40,7 +57,8 @@ function samples(kind,rate){
     }
     peak=Math.max(peak,Math.abs(data[i]));
   }
-  for(let i=0;i<data.length;i++)data[i]*=(kind==='swing'||kind==='spray'?.22:.55)/peak;
+  const volume={swing:.22,spray:.22,stomp:.22,tread:.26,scrape:.16}[kind]??.55;
+  for(let i=0;i<data.length;i++)data[i]*=volume/peak;
   return data;
 }
 // [start, duration] in the mono voice reel. Leave the intervening silence
@@ -63,9 +81,11 @@ export function incidentAudio(audio,random=Math.random){
     if(voice&&!voice.ended&&!voice.stopping)audio.stopVoice(voice);
     voice=null;
   }
-  function play(kind){
+  function play(kind,{pursuit=false,volume=1,pitch=1}={}){
     if(!audio.audible)return;
     if(takes[kind]){
+      // A distant chase call must never cut off pain, a hit or a fall.
+      if(pursuit&&voice&&!voice.ended&&!voice.stopping)return;
       stopVoice();
       changing=kind==='change';
       const pool=takes[kind],prev=last.get(kind);
@@ -75,8 +95,8 @@ export function incidentAudio(audio,random=Math.random){
       const [offset,duration]=pool[index];
       // Small changes of inflection are confined to combat. The whole
       // transformation is one take locked to the cutscene clock.
-      const rate=kind==='snarl'||kind==='flinch'?.95+random()*.10:1;
-      voice=audio.play('incidentVoices',{offset,duration,rate});
+      const rate=pursuit?.78+random()*.10:kind==='snarl'||kind==='flinch'?.95+random()*.10:1;
+      voice=audio.play('incidentVoices',{offset,duration,rate,volume});
       if(voice||audio.buffers.has('incidentVoices')||kind==='hurt'||kind==='miloFall')return;
       // The encounter remains playable when a clip fails to download.
       kind=kind==='pain'?'pain':changing?'growl':'snarl';
@@ -87,18 +107,41 @@ export function incidentAudio(audio,random=Math.random){
       buffer.copyToChannel(wave,0);cache.set(kind,buffer);
     }
     const node=ctx.createBufferSource();node.buffer=cache.get(kind);
+    if(pitch!==1)node.playbackRate.value=pitch;
     if(kind==='spray'){
       if(jet)return;
       const gain=ctx.createGain();
       gain.gain.setValueAtTime(0,ctx.currentTime);
       gain.gain.setTargetAtTime(1,ctx.currentTime,.005);
       node.loop=true;node.connect(gain);gain.connect(audio.master);jet={node,gain};
-    }else node.connect(audio.master);
-    const output=kind==='spray'?jet.gain:null;
+    }
+    let output=kind==='spray'?jet.gain:null;
+    if(volume!==1&&!output){
+      output=ctx.createGain();output.gain.value=volume;
+      node.connect(output);output.connect(audio.master);
+    }else if(!output)node.connect(audio.master);
     node.onended=()=>{playing.delete(node);node.disconnect();output?.disconnect();};
     playing.add(node);node.start();
   }
+  let chase=null,nextCall=0;
   return {play,
+    syncPursuit(fight,previous,route){
+      if(fight!==chase){chase=fight;nextCall=0;}
+      if(fight.down||fight.stride<=previous)return;
+      // The route belongs to Curtis and spans the approach and both
+      // landings. Milo can be on a different floor, or already moving on.
+      const contact=pursuitContact(route,startDistance+previous,startDistance+fight.stride);
+      const volume=route?Math.max(.5,1-.045*Math.max(0,fight.gap-3)):1;
+      if(contact){
+        const {cue,right}=contact;
+        play(cue,{volume:volume*(right?1:.82),pitch:(right?.92:1.03)+random()*.05});
+        if(cue!=='scrape')fight.thudAt=fight.time;
+      }
+      if(route&&fight.time>=nextCall){
+        play('snarl',{pursuit:true,volume:.74*volume});
+        nextCall=fight.time+3.4+1.25*random();
+      }
+    },
     syncSpray(active){
       if(active&&audio.audible){if(!jet)play('spray');return;}
       if(!jet)return;

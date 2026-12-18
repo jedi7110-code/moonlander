@@ -2,12 +2,26 @@ import * as THREE from 'three';
 
 // Solve against the current limb lengths, including the relocated elbow.
 // Targets/poles are in the first joint's parent coordinates.
-function solveLimb(first,second,end,target,pole){
+function solveLimb(first,second,end,target,pole,minY=null){
   const a=second.position.length(),b=end.position.length();
   const delta=target.clone().sub(first.position),distance=THREE.MathUtils.clamp(delta.length(),Math.abs(a-b)+.0001,a+b-.0001);
   const axis=delta.normalize();
   const bend=pole.clone().sub(first.position);bend.addScaledVector(axis,-bend.dot(axis)).normalize();
   const along=(a*a-b*b+distance*distance)/(2*distance),height=Math.sqrt(Math.max(0,a*a-along*along));
+  // The swollen shin is wider than the ankle. Rotate the bend around the
+  // hip-to-ankle axis so both bone lengths and the planted foot are preserved.
+  if(minY!=null&&height>1e-6){
+    const y=(minY-first.position.y-along*axis.y)/height;
+    if(bend.y<y){
+      const up=new THREE.Vector3(0,1,0).addScaledVector(axis,-axis.y);
+      const length=up.length();
+      if(length>1e-6){
+        up.divideScalar(length);
+        const lift=Math.min(1,y/length);
+        bend.addScaledVector(up,-bend.dot(up)).normalize().multiplyScalar(Math.sqrt(1-lift*lift)).addScaledVector(up,lift);
+      }
+    }
+  }
   const joint=first.position.clone().addScaledVector(axis,along).addScaledVector(bend,height);
   const resolved=first.position.clone().addScaledVector(axis,distance);
   first.quaternion.setFromUnitVectors(second.position.clone().normalize(),joint.clone().sub(first.position).normalize());
@@ -84,14 +98,17 @@ export function prepareFloorPose(root,arm){
     const second=THREE.MathUtils.smoothstep(spread,.22,.88)*amount;
     body.position.y-=.32*amount+.025*second;body.position.z-=.12*amount;
     if(gait){body.position.x+=gait.sway;body.position.y+=gait.bob-.015;}
+    const tuck=gait?.tuck??0;
     legs.forEach(({leg,knee,boot,side},i)=>{
       const target=feet[i].clone().sub(body.position);
       // Separate the support lanes and abduct the knees at the hips. Moving
       // only the feet leaves the enlarged thighs pressed together in a crouch.
-      target.x+=side*(.15*amount+.025*second);
+      const brace=gait?.feet[i].brace??0;
+      target.x+=side*(.15*amount+.025*second-.085*tuck+.041*brace);
       if(gait){target.y+=gait.feet[i].lift;target.z+=gait.feet[i].z;}
-      const kneePole=new THREE.Vector3(leg.position.x+side*.55*amount,.5,1.05);
-      solveLimb(leg,knee,boot,target,kneePole);
+      const kneePole=new THREE.Vector3(leg.position.x+side*(.55*amount-.34*tuck+.105*brace),.5,1.05);
+      const floor=gait?.kneeFloor;
+      solveLimb(leg,knee,boot,target,kneePole,floor==null?null:floor-body.position.y);
       const outward=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),side*.18*amount);
       orientEnd(leg,knee,boot,outward);
     });
@@ -99,7 +116,8 @@ export function prepareFloorPose(root,arm){
     // A smooth transition down to the fixed support point, ahead of the feet.
     const current=arm.hand.getWorldPosition(new THREE.Vector3());
     const rightStep=gait?.hands[0],leftStep=gait?.hands[1];
-    const target=current.lerp(new THREE.Vector3(rightStep?.x??-.46,.05+(rightStep?.lift??0),.72+(rightStep?.z??0)),amount).sub(body.position);
+    const armTuck=gait?.armTuck??0;
+    const target=current.lerp(new THREE.Vector3(rightStep?.x??(-.46+.246*armTuck),.05+(rightStep?.lift??0),.72+(rightStep?.z??0)),amount).sub(body.position);
     const {arm:shoulder,elbow,hand,fingers,thumb}=arm;
     fingers.forEach((finger,i)=>{
       finger.rotation.set(.64,0,(i-1.5)*.025);
@@ -108,10 +126,19 @@ export function prepareFloorPose(root,arm){
     thumb.rotation.set(.4,0,-.38);thumb.userData.ip.rotation.set(.55,0,0);
     // Keep the elbow bend ahead of and outside the knee's travel. The old
     // rear-facing poles pulled both swollen joints into the same space.
-    const pole=new THREE.Vector3(-1.3,.65,.65);
+    // Bring the elbows forward between the rails as the hands move in.
+    const elbowWidth=1.3-1.04*armTuck,elbowLead=.65+.66*armTuck,elbowHeight=.65+.5*armTuck;
+    // On a handrail the upper arm trails the shoulder. Sweep the
+    // elbow out first, avoiding a straight-through flip of the IK pole.
+    const railPole=(side,weight=0)=>new THREE.Vector3(
+      side*(elbowWidth+(.61-elbowWidth)*weight+.24*Math.sin(Math.PI*weight)),
+      elbowHeight+(.51-elbowHeight)*weight,elbowLead+(-.24-elbowLead)*weight);
+    const grip=(side,weight=0)=>new THREE.Quaternion()
+      .setFromAxisAngle(new THREE.Vector3(0,1,0),side*1.08*weight).multiply(palmDown);
+    const pole=railPole(-1,rightStep?.rail),palm=grip(-1,rightStep?.rail);
     const solve=()=>{
       solveLimb(shoulder,elbow,hand,target,pole);
-      orientEnd(shoulder,elbow,hand,palmDown);
+      orientEnd(shoulder,elbow,hand,palm);
       root.userData.updateWristTwists?.();
     };
     solve();
@@ -126,16 +153,16 @@ export function prepareFloorPose(root,arm){
     }
     // The second hand gradually descends as its elbow and forearm lengthen.
     const other=root.userData.arms.find(a=>a!==arm);
-    const freeTarget=new THREE.Vector3(.26,.49,.35).lerp(new THREE.Vector3(.44,.05+(leftStep?.lift??0),.68+(leftStep?.z??0)),second).sub(body.position);
+    const freeTarget=new THREE.Vector3(.26,.49,.35).lerp(new THREE.Vector3(leftStep?.x??(.44-.226*armTuck),.05+(leftStep?.lift??0),.68+(leftStep?.z??0)),second).sub(body.position);
     const initialOrientation=other.hand.getWorldQuaternion(new THREE.Quaternion());
-    const handOrientation=initialOrientation.slerp(palmDown,second);
+    const handOrientation=initialOrientation.slerp(grip(1,leftStep?.rail),second);
     other.fingers.forEach((finger,i)=>{
       finger.rotation.x=THREE.MathUtils.lerp(finger.rotation.x,.64,second);
       finger.rotation.z=THREE.MathUtils.lerp(finger.rotation.z,(i-1.5)*.025,second);
       finger.userData.links.forEach((link,j)=>{link.rotation.x=THREE.MathUtils.lerp(link.rotation.x,j?.95:1.05,second);});
     });
     if(second>0){other.thumb.rotation.set(.4*second,0,.38*second);other.thumb.userData.ip.rotation.x=.55*second;}
-    const otherPole=new THREE.Vector3(.8,.65,0).lerp(new THREE.Vector3(1.3,.65,.65),second);
+    const otherPole=new THREE.Vector3(.8,.65,0).lerp(railPole(1,leftStep?.rail),second);
     const solveOther=()=>{
       solveLimb(other.arm,other.elbow,other.hand,freeTarget,otherPole);
       if(second>0)orientEnd(other.arm,other.elbow,other.hand,handOrientation);

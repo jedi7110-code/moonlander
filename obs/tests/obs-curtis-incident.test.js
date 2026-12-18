@@ -3,27 +3,43 @@ import assert from 'node:assert/strict';
 import {CabinSoundEvents} from '../src/obs/sound-events.js';
 import {CURTIS_CAT,LUCY_REFUGE} from '../src/obs/curtis-cat-encounter.js';
 import {createCabin} from '../scripts/motion-soak.mjs';
-import {CurtisIncident,miloNearCurtis,CabinFight,MEET_X,CONTROL_AT,incidentFrame,MAX_HP,FALL_SECONDS} from '../src/obs/curtis-incident.js';
+import {CurtisIncident,miloNearCurtis,CabinFight,WATCH_X,MEET_X,CONTROL_AT,incidentFrame,MAX_HP,FALL_SECONDS} from '../src/obs/curtis-incident.js';
 
-test('a passing Milo triggers the film only after Lucy has turned to Curtis',async()=>{
-  for(const seed of [80,135]){
+test('on a return visit Milo and Lucy come to seated Curtis before he rises in pain',async()=>{
+  // Seed 2 starts Lucy on the sofa, seed 6 has Milo waiting on a robot job.
+  for(const seed of [1,2,6]){
     const c=createCabin({seed});
     try{
-      const event=new CurtisIncident({...c,prepare:async()=>{}});
-      c.incident=event;
-      let matched=false;
+      let loads=0,invited=false,stood=false,retreated=false;
+      const event=c.incident=new CurtisIncident({...c,prepare:async()=>{loads++;}});
       while(!event.active&&c.elapsed<1200){
-        const e=c.cat.curtisEncounter;
-        if(e.phase==='notice'&&!e.story&&!c.cat.motion.turn){
-          assert.equal(event.gathering,false);
-          assert.ok(miloNearCurtis(c.actor,c.brain,c.curtis));
-          matched=true;
-        }
         c.step();
-        if(!matched)assert.ok(!event.walking&&!event.gathering&&!event.loading);
+        const e=c.cat.curtisEncounter;
+        if(c.curtis.visits<2)assert.ok(!event.gathering&&!event.loading&&!e.active);
+        if(event.gathering&&!invited){
+          invited=true;
+          assert.equal(c.curtis.step.kind,'relax');
+          assert.ok(!event.inviteLucy&&!e.active);
+        }
+        if(event.gathering&&!event.inviteLucy)assert.ok(!e.active);
+        if(c.curtis.step?.kind==='stand'&&event.gathering&&!stood){
+          stood=true;
+          assert.ok(event.riseAt-event.togetherAt>=1.5);
+          assert.equal(e.phase,'notice');assert.equal(e.age,0);
+          assert.ok(!c.actor.busy&&c.actor.floor===1&&c.cat.motion.floor===1);
+          assert.ok(Math.abs((c.actor.x-700)*.022-WATCH_X)<.01);
+          assert.ok(c.curtis.step.painAt<c.curtis.step.duration);
+        }
+        if(event.retreatGait){
+          assert.equal(c.actor.facing,1);
+          assert.equal(c.actor.floor,1);
+          retreated=true;
+        }
         if(event.loading&&!event.ready)await Promise.resolve();
       }
-      assert.ok(matched);
+      assert.ok(invited&&stood&&retreated);
+      assert.equal(loads,1);
+      assert.equal(incidentFrame(0).grip,1);
       assert.ok(event.active,'meet on seed '+seed+' at '+c.elapsed+' '+c.cat.curtisEncounter.phase+' '+c.brain.state+' '+c.actor.x);
       assert.equal(c.curtis.visits,2);assert.equal(c.actor.floor,c.cat.motion.floor);
       assert.ok(Math.abs((c.actor.x-700)*.022-MEET_X)<.01);
@@ -68,6 +84,26 @@ test('a passing Milo triggers the film only after Lucy has turned to Curtis',asy
     }finally{c.dispose();}
   }
 });
+test('Milo can open a gap on either side, then Curtis catches up if he stops',()=>{
+  for(const side of [-1,1])for(const fps of [30,60,120]){
+    const f=new CabinFight({x:0,y:-10,z:0});
+    Object.assign(f,{side,miloX:0,curtisX:side*2.46});
+    for(let i=0;i<3*fps;i++){
+      const before=f.gap;
+      f.update(1/fps,{left:side===1,right:side===-1});
+      assert.ok(f.gap>before,'no catch-up boost');
+    }
+    assert.ok(f.gap>4.5);
+    for(let i=0;i<4*fps;i++)f.update(1/fps);
+    assert.ok(f.life<MAX_HP.milo);
+    const retreat=new CabinFight({x:0,y:-10,z:0});
+    Object.assign(retreat,{side,miloX:0,curtisX:side*2.46});
+    for(let i=0;i<2*fps;i++)retreat.update(1/fps,{left:side===1,right:side===-1,shift:true});
+    assert.equal(retreat.facing,side);
+    assert.ok(retreat.gap>2.8&&retreat.gap<3.5);
+  }
+});
+
 test('backpedal preserves facing, a forward hit interrupts a pounce once, a miss does not',()=>{
   const f=new CabinFight(),advance=(n,input)=>{for(let i=0;i<n;i++)f.update(1/60,input);};
   advance(10,{left:true,shift:true});assert.equal(f.facing,1);assert.ok(f.miloX<.3);
@@ -131,39 +167,27 @@ test('the three metre check uses both aisle axes and excludes stairs and other d
   }finally{c.dispose();}
 });
 
-test('a missed meeting ends quietly and a later visit gets a fresh proximity check',async()=>{
+test('an uneventful visit leaves everyone alone and the next can invite them',async()=>{
   const c=createCabin();
   try{
-    const {actor,brain,cat,curtis}=c;
     let loads=0;
-    const incident=new CurtisIncident({...c,prepare:async()=>{loads++;}});
-    cat.finishBunkWake();brain.openingWake=null;
-    actor.floor=1;actor.x=700+9/.022;actor.queue=[];
-    Object.assign(cat.motion,{floor:1,x:700+CURTIS_CAT.x/.022,z:2.2,queue:[],turn:null,heading:Math.PI});
-    cat.mode='idle';cat.remaining=600;cat.hunger=100;
-    const encounter=cat.curtisEncounter;
-    function approach(visit){
-      curtis.visits=visit;curtis.active=true;curtis.age=0;curtis.steps=[];
-      curtis.position={x:CURTIS_CAT.x,y:3.392,z:CURTIS_CAT.z};
-      curtis.hold('catEncounter',CURTIS_CAT.wait);
-      for(let i=0;i<360;i++){
-        cat.update(1/60);
-        if(encounter.phase==='notice'&&!cat.motion.turn)return;
-      }
-      assert.fail('no approach on visit '+visit);
-    }
-    const before=actor.commandVersion;
-    approach(2);incident.gather();
-    assert.equal(encounter.calm,true);
-    actor.x=700+MEET_X/.022;
-    for(let i=0;i<180&&!encounter.completed;i++){
-      incident.gather();cat.update(1/60);
-      assert.ok(['notice','done'].includes(encounter.phase));
-    }
-    assert.equal(loads,0);assert.equal(actor.commandVersion,before);
-    assert.equal(encounter.completed,true);assert.equal(curtis.step.duration,curtis.age);
-    approach(3);incident.gather();await Promise.resolve();
-    assert.equal(loads,1);assert.equal(incident.gathering,true);
-    assert.equal(encounter.story,incident);assert.equal(encounter.calm,false);
+    const event=new CurtisIncident({...c,prepare:async()=>{loads++;}});
+    const {actor,curtis,cat}=c;
+    const sit=incident=>{
+      curtis.steps=[];curtis.beginVisit({incident});
+      curtis.steps.splice(0,curtis.steps.findIndex(s=>s.kind==='relax'));
+      curtis.position={...curtis.step.from};curtis.age=2;
+      event.gather();
+    };
+    const version=actor.commandVersion;
+    sit(true);sit(false);
+    assert.equal(loads,0);assert.equal(actor.commandVersion,version);
+    assert.ok(!event.gathering&&!cat.curtisEncounter.active);
+    sit(true);await Promise.resolve();
+    assert.equal(loads,1);assert.equal(event.gathering,true);
+    assert.equal(cat.curtisEncounter.story,event);
+    curtis.time+=CURTIS_CAT.wait;event.gather();
+    assert.ok(!event.gathering&&!event.walking&&!cat.curtisEncounter.story);
+    event.gather();assert.ok(!event.gathering);
   }finally{c.dispose();}
 });

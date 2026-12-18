@@ -3,6 +3,7 @@ const V=(...v)=>new THREE.Vector3(...v),clamp=THREE.MathUtils.clamp;
 import {CABIN_FLOOR_Y} from './layout.js';
 
 export const STAIRS=Object.freeze({right:-13.3,left:-15.91,outerLeft:-17.76,front:1.6,back:-.3,width:1.4,radius:.95,tread:.29,rise:(CABIN_FLOOR_Y[0]-CABIN_FLOOR_Y[1])/20});
+export const STAIR_RAIL=Object.freeze({offset:STAIRS.width/2+.035,height:.96,radius:.028});
 const mix=(a,b,t)=>a+(b-a)*t;
 const smooth=t=>t*t*(3-2*t);
 const segments=[];

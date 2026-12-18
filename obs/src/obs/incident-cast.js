@@ -4,6 +4,7 @@ import {animateMilo} from './characters.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {posePursuitStairs} from './incident-stairs.js';
+import {createTableCollapse} from './incident-table.js';
 import {createDroidGuard,hammerBlow} from './incident-droid.js';
 import {createSpray} from './incident-spray.js';
 import {holdExtinguisher,pickupGait} from './incident-extinguisher.js';
@@ -11,7 +12,7 @@ import {clutchInjury} from './curtis-pain.js';
 import {updateMiloBandage} from './milo-bandage.js';
 import {DECK_Y,ease,CREATURE,GUARD} from './curtis-incident.js';
 import {createMutationRig} from '../../../3D/studies/curtis-infection/mutation-rig.js';
-import {pursuitGait} from './incident-gait.js';
+import {pursuitGait,fallCurtis} from './incident-gait.js';
 
 const vec=(...v)=>new THREE.Vector3(...v);
 // The feet stay planted as the knees buckle, then the pelvis and shoulders
@@ -59,19 +60,6 @@ function fallMilo(milo,bottle,age,level,side){
   bottle.quaternion.slerp(flat,drop).multiply(new THREE.Quaternion().setFromAxisAngle(vec(0,1,0),1.3*(roll-drop)));
 }
 
-function fallCurtis(gait,age){
-  const knees=ease(.04,.64,age),chest=ease(.29,.86,age);
-  const weight=ease(.86,.93,age)*(1-ease(.93,1.09,age));
-  gait.bob-=.21*knees+.157*chest-.019*weight;
-  gait.hip+=.62*chest-.04*weight;
-  gait.headPitch+=.38*ease(.47,1.02,age);
-  gait.headYaw+=.43*chest;
-  gait.lean-=.12*chest;
-  gait.feet[0].z-=.65*knees;gait.feet[1].z-=.55*knees;
-  gait.hands[0].z+=.39*chest;gait.hands[1].z+=.25*chest;
-}
-
-
 export async function createIncidentCast(view){
   const root=await createCurtis(),carrier=new THREE.Group();
   carrier.name='Curtis / infection';carrier.add(root);
@@ -92,19 +80,30 @@ export async function createIncidentCast(view){
   const left=milo.userData.arms.find(a=>a.side===1);
   const spray=createSpray(view.scene,bottle,milo);
   const guard=createDroidGuard(view);
+  const collapse=createTableCollapse(view.ship.loungeTable,view.ship.loungeProps);
   function curtis(frame,t,fight){
     // Floor IK measures deformed knuckles in metres around the origin.
     carrier.position.set(0,0,0);carrier.rotation.set(0,0,0);carrier.scale.setScalar(1);carrier.updateMatrixWorld(true);
     const strike=fight?ease(.86,.46,fight.pounce)*ease(.04,.31,fight.pounce):frame.lunge;
     const recoil=fight?ease(.22,.87,fight.stun):0;
-    const stairs=fight?.stairs,step=stairs?.trip.frame(stairs.chaser);
+    const stairs=fight?.curtisStairs,step=stairs?.point;
     const gait=pursuitGait(frame,t,fight);
-    gait.headYaw=.08*Math.sin(t*2.3);gait.headPitch+=.045*Math.sin(4*t)-.23*recoil;
+    gait.headYaw=(gait.headYaw??0)+.08*Math.sin(t*2.3);gait.headPitch+=.045*Math.sin(4*t)-.23*recoil;
     gait.forward+=.14*strike-.12*recoil;
     gait.bob+=.013*Math.sin(4*t)-.032*strike;
     gait.hands[0].lift+=strike*.7;gait.hands[0].z+=strike*.49;
     gait.hands[1].lift+=recoil*.21;
     if(fight?.smash)hammerBlow(gait,fight.smash);
+    if(fight?.tableStrike){
+      // The arm closest to the tabletop takes the blow on either approach.
+      const age=fight.tableStrike,arm=gait.hands[fight.tableSide===1?0:1];
+      const wind=ease(0,.32,age),hit=ease(.36,GUARD.impact,age),release=ease(.72,GUARD.recovery,age);
+      const weight=wind-release;
+      arm.lift=arm.lift*(1-weight)+(.90-.52*hit-.38*ease(GUARD.impact,.87,age))*weight;
+      arm.z+=(.21-arm.z)*weight;
+      arm.x=-fight.tableSide*(.214+.25*weight);
+      gait.forward+=.13*(hit-release);gait.bob+=.08*(wind-hit);
+    }
     const repel=ease(0,.22,fight?.pushed??0);
     gait.headPitch-=.36*repel;gait.forward-=.17*repel;
     gait.lean+=.095*repel*Math.cos(t*14);
@@ -125,16 +124,15 @@ export async function createIncidentCast(view){
       if(t<7.88)clutchInjury(actor,t,frame.grip,{onset:true});
     }});
     const growth=ease(.73,1.92,frame.phase);
+    // Only transformation changes body dimensions. Stairs use joint targets.
     carrier.scale.set(1+(CREATURE.width-1)*growth,1+(CREATURE.height-1)*growth,1+(CREATURE.depth-1)*growth);
     if(root.userData.bioSensor)root.userData.bioSensor.group.visible=frame.phase<1.36;
-    carrier.scale.x*=1-.26*(gait.tuck??0);
     carrier.rotation.y=step?.yaw??(fight?-fight.side*Math.PI/2:frame.curtisYaw);
     if(fight?.smash){
       const turn=fight.smashYaw-carrier.rotation.y;
       carrier.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*ease(0,.35,fight.smash)*(1-ease(.69,GUARD.recovery,fight.smash));
     }
-    const lane=stairs?step.z-.17*(1-ease(0,1,stairs.chaser)+ease(stairs.trip.length-1,stairs.trip.length,stairs.chaser)):
-      1.52-.17*growth+.28*wreck;
+    const lane=fight?Math.min(2,fight.curtisZ+.28*wreck):1.52-.17*growth;
     carrier.position.set(fight?.curtisX??frame.curtisX,step?.y??fight?.y??DECK_Y,lane);
     carrier.updateMatrixWorld(true);
     castShadow.position.copy(carrier.position);
@@ -156,7 +154,7 @@ export async function createIncidentCast(view){
       posePursuitStairs(milo,stairs,t,stepping,view.incident.brain.health);
       const lane=stairs.trip.frame(stairs.at);
       const distance=(fight.guard.x-lane.x)*lane.dz-(fight.guard.z-lane.z)*lane.dx;
-      const avoid=(distance>0?-1:1)*Math.max(0,.88-Math.abs(distance))*dodge;
+      const avoid=(distance>0?-1:1)*Math.min(.30,Math.max(0,.88-Math.abs(distance)))*dodge;
       milo.position.x+=lane.dz*avoid;milo.position.z-=lane.dx*avoid;
     }
     else animateMilo(milo,{moving:stepping,gait:fight?undefined:pickupGait(t),climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
@@ -187,6 +185,6 @@ export async function createIncidentCast(view){
   await view.renderer.compileAsync(carrier,view.camera,view.scene);
   carrier.visible=false;view.scene.add(carrier);
   return {root,carrier,bottle,render(frame,t,fight){
-    guard(t,fight);carrier.visible=true;curtis(frame,t,fight);player(frame,t,fight);
+    collapse(fight);guard(t,fight);carrier.visible=true;curtis(frame,t,fight);player(frame,t,fight);
   }};
 }

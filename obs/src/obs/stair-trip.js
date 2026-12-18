@@ -24,9 +24,9 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const LEAVE_UP={2:FLIGHTS[0].start,1:FLIGHTS[2].start};
 const ARRIVE_UP={1:FLIGHTS[1].end,0:FLIGHTS[3].end};
 
-function laneFrame(s,direction){
+function laneFrame(s,direction,lane){
   const p=stairPoint(s),dx=p.dx*direction,dz=p.dz*direction;
-  return {x:p.x+dz*STAIR_LANE,y:p.y,z:p.z-dx*STAIR_LANE,dx,dz};
+  return {x:p.x+dz*lane,y:p.y,z:p.z-dx*lane,dx,dz};
 }
 
 // Sideways shift between two parallel headings along x: optional straight,
@@ -65,18 +65,22 @@ const cache=new Map();
 // fromFloor/toFloor: cabin floor indices (0 top, 1 middle, 2 bottom).
 // aisle: {fromZ,toZ} lane depth of the walker in the cabin (crew 0.78,
 // droid 1.48, cat 2.2).
-export function stairTrip(fromFloor,toFloor,{fromZ=.78,toZ=fromZ}={}){
-  const key=`${fromFloor}>${toFloor}:${fromZ}:${toZ}`;
+export function stairTrip(fromFloor,toFloor,{fromZ=.78,toZ=fromZ,singleFile=false}={}){
+  // During a chase both actors use the full flight, one behind the other.
+  const lane=singleFile?0:STAIR_LANE;
+  const key=`${fromFloor}>${toFloor}:${fromZ}:${toZ}`+(singleFile?':single':'');
   if(cache.has(key))return cache.get(key);
   if(fromFloor===toFloor||![0,1,2].includes(fromFloor)||![0,1,2].includes(toFloor))throw new Error(`no stair trip ${fromFloor}->${toFloor}`);
   const direction=CABIN_FLOOR_Y[toFloor]>CABIN_FLOOR_Y[fromFloor]?1:-1;
   const s0=direction>0?LEAVE_UP[fromFloor]:ARRIVE_UP[fromFloor],s1=direction>0?ARRIVE_UP[toFloor]:LEAVE_UP[toFloor];
-  const join=laneFrame(s0,direction),leave=laneFrame(s1,direction);
+  const join=laneFrame(s0,direction,lane),leave=laneFrame(s1,direction,lane);
   // enter heading toward the tower (-x), leave heading back into the cabin (+x)
   const span=z=>{const s=Math.abs(z),R=CONNECTOR_RADIUS;return (s<=2*R?2*R*Math.sin(Math.acos(1-s/(2*R))):2*R)+CONNECTOR_LEAD;};
   // (the way out is at least EXIT_RUN long, so that the crew is back at its cabin speed when the trip ends)
   const arcs=z=>{const s=Math.abs(z),R=CONNECTOR_RADIUS,theta=s<=2*R?Math.acos(1-s/(2*R)):Math.PI/2;return 2*R*theta+Math.max(0,s-2*R);};
-  const fromX=join.x+span(fromZ-join.z),toX=leave.x+span(toZ-leave.z)+Math.max(0,EXIT_RUN-arcs(toZ-leave.z)-CONNECTOR_LEAD);
+  // Leave room for a second body between the end post and the player.
+  const fromX=join.x+(singleFile?1.4:span(fromZ-join.z));
+  const toX=leave.x+(singleFile?1.95:span(toZ-leave.z)+Math.max(0,EXIT_RUN-arcs(toZ-leave.z)-CONNECTOR_LEAD));
   const enter=connector({x:fromX,z:fromZ},{x:join.x,z:join.z},-1,false);
   const exit=connector({x:leave.x,z:leave.z},{x:toX,z:toZ},1,true);
   const routeLength=Math.abs(s1-s0),y0=CABIN_FLOOR_Y[fromFloor],y1=CABIN_FLOOR_Y[toFloor];
@@ -85,7 +89,7 @@ export function stairTrip(fromFloor,toFloor,{fromZ=.78,toZ=fromZ}={}){
     .map(f=>{const a=enter.length+Math.abs((direction>0?f.start:f.end)-s0),b=enter.length+Math.abs((direction>0?f.end:f.start)-s0);return {flight:f,t0:a,t1:b};});
   if(direction<0)flights.sort((a,b)=>a.t0-b.t0);
   const trip={
-    key,side:-1,fromFloor,toFloor,direction,length,lane:STAIR_LANE,flights,
+    key,side:-1,fromFloor,toFloor,direction,length,lane,flights,
     from:{x:fromX,y:y0,z:fromZ},to:{x:toX,y:y1,z:toZ},
     enterLength:enter.length,exitStart:enter.length+routeLength,
     routeS(t){return t<enter.length||t>enter.length+routeLength?null:s0+direction*(t-enter.length);},
@@ -95,7 +99,7 @@ export function stairTrip(fromFloor,toFloor,{fromZ=.78,toZ=fromZ}={}){
       let f,y;
       if(t<=enter.length){const p=enter.frame(Math.max(0,t)),e=Math.min(0,t);f={x:p.x+p.dx*e,z:p.z+p.dz*e,dx:p.dx,dz:p.dz};y=y0;}
       else if(t>=enter.length+routeLength){const u=t-enter.length-routeLength,p=exit.frame(Math.min(u,exit.length)),e=Math.max(0,u-exit.length);f={x:p.x+p.dx*e,z:p.z+p.dz*e,dx:p.dx,dz:p.dz};y=y1;}
-      else{const p=laneFrame(s0+direction*(t-enter.length),direction);f=p;y=p.y;}
+      else{const p=laneFrame(s0+direction*(t-enter.length),direction,lane);f=p;y=p.y;}
       return {x:f.x,y,z:f.z,dx:f.dx,dz:f.dz,yaw:Math.atan2(f.dx,f.dz)};
     },
     // distance in t to the nearest flight (0 on a flight)
@@ -126,7 +130,7 @@ export function stairTrip(fromFloor,toFloor,{fromZ=.78,toZ=fromZ}={}){
       let turn=1;const s=this.routeS(t);
       if(s!==null){
         const seg=STAIR_SEGMENTS.find(g=>s>=g.start&&s<g.end);
-        if(seg?.kind==='turn'){const p=laneFrame(s,direction);turn=STAIRS.radius/Math.max(.2,Math.hypot(p.x-seg.x,p.z-.65));}
+        if(seg?.kind==='turn'){const p=laneFrame(s,direction,lane);turn=STAIRS.radius/Math.max(.2,Math.hypot(p.x-seg.x,p.z-.65));}
       }
       // (travel is measured along the slope on a flight)
       return turn*(open+stair*((onFlight?flight/cos:flight)-open))/cabin;

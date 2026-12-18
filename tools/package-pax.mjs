@@ -30,7 +30,7 @@ const WEB=/\.(html|css|js|ico|png|jpe?g|gif|svg|webp|avif|mp3|wav|ogg|m4a|otf|tt
 const LICENCE=/(licen[cs]e|credits|attribution)[^/]*\.(txt|md)$/i;
 const hidden=file=>{
   const parts=file.split('/');
-  if(parts[0]==='obs'||parts[0]==='tools')return true; // obs comes from the pax build
+  if(parts[0]==='obs'||parts[0]==='tools'||parts[0]==='3D')return true; // obs comes from the pax build
   if(file==='server.js')return true; // the local Express server; no page loads it
   if(!WEB.test(file)&&!LICENCE.test(file))return true;
   if(parts.some(part=>part.startsWith('.')||part==='tests'))return true;
@@ -52,7 +52,20 @@ const walk=dir=>fs.readdirSync(dir,{withFileTypes:true}).filter(entry=>!entry.na
   const full=path.join(dir,entry.name);
   return entry.isDirectory()?walk(full):[full];
 });
-for(const file of walk(built))copy(file,path.join(out,'obs',path.relative(built,file)));
+// A valid local path is not enough on PAX: the host refuses JSON URLs.
+const entry=fs.readFileSync(path.join(built,'obs.html'),'utf8');
+for(const data of ['assets/obs/milo/body.bin','assets/obs/lucy/lucy-approved.bin','assets/obs-manifest.bin']){
+  JSON.parse(fs.readFileSync(path.join(built,data),'utf8'));
+  if(data.startsWith('assets/obs/')&&!entry.includes('/moon/obs/'+data))throw new Error('Missing PAX preload: '+data);
+}
+for(const file of walk(built)){
+  const relative=path.relative(built,file);
+  if(/\.(md|txt)$/i.test(file)&&!LICENCE.test(file))continue;
+  // Unused authoring data for the hair studies is also in public/.
+  if(relative.startsWith('assets/obs/head/supplied-hair/')&&relative.endsWith('.json'))continue;
+  if(relative.endsWith('.json'))throw new Error('PAX cannot serve '+relative);
+  copy(file,path.join(out,'obs',relative));
+}
 
 // Any root-absolute /obs/ URL left in the cabin build would miss /moon/.
 const stray=walk(path.join(out,'obs')).filter(file=>/\.(html|js|css|json)$/.test(file))
