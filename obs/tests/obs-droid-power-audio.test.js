@@ -63,7 +63,7 @@ test('supplied MP3s are compact and gain-matched, and load only after the cabin 
   }
   assert.ok(bytes<55000,`${bytes} bytes`);
   const main=await readFile(new URL('../src/obs/main.js',import.meta.url),'utf8');
-  assert.match(main,/defer:\['coffeeMachine',\.\.\.LOUNGE_VOICE_IDS,\.\.\.DROID_POWER_SOUND_IDS,\.\.\.DROID_HUM_SOUND_IDS\]/);
+  assert.match(main,/defer:\['coffeeMachine',\.\.\.LOUNGE_VOICE_IDS,\.\.\.DROID_POWER_SOUND_IDS,\.\.\.DROID_HUM_SOUND_IDS,'incidentVoices'\]/);
   const credits=await readFile(new URL('../public/assets/obs/audio/CREDITS.md',import.meta.url),'utf8');
   assert.match(credits,/droid-startup\.mp3/);assert.match(credits,/droid-sleep\.mp3/);
 });

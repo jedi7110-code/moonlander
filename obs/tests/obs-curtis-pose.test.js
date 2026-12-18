@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Scene,MeshStandardMaterial,Object3D,Vector3} from 'three';
+import {Scene,MeshStandardMaterial,Object3D,Vector3,Line3} from 'three';
 import {createMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {CurtisView} from '../src/obs/curtis-view.js';
@@ -129,4 +129,39 @@ test('Curtis faces the approaching cat and lowers his reaching hand toward her',
   }
   root.traverse(node=>assert.ok(node.matrixWorld.elements.every(Number.isFinite),node.name));
   visitor.dispose();
+});
+
+test('occasional pain brings the free palm to the bandaged right forearm and releases it smoothly',()=>{
+  const root=createMilo(new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()}));
+  const scene=new Scene();scene.add(root);
+  const view=new CurtisView(root,{scene,ship:{coffeeMug:new Object3D()},width:1200,height:800});
+  view.toon={update(){},dispose(){}};
+  view.poseBlend={apply(){},begin(){},reset(){}};
+  const c=new CurtisRoutine({random:()=>0});c.beginVisit();
+  const quiet=new CurtisRoutine({random:()=>.99});quiet.beginVisit();
+  assert.ok(!quiet.steps.some(s=>s.painAt!=null));
+  const shots=c.steps.filter(s=>s.painAt!=null);
+  assert.deepEqual(shots.map(s=>s.kind).sort(),['relax','window']);
+  const [r,l]=root.userData.arms;
+  try{
+    for(const s of shots){
+      c.steps=[s];c.position=s.from;root.rotation.y=s.kind==='relax'?0:Math.PI;
+      const joints=[r.arm,r.elbow,r.hand,l.arm,l.elbow,l.hand];
+      let previous;
+      for(let i=0;i<=216;i++){
+        c.age=s.painAt+i/60;view.render(c,1/60);
+        const rotations=joints.map(o=>o.quaternion.clone());
+        if(previous)rotations.forEach((q,j)=>assert.ok(q.angleTo(previous[j])<.21));
+        previous=rotations;
+        const band=r.elbow.getWorldPosition(new Vector3()).lerp(r.hand.getWorldPosition(new Vector3()),.54);
+        const distance=l.hand.localToWorld(new Vector3(0,-.07,0)).distanceTo(band);
+        const forearm=new Line3(l.elbow.getWorldPosition(new Vector3()),l.hand.getWorldPosition(new Vector3()));
+        const fist=r.hand.localToWorld(new Vector3(0,-.078,0));
+        assert.ok(forearm.closestPointToPoint(fist,true,new Vector3()).distanceTo(fist)>.09);
+        if(i===0||i===216)assert.ok(distance>.18);
+        if(i>=60&&i<=120)assert.ok(distance>.05&&distance<.082);
+        assert.ok(root.userData.bandage.visible);
+      }
+    }
+  }finally{view.dispose();}
 });

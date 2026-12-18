@@ -164,7 +164,7 @@ export class CabinAudio {
     voice.gain.gain.setTargetAtTime(voice.volume*spatial.gain,now,.04);
     voice.pan?.pan.setTargetAtTime(spatial.pan,now,.04);
   }
-  play(id,{position=null,volume=1,rate=1,loop=false,key=null,offset=0}={}){
+  play(id,{position=null,volume=1,rate=1,loop=false,key=null,offset=0,duration}={}){
     const definition=this.library[id],buffer=this.buffers.get(id);
     if(!definition||!buffer||!this.audible||this.voices.size>=12)return null;
     if(!Number.isFinite(offset)||offset<0||offset>=buffer.duration)return null;
@@ -176,7 +176,9 @@ export class CabinAudio {
     const voice={id,source,gain,pan,position:position?{...position}:null,volume:definition.gain*volume,key,stopping:false,startedAt:this.context.currentTime};
     this.voices.add(voice);this.positionVoice(voice);
     source.onended=()=>{voice.ended=true;source.disconnect();gain.disconnect();pan?.disconnect();this.voices.delete(voice);if(key&&this.loops.get(key)===voice)this.loops.delete(key);this.onChange?.();};
-    source.start(voice.startedAt,offset);return voice;
+    if(duration===undefined)source.start(voice.startedAt,offset);
+    else source.start(voice.startedAt,offset,duration);
+    return voice;
   }
   // The running audio clock is authoritative for visuals that follow a loop.
   // A new voice after mute/pause starts a fresh phase; stopped/locked audio

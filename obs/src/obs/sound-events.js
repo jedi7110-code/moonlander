@@ -1,4 +1,5 @@
 import {FLOORS,EVA_PASSAGE,CAT_PORT,CAT_BOWL,WASTE_INCINERATOR,CABIN_AISLE,getStation} from './layout.js';
+import {cabinAlarmActive} from './environment.js';
 import {hatchOpening} from './delivery.js';
 import {catPortOpening} from './cat-ports.js';
 import {DROID_WALK_CYCLE_DISTANCE} from './pace.js';
@@ -102,6 +103,18 @@ export class CabinSoundEvents {
     }
     this.previousDroidPower={droid,step,age,consumed};
   }
+  startledCat(cat){
+    const encounter=cat?.curtisEncounter;
+    const fleeing=encounter?.phase==='flee'?encounter:null;
+    if(fleeing&&this.fleeingCat!==fleeing){
+      // The close-up cuts to Lucy as she twists to run. The cabin overview
+      // listener stays on the previous room during the film.
+      const m=cat.motion;
+      const position=encounter.story?.active?null:{x:(m.x-700)*.022,y:(870-m.y)*.016+(m.elevation??0)+.3,z:m.z};
+      this.audio.play('catChirp',{position,rate:1.14,volume:1.45});
+    }
+    this.fleeingCat=fleeing;
+  }
   hungryCat(dt,cat){
     const now=this.catVoiceTime+=dt,motion=cat?.motion;
     if(this.catVoice?.cat!==cat)this.catVoice=cat?{cat,due:null,cooldown:0}:null;
@@ -196,6 +209,20 @@ export class CabinSoundEvents {
     this.stride('curtis-rungs',this.curtisLadderDistance??0,Boolean(climbing),.28,position,'ladder',true);
     this.previousCurtis={routine:curtis,step,age:curtis.age,y:point.y};
   }
+  curtisPain(dt,curtis,brain){
+    const step=curtis?.active?curtis.step:null,age=curtis?.age;
+    const previous=this.painStep===step?this.painAge:null;
+    this.painStep=step;this.painAge=age;
+    if(step?.painAt==null||previous==null||dt>.1||age-previous>dt+1e-6)return;
+    // The breath builds as his left hand closes on the bandage.
+    const at=step.painAt+.8,seated=step.kind==='relax';
+    if(previous>=at||age<at||(seated&&brain?.loungeCompanion?.peer===curtis))return;
+    const point=curtis.trafficPosition;
+    const position={x:point.x,y:point.y+(seated?1.13:1.55),z:point.z};
+    const take=this.shortGroan?{offset:1,duration:.58}:{offset:0,duration:.80};
+    this.shortGroan=!this.shortGroan;
+    this.audio.play('curtisGroan',{position,...take});
+  }
   curtisCoffee(dt,curtis){
     const step=curtis?.step,age=curtis?.age??0,previous=this.previousCoffee;
     const pose=step?.kind==='coffee'?curtisCoffeePose(age):null;
@@ -213,18 +240,21 @@ export class CabinSoundEvents {
     if(active&&previous&&previous.token===token&&index>previous.index)this.audio.play(id,{position,volume});
     this.beats.set(key,{token,index});
   }
+  // A single cabin-wide loop follows the active warning across decks.
+  alarm(environment,sprayAlarm){
+    this.audio.setLoop('hatch-alarm','hatchAlarm',cabinAlarmActive(environment,sprayAlarm));
+  }
   update(dt,{actor,brain,droid,airlock,care,cat,curtis}){
     if(!(dt>0))return;
     const audio=this.audio,bathroom=brain.bathroom,pose=bathroom?.pose;
-    // Cabin-wide safety alarm: no camera/deck attenuation. Repair must be
-    // verified before stopping; mute, pause and visibility use the same mixer.
-    audio.setLoop('hatch-alarm','hatchAlarm',Boolean(brain.environment?.fault));
+    this.alarm(brain.environment);
     for(const id of ['shower','toilet'])this.door(id,bathroom?.id===id?(pose?.opening??0):droid?.door===id?droid.opening:0,locations[id],.75);
     this.door('inner',airlock?.opening??0,locations.inner);
     this.door('supply',care.phase==='unloading'?hatchOpening(care.delivery?.age??0):0,locations.hatch,1.1);
     // Use the same opening as the visible leaves; sound stays on each deck,
     // not on Lucy as she travels behind the closed doors. Small, quiet motors.
     for(let level=0;level<catDoorLocations.length;level++)this.door(`cat-${level}`,catPortOpening(cat?.motion?.portal,level),catDoorLocations[level],.40);
+    this.startledCat(cat);
     this.hungryCat(dt,cat);
     this.chaseVocals(dt,cat);
     this.bunk(dt,brain.bunkVisit);
@@ -259,6 +289,7 @@ export class CabinSoundEvents {
     }else this.stride('rungs',this.ladderDistance??0,false,.28,milo,'ladder');
     this.lastY=actor.y;
     this.curtisFootfalls(dt,curtis);
+    this.curtisPain(dt,curtis,brain);
     this.curtisCoffee(dt,curtis);
     this.conversation.update(dt,brain);
     if(droid!==this.lidDroid){this.lids.clear();this.lidDroid=droid;}

@@ -531,12 +531,15 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   }
   // Stars behind every real space window (after the ready room, whose viewport is one of them).
   animated.add(createRearWindowStars(staticRoot,{rotating:true}));
+  // Leave the wall bracket in the static batch. The bottle itself comes off.
+  const rescueBottle=dressing.getObjectByName('Fire extinguisher deck 2');
+  animated.attach(rescueBottle);
   const staticMesh=mergeStatic?(yield* batchStaticSteps(staticRoot,{xrLOD:true})):staticRoot;
   const pipes=staticRoot.getObjectByName('Rear wall pipe bundle / 運動区画と機関部の間').clone();pipes.position.set(0,0,0);
   staticMesh.userData.viewingWallFixtures={...dressing.userData.viewingWallFixtures,pipes};
   // The character view's window wall continues across the stair tower.
   staticMesh.userData.stairTower=stairTower;staticMesh.userData.rightStairTower=stairTower;staticMesh.userData.readyRoom=stairTower;
-  return {staticMesh,animated,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,fan,gym,medical,innerDoor,innerSignal,outerSignal,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
+  return {staticMesh,animated,rescueBottle,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,fan,gym,medical,innerDoor,innerSignal,outerSignal,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
 }
 
 // Synchronous studies/tests and the paced startup share the exact same builder.

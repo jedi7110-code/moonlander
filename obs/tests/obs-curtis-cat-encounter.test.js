@@ -11,17 +11,18 @@ import {createCabin} from '../scripts/motion-soak.mjs';
 const px=x=>700+x/.022;
 function scene(floor=1,{second=true}={}){
   const stairs=new CabinStairs({right:true});
-  const c=new CurtisRoutine({planned:true,random:()=>.5});c.stairs=stairs;c.visits=second?1:0;c.beginVisit();
+  const c=new CurtisRoutine({planned:true,random:()=>.25});c.stairs=stairs;c.visits=second?1:0;c.beginVisit();
   const cat=new CatRoutine(new Supplies(),{turns:true,mouseChase:true,random:()=>.5});
   cat.mode='idle';cat.remaining=600;cat.hunger=100;
   Object.assign(cat.motion,{floor,y:FLOORS[floor].y,x:px(6.1),onSofa:false,elevation:0,z:CAT_PORT.walkZ,heading:-Math.PI/2,turn:null,visitor:c,stairs});
   return {c,cat,stairs};
 }
-test('only the second visit includes a cat encounter, outside the ladder and table',()=>{
-  const c=new CurtisRoutine({random:()=>.5});
-  for(let visit=1;visit<=3;visit++){
+test('Lucy can skip a visit and approach again on any visit after the first',()=>{
+  const c=new CurtisRoutine({random:()=>.25});
+  for(let visit=1;visit<=4;visit++){
+    c.random=()=>visit===3?.9:.25;
     c.steps=[];c.beginVisit();const steps=c.steps.filter(s=>s.kind==='catEncounter');
-    assert.equal(steps.length,visit===2?1:0);
+    assert.equal(steps.length,visit===2||visit===4?1:0);
     if(steps.length){assert.equal(steps[0].from.x,CURTIS_CAT.x);assert.equal(steps[0].from.z,CURTIS_CAT.z);}
   }
 });

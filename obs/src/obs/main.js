@@ -24,6 +24,7 @@ import {AirlockPassage} from './airlock.js';
 import {Sprout} from 'lucide';
 import {healthDisplay} from './health-display.js';
 import {DroidRoutine} from './droid-routine.js';
+import {CurtisIncident} from './curtis-incident.js';
 import {createCurtisCatPreview} from './curtis-cat-preview.js';
 import {CurtisRoutine} from './curtis-routine.js';
 import {runDeferredPreparation} from './deferred-preparation.js';
@@ -56,7 +57,7 @@ const needOrders={
   bladder:{station:'toilet',icon:'toilet',label:['トイレへ行く','Use the toilet'],detail:['トイレを使用して回復します。','Restore this level by using the toilet.']},
   exercise:{station:'gym',icon:'bike',label:['ジムで運動する','Exercise in the gym'],detail:['ジムで身体を動かして回復します。','Restore this level by exercising in the gym.']},
 };
-const care=new Supplies(),stairs=new CabinStairs({right:true}),actor=new CrewMotion({planned:true}),cat=new CatRoutine(care,{turns:true,mouseChase:true}),audio=new CabinAudio({enabled:true,defer:['coffeeMachine',...LOUNGE_VOICE_IDS,...DROID_POWER_SOUND_IDS,...DROID_HUM_SOUND_IDS]});
+const care=new Supplies(),stairs=new CabinStairs({right:true}),actor=new CrewMotion({planned:true}),cat=new CatRoutine(care,{turns:true,mouseChase:true}),audio=new CabinAudio({enabled:true,defer:['coffeeMachine',...LOUNGE_VOICE_IDS,...DROID_POWER_SOUND_IDS,...DROID_HUM_SOUND_IDS,'incidentVoices']});
 // Floor changes use the left stair tower; the ladder when it is jammed.
 actor.stairs=stairs;cat.motion.stairs=stairs;
 // the stairs keep trips and everybody who is not on a trip off each other
@@ -155,6 +156,7 @@ function updateHUD(reopenCameraControls=false){
   $('milo-mood').textContent=t('mood_'+brain.mood);
   $('milo-activity').textContent=games.open?games.title:paused?words('一時停止','Paused'):actor.waitingForDroid?words('ハシゴの空き待ち','Waiting beside the ladder'):actor.waitingForHatch?words('船内ハッチの開放待ち','Waiting for inner hatch'):brain.gamePending?words('ゲームをしにラウンジへ','Going to the lounge to play'):currentAction(brain)==='gym'?words('ジムで運動中','Exercising in the gym'):currentAction(brain)==='medical'?(brain.health.treatment?words('医療区画で治療中','Treatment in progress'):words('医療区画で健診中','Checkup in progress')):brain.state==='orderingSupply'?words('コンソールで配送を依頼中','Ordering supplies at console'):brain.actStation?stationName(brain.actStation)+(actor.busy?words('へ移動中',' / en route'):['eva','airlock','innerHatch'].includes(brain.actStation)?words('を点検中',' / inspecting'):words('で過ごしている',' / occupied')):t('state_'+brain.actKey);
   if(brain.openingWake)$('milo-activity').textContent=brain.bunkVisit?.phase==='sleeping'?words('ルーシーと眠っている','Sleeping with Lucy'):words('ルーシーと目を覚ます','Waking up with Lucy');
+  if(!paused&&view?.incident?.walking)$('milo-activity').textContent=words('カーティスのそばへ','Approaching Curtis');
   if(!paused&&brain.grooming)$('milo-activity').textContent=words(brain.grooming.pose.label,'Cutting hair and shaving at the washbasin');
   if(!paused&&brain.smokingVisit)$('milo-activity').textContent=words(brain.smokingVisit.pose.gesture?.label??'灰皿の前へ移動する','Taking a smoke break');
   if(!paused&&brain.hatchRepair)$('milo-activity').textContent=words(...HATCH_REPAIR_LABELS[brain.hatchRepair.phase]);
@@ -358,16 +360,16 @@ $('obs-exterior').addEventListener('click',async()=>{
 document.addEventListener('fullscreenchange',()=>updateFullscreenUI(document,words,refreshIcons));
 $('obs-fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('observation').requestFullscreen();}catch{showMessage(words('全画面に切り替えられませんでした。','Fullscreen is unavailable.'),'SYSTEM');}});
 document.addEventListener('keydown',event=>{
-  if(exterior.open)return;
+  if(exterior.open||view?.incident?.active)return;
   if(event.key==='Escape'&&selectedNeed){event.preventDefault();setNeedDetails(null,true);return;}
   if(games.open)return;
   if(event.key==='Escape'){dismissMessage();view?.setMode('all');return;}
   if(event.target.closest('input,textarea,button')||event.metaKey||event.ctrlKey||event.altKey)return;
   if(event.key.toLowerCase()==='r'&&view?.characterCamera?.active){view.characterCamera.look.reset();return;}
   const supply={f:'food',w:'water',c:'catfood'}[event.key.toLowerCase()];
-  if(supply){event.preventDefault();useSupply(supply);}else if(event.code==='Space'){event.preventDefault();setPause(!paused);}
+  if(supply){event.preventDefault();if(!view?.incident?.gathering)useSupply(supply);}else if(event.code==='Space'){event.preventDefault();setPause(!paused);}
 });
-function visibilityChanged(){previous=performance.now();accumulator=0;audio.pause((immersive?.active?!immersive.visible:document.hidden)||paused||games.open||exterior.open,{immediate:exterior.open});}
+function visibilityChanged(){view?.incidentScene?.resetInput();previous=performance.now();accumulator=0;audio.pause((immersive?.active?!immersive.visible:document.hidden)||paused||games.open||exterior.open,{immediate:exterior.open});}
 document.addEventListener('visibilitychange',visibilityChanged);
 window.addEventListener('pageshow',visibilityChanged);
 refreshIcons();localize();
@@ -393,6 +395,7 @@ async function start(){
     view.onCameraChange=()=>{idleCamera.modeChanged();view.hover(null);updateHUD(true);};
     view.onFirstPersonFrame=(rest,active)=>updateFirstPersonOverlay(document,rest,active);
     view.onStation=id=>{
+      if(incident?.gathering||incident?.active)return;
       if(id==='lounge'){loungeClick();return;}
       if(id==='console'){requestSupply();return;}
       if(id==='hatch'){feedback.notify(id,'inspect');showMessage(care.delivery?words('補給便の受け入れを準備中。','Preparing to receive the shipment.'):words('受け入れ待機中。配送の依頼はコンソールで。','Hatch on standby. Place supply orders at the console.'),'LOGISTICS');updateHUD();return;}
@@ -410,6 +413,15 @@ async function start(){
     brain.catRoutine=cat;
     const curtisCatPreview=createCurtisCatPreview({view,curtis,cat,actor,brain});
     if(curtisCatPreview)openingMousePending=false;
+    const preview=new URLSearchParams(location.search).get('preview'),catOnly=preview==='curtis-cat';
+    const incident=catOnly?null:new CurtisIncident({actor,brain,curtis,cat,droid:preview==='curtis-infection'?null:droid,prepare:async()=>{
+      const {createIncidentScene}=await import('./incident-scene.js');
+      view.incidentScene=await createIncidentScene({view,incident,audio,words,setPause,isPaused:()=>paused});
+    }});
+    view.incident=incident;
+    // Lock orders only after Lucy has arrived and Milo was already in range.
+    const orders=document.querySelectorAll('.control-desk,#need-action,#acknowledge,#hq-message,#open-lounge-games');
+    let ordersLocked=false;
     const loungeConversationPreview=new URLSearchParams(location.search).get('preview')==='lounge-conversation';
     let conversationPreviewStarted=false;
     const startConversationPreview=()=>{
@@ -473,15 +485,28 @@ async function start(){
     function tick(now,xrFrame){
       const frameDt=Math.max(0,(now-previous)/1000),dt=Math.min(frameDt,.05)*(curtisCatPreview?.rate??1);previous=now;
       const visible=!exterior.open&&(immersive.active?immersive.visible:!document.hidden);
-      idleCamera.update(now,{blocked:Boolean(curtisCatPreview)||immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});
+      idleCamera.update(now,{blocked:Boolean(curtisCatPreview||incident?.active)||immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});
       if(!paused&&visible&&!games.open){
         accumulator+=dt;
         if(view.catRun&&openingMousePending&&(cat.mouseChase.appearOpening(cat)||!brain.openingWake))openingMousePending=false;
         // The shared 2D brain uses a 60 Hz tick for its social timer.
-        while(accumulator>=1/60&&!games.open){const step=1/60;elapsed+=step;stairs.update(step);care.update(step);airlock.update(step,actor,brain.environment);
+        while(accumulator>=1/60&&!games.open){const step=1/60;
+          incident?.gather();
+          const locked=Boolean(incident?.gathering||incident?.active);
+          if(ordersLocked!==locked){
+            ordersLocked=locked;
+            for(const control of orders)control.inert=locked;
+          }
+          if(incident?.active){
+            view.incidentScene.step(step);
+            soundEvents.alarm(brain.environment,incident.fight?.sprayAlarm);
+            soundEvents.startledCat(cat);
+            accumulator-=step;continue;
+          }
+          elapsed+=step;stairs.update(step);care.update(step);airlock.update(step,actor,brain.environment);
           if(view.startupLighting?.done)curtis.update(step,{actor,droid,cat,brain});
           actor.waitingForVisitor=curtis.blocksCrew(actor,step);
-          actor.waitingForDroid=droid.blocksCrew(actor,step);advanceCabinTraffic(actor,cat,step,droid);brain.update(step);droid.update(step);soundEvents.update(step,{actor,brain,droid,airlock,care,cat,curtis});for(let i=timers.length-1;i>=0;i--)if(timers[i].at<=elapsed){const timer=timers.splice(i,1)[0];timer.callback();}accumulator-=step;}
+          actor.waitingForDroid=droid.blocksCrew(actor,step);advanceCabinTraffic(actor,cat,step,droid);if(!incident?.walking)brain.update(step);droid.update(step);soundEvents.update(step,{actor,brain,droid,airlock,care,cat,curtis});for(let i=timers.length-1;i>=0;i--)if(timers[i].at<=elapsed){const timer=timers.splice(i,1)[0];timer.callback();}accumulator-=step;}
         if(pendingHQ&&brain.state==='reading'){pendingHQ=false;showMessage(line('hq'),'HQ');}
       }
       if(visible){view.startupLighting?.update(paused||games.open||firstVisibleFrame?0:frameDt);startConversationPreview();curtisCatPreview?.update();feedback.update(dt,brain,actor,paused||games.open);view.render(dt,elapsed,actor,brain,cat,care,paused||games.open,airlock,xrFrame);firstVisibleFrame=false;if(!immersive.active)updateLoungeGamePrompt($('lounge-game-prompt'),brain,games.open,view);}

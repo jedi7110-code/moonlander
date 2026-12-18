@@ -2,7 +2,7 @@
 // Provenance and edit recipes: assets/obs/audio/CREDITS.md.
 const loungeVoiceDurations=[10,8.4,5,5,5,5];
 export const CABIN_SOUNDS=Object.freeze({
-  hatchAlarm:{file:'factory-warning-buzzer.wav',label:'非常警報 / ハッチ故障',description:'Factory Warning Buzzer / 工業用ブザー・原速3秒・故障中のみ',gain:.38,loop:true,duration:3},
+  hatchAlarm:{file:'factory-warning-buzzer.wav',label:'非常警報 / ハッチ故障・消火器噴射',description:'Factory Warning Buzzer / 工業用ブザー・原速3秒・警報中に反復',gain:.38,loop:true,duration:3},
   powerOn:{file:'power-on-glitch.wav',label:'船内照明 / 点灯',description:'グリッチの短い断片 / 2回のスターター＋減衰',license:'ユーザー提供素材（ライセンス未確認）',gain:.24},
   doorOpen:{file:'door-open-air-motor.wav',label:'ハッチ / 開く',description:'バシュッだけ / 短い空気圧・モーター音なし',gain:.65},
   doorClose:{file:'door-close-air-motor.wav',label:'ハッチ / 閉じる',description:'バシュッだけ / 短い空気圧・モーター音なし',gain:.58},
@@ -34,6 +34,8 @@ export const CABIN_SOUNDS=Object.freeze({
   shaver:{file:'electric-shaver.wav',label:'身だしなみ / 髭剃り',description:'実録の電気シェーバー / 髭を剃っている間だけ・控えめ',gain:.10,loop:true},
   bag:{file:'bag.wav',label:'猫餌 / 袋の扱い',gain:.24},
   kibblePour:{file:'kibble-pour.wav',label:'猫餌 / カリカリを皿へ',description:'実録の乾燥フード / 皿へ落ちるカラカラ・袋音とは別',gain:.23,loop:true},
+  curtisGroan:{file:'curtis-groan.mp3',label:'カーティス / 右腕の痛み',description:'包帯を押さえたときに漏れる小さなうめき声・2種類',gain:.50,duration:1.85},
+  incidentVoices:{file:'incident-voices.mp3',label:'カーティスとマイロ / 変異と戦闘',description:'苦痛、変異、飛びかかり、攻撃、被弾、倒れ込み',gain:.82,duration:21.45},
   catMeow:{file:'cat-meow.wav',label:'ルーシー / 空腹の小さな鳴き声',description:'実録：空腹の猫 / 控えめ・たまに一声',gain:.14},
   catChirp:{file:'cat-chase-chirp.wav',label:'ルーシー / ネズミに気づく声',description:'実録の短い猫の声 / 追いかけ始めに一声',gain:.18},
   mouseSqueak1:{file:'mouse-squeak-1.wav',label:'ネズミ / 逃げる声 1',description:'実録のラット / 短く小さな鳴き声・原速',gain:.12},

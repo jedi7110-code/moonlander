@@ -10,8 +10,9 @@ export function addFireExtinguishers(parent,m,floors){
   const white=new THREE.MeshStandardMaterial({name:'Fire extinguisher / gauge',color:0xf3f1df,roughness:.52});
 
   // Rear bracket meets the wall; the bottle stays behind the walking aisle.
-  box(unit,m.metal,0,.30,-.17,.22,.59,.05,.015);
-  box(unit,black,0,.015,-.04,.25,.035,.25,.008);
+  const bracket=new THREE.Group();
+  box(bracket,m.metal,0,.30,-.17,.22,.59,.05,.015);
+  box(bracket,black,0,.015,-.04,.25,.035,.25,.008);
   const profile=[[0,0],[.082,0],[.108,.025],[.116,.055],[.116,.425],[.108,.475],[.08,.51],[.038,.535],[.038,.565],[0,.565]];
   const body=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),20),red);
   body.castShadow=true;body.receiveShadow=true;unit.add(body);
@@ -36,6 +37,8 @@ export function addFireExtinguishers(parent,m,floors){
   // Same position on every deck, above the cat duct and right of the ladder.
   return floors.map((floor,index)=>{
     const placed=unit.clone();placed.name=`Fire extinguisher deck ${index+1}`;
-    placed.position.set(.99,floor+1.02,-1.405);parent.add(placed);return placed;
+    placed.position.set(.99,floor+1.02,-1.405);parent.add(placed);
+    const mount=bracket.clone();mount.position.copy(placed.position);parent.add(mount);
+    return placed;
   });
 }

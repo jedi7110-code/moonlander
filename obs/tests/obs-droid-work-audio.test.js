@@ -79,5 +79,5 @@ test('work songs are three small, quiet MP3s and are deferred outside initial lo
   }
   assert.ok(bytes<175000);
   const main=await readFile(new URL('../src/obs/main.js',import.meta.url),'utf8');
-  assert.match(main,/defer:\['coffeeMachine',\.\.\.LOUNGE_VOICE_IDS,\.\.\.DROID_POWER_SOUND_IDS,\.\.\.DROID_HUM_SOUND_IDS\]/);
+  assert.match(main,/defer:\['coffeeMachine',\.\.\.LOUNGE_VOICE_IDS,\.\.\.DROID_POWER_SOUND_IDS,\.\.\.DROID_HUM_SOUND_IDS,'incidentVoices'\]/);
 });

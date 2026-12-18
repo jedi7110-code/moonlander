@@ -414,10 +414,11 @@ export class CurtisRoutine {
     this.hold('coffee',CURTIS_COFFEE.duration,{yaw:Math.PI});
     this.walk(CURTIS.coffeeX,FLOORS[1],CABIN_AISLE.crewZ);
   }
-  beginVisit(){
+  beginVisit({catVisit}={}){
     this.active=true;this.visits++;this.age=0;this.passOffset=0;this.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};
     this.climbTo(1,{enter:true});
-    if(this.visits===2){
+    // One draw per visit. A disinterested Lucy leaves no waiting stop.
+    if(this.visits>=2&&(catVisit??(this.random()<CURTIS_CAT.interest))){
       this.aisleTo(CURTIS_CAT.x,CURTIS_CAT.floor);
       this.walk(CURTIS_CAT.x,FLOORS[CURTIS_CAT.floor],CURTIS_CAT.z);
       this.hold('catEncounter',CURTIS_CAT.wait);
@@ -434,6 +435,12 @@ export class CurtisRoutine {
     this.walk(CURTIS.roomX,FLOORS[0]+.11,-1.85);
     this.walk(CURTIS.roomX,FLOORS[0],-1.30);
     this.aisleTo(0,0);this.climbTo(0,{leave:true});
+    // Schedule on the simulation clock, with both hands free. No random
+    // draws in render, and no extra stop in the aisle or on the stairs.
+    for(const step of this.steps){
+      if(step.kind!=='relax'&&step.kind!=='window')continue;
+      if(this.random()<(step.kind==='relax' ? .45 : .25))step.painAt=this.range([3,step.duration-6]);
+    }
   }
   get trafficPosition(){return {...this.position,z:this.position.z+(this.passOffset??0)};}
   // The side-step never takes him past the passing lane: walking on into the deeper part of the

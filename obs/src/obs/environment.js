@@ -10,6 +10,11 @@ export const HATCH_FAULT_RESET_DELAY=90*60;
 export const EVA_PRESSURE={leakTimeConstant:36000,safeDifference:.25,cabinVolume:350,bayVolume:28,valveRate:1.6};
 const ambientPressure=time=>101.3+.17*Math.sin(time/61)+.08*Math.sin(time/21);
 
+// A discharge uses the same circuit without causing a leak or a repair task.
+export function cabinAlarmActive(environment,sprayAlarm=false){
+  return Boolean(environment?.fault||sprayAlarm);
+}
+
 export class CabinEnvironment {
   constructor({random=Math.random,onEvent=()=>{}}={}){
     this.random=random;this.onEvent=onEvent;this.clock=0;this.serial=0;this.pressureBias=0;this.equalizationRequested=false;this.faultResetAt=0;

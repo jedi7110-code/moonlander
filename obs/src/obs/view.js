@@ -444,7 +444,8 @@ export class ObservationView {
     // cabin freezes the sky too; rendering never accumulates a second clock.
     this.scene.userData.cabinSkySeconds=time;
     this.characterCamera?.restorePose();
-    this.emergencyLighting?.update(paused?0:dt,brain.environment,paused?null:this.audio?.loopTime('hatch-alarm'));
+    this.emergencyLighting?.update(paused?0:dt,brain.environment,
+      paused?null:this.audio?.loopTime('hatch-alarm'),this.incident?.fight?.sprayAlarm);
     this.ship.consoleScreens?.update({brain,care,airlock,droid:this.droidRoutine,clock:time});
     this.ship.aiSupervision?.update({actor,brain,catRoutine,care,airlock,droid:this.droidRoutine,clock:time});
     const action=brain.harvestDelivery&&!actor.busy?'plant':currentAction(brain),catMotion=catRoutine.motion;
@@ -532,7 +533,7 @@ export class ObservationView {
       animateLucy(this.cat,{time,dt:paused?0:dt,moving:catMoving,facing:catMotion.facing,yaw:catRoutine.poseYaw,headingControlled:catMotion.turns,mode:catRoutine.mode,fright:catRoutine.curtisEncounter?.fear??0,walkDistance:positionX(catMotion.walkDistance)-positionX(0)+catMotion.portalWalkDistance+catMotion.depthWalkDistance+(this.catWalkOffset??0),passage,hop:wakeHop??hop,turn,actionTime:catRoutine.modeTime,remaining:catRoutine.remaining,playRelease:catRoutine.playRelease});
     }
     const pursuit=catRoutine.mouseChase,run=catRoutine.curtisEncounter?.run??pursuit?.pose,mouse=pursuit?.mouse;
-    if(!paused&&run&&run.speed>.45)this.catRun?.update({distance:run.distance,speed:run.speed});
+    if(!paused&&!catStairs&&catMotion.laneYaw===null&&run&&run.speed>.45)this.catRun?.update({distance:run.distance,speed:run.speed});
     this.mouse.root.visible=Boolean(mouse?.visible);
     if(mouse?.visible){
       this.mouse.root.position.set(mouse.x,positionY(FLOORS[mouse.floor].y),mouse.z);this.mouse.root.rotation.y=mouse.yaw;
@@ -563,7 +564,7 @@ export class ObservationView {
     if(!paused)this.ship.fan.rotation.z+=dt*3.0;
     animateDelivery(this.ship,care,this.reducedMotion);
     this.ship.foodGroup.visible=(this.droidRoutine?care.catBowl>0:care.has('catfood'))||catRoutine.mode==='eat';
-    if(this.droidRoutine)this.droidService.update(this.droidRoutine);
+    if(this.droidRoutine&&!this.incident?.active)this.droidService.update(this.droidRoutine);
     if(this.curtis&&this.curtisRoutine)this.curtis.render(this.curtisRoutine,paused?0:dt,{actor,brain});
     for(const [id,{group,material}]of Object.entries(this.ship.indicators)){
       const shipment=id==='hatch'&&care.delivery&&!['queued','transmitting'].includes(care.phase);
@@ -583,6 +584,7 @@ export class ObservationView {
     this.characterToon.forEach(toon=>toon.update(width,height));
     this.cabinToon?.update(width,height,this.viewHeight,this.fitHeight);
     if(prepareOnly)return;
+    if(this.incident?.active)this.incidentScene.render();
     this.renderScene(this.camera,this.immersive?.active?this.immersive.quality:null);
   }
   // Every draw of the cabin, including studies that render the scene
@@ -595,5 +597,5 @@ export class ObservationView {
     try{this.renderer.render(this.scene,camera);}
     finally{this.fixtureInstances?.endFrame();quality?.endFrame();}
   }
-  dispose(){this.disposed=true;this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);if(fit.watch){geometries.add(fit.watch.original);geometries.add(fit.watch.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
+  dispose(){this.disposed=true;this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);if(fit.watch){geometries.add(fit.watch.original);geometries.add(fit.watch.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
 }

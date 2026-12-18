@@ -15,6 +15,7 @@ import {limitShadowCasters} from './lighting.js';
 import {runPreparationSteps,nextPreparationFrame} from './background-preparation.js';
 import {CURTIS,CurtisRoutine} from './curtis-routine.js';
 import {solveHingeArm} from './arm-ik.js';
+import {idleArmPain} from './curtis-pain.js';
 import {curtisCoffeePose} from './curtis-coffee.js';
 import {updateCupWater} from './cup-water.js';
 import {MiloPoseBlend} from './milo-pose-blend.js';
@@ -173,6 +174,7 @@ export class CurtisView {
         root.userData.updateWristTwists?.();
       }
     }
+    if(!conversation&&s.painAt!=null)idleArmPain(root,age-s.painAt);
     // Where two motions do not hand over in the same pose, the jump is taken up over a moment
     // (as for Milo; the ladder and the stair flights are quick and exact by themselves).
     this.poseBlend??=new MiloPoseBlend(root);

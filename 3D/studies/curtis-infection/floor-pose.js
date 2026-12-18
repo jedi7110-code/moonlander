@@ -99,7 +99,7 @@ export function prepareFloorPose(root,arm){
     // A smooth transition down to the fixed support point, ahead of the feet.
     const current=arm.hand.getWorldPosition(new THREE.Vector3());
     const rightStep=gait?.hands[0],leftStep=gait?.hands[1];
-    const target=current.lerp(new THREE.Vector3(-.46,.05+(rightStep?.lift??0),.72+(rightStep?.z??0)),amount).sub(body.position);
+    const target=current.lerp(new THREE.Vector3(rightStep?.x??-.46,.05+(rightStep?.lift??0),.72+(rightStep?.z??0)),amount).sub(body.position);
     const {arm:shoulder,elbow,hand,fingers,thumb}=arm;
     fingers.forEach((finger,i)=>{
       finger.rotation.set(.64,0,(i-1.5)*.025);

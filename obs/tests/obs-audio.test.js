@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {CabinFight,MAX_HP} from '../src/obs/curtis-incident.js';
+import {CabinEmergencyLighting,emergencyLightPower} from '../src/obs/emergency-lighting.js';
+import {incidentAudio} from '../src/obs/incident-audio.js';
 import {CabinAudio} from '../src/obs/audio.js';
 import {CabinSoundEvents} from '../src/obs/sound-events.js';
 import {CABIN_SOUNDS,LOUNGE_VOICE_IDS,DROID_POWER_SOUND_IDS,DROID_HUM_SOUND_IDS} from '../src/obs/sound-library.js';
@@ -45,6 +48,44 @@ test('the exterior immediately silences the cabin bus and returning preserves th
     await audio.toggle();audio.pause(true,{immediate:true});audio.pause(false);
     assert.equal(audio.enabled,false);assert.equal(audio.audible,false,'returning cannot unmute a manually muted cabin');
   }finally{audio.dispose();}
+});
+test('actual discharge starts one synchronized alarm until Curtis falls, without creating a leak',async()=>{
+  const ctx=context(),audio=new CabinAudio({createContext:()=>ctx,fetchAudio:async()=>response(),ambience:false});
+  const events=new CabinSoundEvents(audio),lights=new CabinEmergencyLighting([]),environment=new CabinEnvironment();
+  const key='hatch-alarm';
+  let fight=new CabinFight();
+  const tick=(input={})=>{
+    ctx.currentTime+=1/60;
+    fight.update(1/60,input);
+    events.alarm(environment,fight.sprayAlarm);
+    lights.update(1/60,environment,audio.loopTime(key),fight.sprayAlarm);
+  };
+  try{
+    await audio.toggle();await audio.load();
+    audio.buffers.get('hatchAlarm').duration=CABIN_SOUNDS.hatchAlarm.duration;
+    tick({spray:true});assert.equal(audio.loops.size,0);assert.equal(lights.amount.value,0);
+    for(let i=0;i<15&&!fight.jet;i++)tick({spray:true});
+    assert.ok(fight.jet);
+    const voice=audio.loops.get(key);assert.equal(voice.id,'hatchAlarm');
+    for(let i=0;i<85;i++)tick({spray:i<35});
+    assert.ok(!fight.jet);assert.equal(lights.amount.value,1);
+    assert.equal(lights.power.value,emergencyLightPower(audio.loopTime(key)));
+    tick({spray:true});
+    for(let i=0;i<15;i++)tick({spray:true});
+    assert.ok(fight.jet);assert.equal(audio.loops.get(key),voice);
+    for(let i=0;i<850&&fight.floor===1;i++)tick({left:true});
+    assert.equal(fight.floor,2);assert.equal(audio.loops.get(key),voice);assert.equal(environment.fault,null);
+    fight.hits=MAX_HP.curtis-1;
+    for(let i=0;i<100&&fight.curtisLife;i++)tick({attack:fight.gap<2.6});
+    assert.equal(fight.result,'defeated');assert.ok(voice.stopping);assert.equal(lights.fault,false);
+    for(let i=0;i<80;i++)tick();
+    assert.equal(lights.amount.value,0);assert.equal(audio.loops.size,0);
+    fight=new CabinFight();for(let i=0;i<16;i++)tick({spray:true});
+    for(let i=0;i<480;i++)tick();
+    assert.equal(fight.result,'caught');assert.ok(audio.loops.has(key));
+    fight=new CabinFight();tick();assert.equal(audio.loops.size,0);
+    environment.triggerFault();tick();assert.ok(audio.loops.has(key));assert.ok(lights.fault);
+  }finally{audio.dispose();lights.dispose();}
 });
 test('warning follows the current hatch fault through repair, mute, pause, late loading and recovery',async()=>{
   const ctx=context(),audio=new CabinAudio({createContext:()=>ctx,fetchAudio:async()=>response(),ambience:false});
@@ -135,7 +176,7 @@ test('local assets are compact mono PCM, finite, non-silent, bounded and loop se
   }
   const deferred=(await stat(new URL('../public/assets/obs/audio/coffee-machine-a-20s.wav',import.meta.url))).size;
   assert.equal(deferred,882044);
-  let voices=0;for(const id of [...LOUNGE_VOICE_IDS,...DROID_POWER_SOUND_IDS,...DROID_HUM_SOUND_IDS])voices+=(await stat(new URL('../public/assets/obs/audio/'+CABIN_SOUNDS[id].file,import.meta.url))).size;
+  let voices=0;for(const id of [...LOUNGE_VOICE_IDS,...DROID_POWER_SOUND_IDS,...DROID_HUM_SOUND_IDS,'incidentVoices'])voices+=(await stat(new URL('../public/assets/obs/audio/'+CABIN_SOUNDS[id].file,import.meta.url))).size;
   assert.ok(total-deferred-voices<1800000,`initial clips use ${total-deferred-voices} bytes; coffee and conversation are deferred`);
 });
 test('bed piston and slide are short faded recordings, without live loops or filters',async()=>{
@@ -257,7 +298,7 @@ test('coffee stays out of initial loading, decodes once on demand and never unlo
     assert.equal(urls.some(url=>url.includes('lounge-voice')),false);
     await audio.loadDeferred('coffeeMachine');assert.equal(urls.filter(url=>url.includes('coffee-machine')).length,1);
     const main=await readFile(new URL('../src/obs/main.js',import.meta.url),'utf8');
-    assert.match(main,/defer:\['coffeeMachine',\.\.\.LOUNGE_VOICE_IDS,\.\.\.DROID_POWER_SOUND_IDS,\.\.\.DROID_HUM_SOUND_IDS\]/);assert.match(main,/audio\.loadDeferred\('coffeeMachine'\)/);
+    assert.match(main,/defer:\['coffeeMachine',\.\.\.LOUNGE_VOICE_IDS,\.\.\.DROID_POWER_SOUND_IDS,\.\.\.DROID_HUM_SOUND_IDS,'incidentVoices'\]/);assert.match(main,/audio\.loadDeferred\('coffeeMachine'\)/);
   }finally{audio.dispose();}
 });
 test('finite coffee playback can resume at the current offset without looping or changing pitch',async()=>{
@@ -832,6 +873,40 @@ test('footfalls follow distance, stop at waits, ignore teleports and vary their 
   const count=h.events.length;actor.waitingForDroid=true;for(let i=0;i<100;i++)h.driver.update(1/60,h.state);assert.equal(h.events.length,count);
   actor.waitingForDroid=false;actor.walkDistance+=1000;h.driver.update(1/60,h.state);assert.equal(h.events.length,count);
 });
+test('Curtis lets out one quiet groan on contact with the bandage, seated or standing',()=>{
+  for(const fps of [30,60,120]){
+    const h=harness(),curtis=h.state.curtis={active:true,trafficPosition:{x:4,y:0,z:.5}};
+    for(const kind of ['relax','window']){
+      curtis.step={kind,painAt:1.2};
+      for(let i=0;i<5*fps;i++){
+        curtis.age=i/fps;
+        const before=h.events.length;
+        h.driver.update(1/fps,h.state);
+        if(h.events.length>before)assert.equal(curtis.age,2);
+      }
+    }
+    assert.deepEqual(h.events,[
+      {id:'curtisGroan',position:{x:4,y:1.13,z:.5},offset:0,duration:.80},
+      {id:'curtisGroan',position:{x:4,y:1.55,z:.5},offset:1,duration:.58},
+    ]);
+  }
+});
+test('Curtis never replays missed pain cues after conversation, muting, seeking or a new step',()=>{
+  for(const reason of ['talk','mute','seek','new','quiet','absent']){
+    const h=harness(),curtis=h.state.curtis={active:true,step:{kind:'relax',painAt:1.2},age:1.99,trafficPosition:{x:4,y:0,z:.5}};
+    if(reason==='quiet')delete curtis.step.painAt;
+    h.driver.update(1/60,h.state);
+    if(reason==='new')curtis.step={...curtis.step};
+    if(reason==='absent')curtis.active=false;
+    if(reason==='talk')h.state.brain.loungeCompanion={peer:curtis};
+    h.audio.enabled=reason!=='mute';
+    curtis.age=reason==='seek'?2.5:2;
+    h.driver.update(1/60,h.state);
+    h.audio.enabled=true;curtis.active=true;h.state.brain.loungeCompanion=null;
+    curtis.age+=1/60;h.driver.update(1/60,h.state);
+    assert.ok(!h.events.some(e=>e.id==='curtisGroan'),reason);
+  }
+});
 test('Curtis uses the same recorded boots at gait contacts and his own position at 30, 60 and 120 fps',()=>{
   for(const fps of [30,60,120]){
     const state=harness(),curtis=state.state.curtis=new CurtisRoutine(),tickSeconds=1/fps;
@@ -882,7 +957,7 @@ test('OBS and the sound study forward the live Curtis routine and reuse the exis
   assert.match(main,/soundEvents\.update\(step,\{actor,brain,droid,airlock,care,cat,curtis\}\)/);
   const study=await readFile(new URL('../src/cabin-audio-study.js',import.meta.url),'utf8');
   assert.match(study,/new CurtisRoutine\(/);assert.match(study,/s\.curtis\.update\(dt\)/);
-  assert.ok(!Object.keys(CABIN_SOUNDS).some(id=>/curtis/i.test(id)));
+  assert.deepEqual(Object.keys(CABIN_SOUNDS).filter(id=>/curtis/i.test(id)),['curtisGroan']);
 });
 test('droid rubber footfalls, Milo ladder contacts and cargo impacts stay separate',()=>{
   const h=harness(),droid={position:{x:0,y:3,z:0},step:{kind:'walk'},walkDistance:0,age:0,time:0,washingUntil:0};h.state.droid=droid;
@@ -1236,4 +1311,59 @@ test('disposal during an in-flight download aborts and cannot repopulate the cac
   let release;const pending=new Promise(resolve=>release=resolve),ctx=context();
   const audio=new CabinAudio({createContext:()=>ctx,fetchAudio:async()=>{await pending;return response();}});await audio.toggle();audio.dispose();release();await audio.loading;
   assert.equal(audio.stats.loaded,0);assert.equal(ctx.state,'closed');assert.equal(await audio.toggle(),false);
+});
+
+test('Cabin combat voice reel loads on approach, resumes the changing voice and varies combat takes',async()=>{
+  const ctx=context(),urls=[];
+  const audio=new CabinAudio({createContext:()=>ctx,fetchAudio:async url=>{urls.push(url);return response();},
+    ambience:false,library:{incidentVoices:CABIN_SOUNDS.incidentVoices},defer:['incidentVoices']});
+  try{
+    await audio.toggle();await audio.load();assert.equal(urls.length,0);
+    const sound=incidentAudio(audio,()=>0);
+    await audio.loadDeferred('incidentVoices');assert.equal(urls.length,1);
+    audio.buffers.get('incidentVoices').duration=CABIN_SOUNDS.incidentVoices.duration;
+    const current=()=>[...audio.voices].filter(v=>!v.stopping);
+    sound.play('change');
+    assert.deepEqual(current()[0].source.startArgs,[0,2,5.65]);
+    audio.pause(true);sound.syncChange(2);
+    assert.equal(current().length,0);
+    audio.pause(false);sound.syncChange(2);sound.syncChange(2.02);
+    assert.equal(current().length,1);assert.deepEqual(current()[0].source.startArgs,[0,4,5.65-2]);
+    for(const kind of ['snarl','flinch','hurt']){
+      const starts=[];
+      for(let i=0;i<7;i++){
+        sound.play(kind);assert.equal(current().length,1);
+        const [,offset,duration]=current()[0].source.startArgs;
+        assert.ok(offset+duration<=CABIN_SOUNDS.incidentVoices.duration);
+        if(kind==='hurt'){
+          assert.ok(offset>=17.42);assert.equal(current()[0].source.playbackRate.value,1);
+        }else assert.ok(offset<17.42);
+        assert.notEqual(starts.at(-1),offset);
+        starts.push(offset);
+        // Deliver Web Audio's ended notifications for the faded-out takes.
+        for(const old of audio.voices)if(old.stopping)old.source.onended();
+      }
+      assert.equal(new Set(starts).size,3);
+    }
+    sound.play('fall');assert.deepEqual(current()[0].source.startArgs,[0,14.64,1.29]);
+    sound.play('miloFall');assert.deepEqual(current()[0].source.startArgs,[0,19.96,1.32]);
+    sound.stop();assert.equal(current().length,0);
+    await audio.toggle();sound.play('change');assert.equal(current().length,0);
+  }finally{audio.dispose();}
+});
+
+test('the extinguisher hiss loops once during a hold and stops on release or mute',()=>{
+  const ctx=context();
+  ctx.createBuffer=()=>({copyToChannel(){}});
+  const audio={context:ctx,audible:true,loadDeferred:async()=>{},master:{}};
+  const sound=incidentAudio(audio);
+  sound.play('spray');
+  for(let i=0;i<180;i++)sound.syncSpray(true);
+  const hoses=()=>ctx.created.filter(n=>n.loop);
+  assert.equal(hoses().length,1);
+  sound.syncSpray(false);assert.ok(hoses()[0].stopped);
+  sound.syncSpray(true);assert.equal(hoses().length,2);
+  audio.audible=false;sound.syncSpray(true);
+  assert.ok(hoses()[1].stopped);
+  sound.stop();
 });

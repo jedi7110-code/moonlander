@@ -92,13 +92,15 @@ export function createCabin({seed=1,viewYaw=true}={}){
   const cabin={seed,random,originalRandom,care,stairs,actor,cat,brain,droid,curtis,airlock,soundEvents,timers,crewDepth,viewYaw,
     get elapsed(){return elapsed;},
     step(){
+      cabin.incident?.gather();
+      if(cabin.incident?.active)return;
       // main.js:476 (once per frame; one frame is one tick here)
       if(openingMousePending&&(cat.mouseChase.appearOpening(cat)||!brain.openingWake))openingMousePending=false;
       // main.js:478-481
       const step=DT;elapsed+=step;stairs.update(step);care.update(step);airlock.update(step,actor,brain.environment);
       curtis.update(step,{actor,droid,cat,brain});
       actor.waitingForVisitor=curtis.blocksCrew(actor,step);
-      actor.waitingForDroid=droid.blocksCrew(actor,step);advanceCabinTraffic(actor,cat,step,droid);brain.update(step);droid.update(step);soundEvents.update(step,{actor,brain,droid,airlock,care,cat,curtis});for(let i=timers.length-1;i>=0;i--)if(timers[i].at<=elapsed){const timer=timers.splice(i,1)[0];timer.callback();}
+      actor.waitingForDroid=droid.blocksCrew(actor,step);advanceCabinTraffic(actor,cat,step,droid);if(!cabin.incident?.walking)brain.update(step);droid.update(step);soundEvents.update(step,{actor,brain,droid,airlock,care,cat,curtis});for(let i=timers.length-1;i>=0;i--)if(timers[i].at<=elapsed){const timer=timers.splice(i,1)[0];timer.callback();}
       if(viewYaw)reportFacing(cabin);
     },
     dispose(){Math.random=originalRandom;},

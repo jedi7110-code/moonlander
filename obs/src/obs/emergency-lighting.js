@@ -2,6 +2,7 @@
 // cabin materials, before tone mapping. Surface normals still shape the red
 // ceiling spill; screens, ink and the space background keep their own output.
 // Uniform-only changes add no lights, draw calls or shader recompilation.
+import {cabinAlarmActive} from './environment.js';
 import {CABIN_SOUNDS} from './sound-library.js';
 
 export const EMERGENCY_LIGHT_PERIOD=CABIN_SOUNDS.hatchAlarm.duration;
@@ -81,9 +82,9 @@ export class CabinEmergencyLighting {
       this.registeredMaterials.add(material);
     }
   }
-  update(dt,environment,audioPhase=null){
+  update(dt,environment,audioPhase=null,sprayAlarm=false){
     if(this.disposed)return;
-    const fault=Boolean(environment?.fault),step=Number.isFinite(dt)?Math.max(0,dt):0;
+    const fault=cabinAlarmActive(environment,sprayAlarm),step=Number.isFinite(dt)?Math.max(0,dt):0;
     if(fault&&!this.fault&&this.level===0)this.time=0;
     this.fault=fault;
     this.level=Math.max(0,Math.min(1,this.level+(fault?step/EMERGENCY_LIGHT_FADE.on:-step/EMERGENCY_LIGHT_FADE.off)));

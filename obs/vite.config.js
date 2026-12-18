@@ -5,6 +5,8 @@ import {storyPreview} from './story-preview.js';
 export default defineConfig({
   plugins:[storyPreview()],
   root: 'src',
+  // The shared Curtis rig lives beside the study, outside this package.
+  resolve: {dedupe:['three']},
   base: '/obs/',
   publicDir: '../public',
   build: {

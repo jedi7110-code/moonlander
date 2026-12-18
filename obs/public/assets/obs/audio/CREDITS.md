@@ -465,3 +465,23 @@ Supplied by the user for intermittent humming while the robot works. These are n
 Runtime copies: mono 24 kHz MP3, 64 kbps, 170,247 bytes combined. Mean decoded levels -25.5 / -25.4 / -25.4 dBFS. Downmix to float mono before gain; 30 ms leading / 80 ms trailing fades, original duration and pitch, no stretching or loops. Reproduce with ffmpeg `-af "aformat=sample_fmts=fltp:channel_layouts=mono,volume=GAINdB,afade=t=in:d=0.03,afade=t=out:st=DURATION_MINUS_0.08:d=0.08" -ar 24000 -c:a libmp3lame -b:a 64k -id3v2_version 3 -map_metadata -1` using the adjustments above.
 
 Playback gain .14, quieter than the .24 startup/sleep cues, plus the existing robot-position/camera/deck attenuation. The three clips load on first actual work, outside initial loading. Each working period waits 1–3 simulation seconds, selects a random melody that fits the remaining action without repeating the previous melody, and leaves 18–40 seconds after its end before another is allowed. Travel, ladders, charging, wake/sleep, blocked work, mechanical door transitions, interruption and removal stop humming. Pause/mute/late loading never queue or replay missed songs.
+
+## Curtis and Milo — infection and combat, 2026-12-17
+
+Three CC0 recordings from OpenGameArt, edited for this sequence.
+
+- [Grunts of male death and pain](https://lpc.opengameart.org/node/4089) by thebardofblasphemy. [WAV](https://opengameart.org/sites/default/files/death%20pain%20grunts.wav) SHA-256 `3f00fba827f20ff9ccea1bc07d2c21ab8d3a36e81b48a6005cf8459f02779586`.
+- [Monster Sound Pack, Volume 1](https://opengameart.org/content/monster-sound-pack-volume-1) by Ogrebane. [ZIP](https://opengameart.org/sites/default/files/monster-sounds-volume-2.zip) SHA-256 `f23b5691ac502cf03b58a353cb31f53e3cb93aeb65e654efc8482fd1829d7ef6`.
+- [Monster snarls](https://opengameart.org/content/monster-snarls) by Darsycho. [OGG](https://opengameart.org/sites/default/files/monster-snarls.ogg) SHA-256 `7401193d0cc5eb193379cf326c8868d6823a284ebc32ffaa298c1a94d2e25994`.
+
+The 5.65 s transformation starts on an untreated human groan at 0.464 s in the WAV. The scream at 3.914 s enters at 1.08 s, dropping from 1.02× to 0.43× speed. A second pass at 0.78× to 0.34× and the OGG snarl swell under it, followed by the 14.418 s cry and slowed monster clips 2, 1 and 3. Short room reflections, saturation, DC removal and individual fades were applied to the mix.
+
+Milo uses separate human takes from the WAV at 38.776, 40.358, 29.816 and 35.918 seconds. Playback ratios are 1.02, 1.03, 0.99 and 1.085. Only short fades and quiet 27 ms and 52 ms reflections were mixed into the individual takes. No creature layers or synthetic vocals are used for Milo.
+
+`incident-voices.mp3` contains two pain takes, the transformation, a lunge, three attacks, three hit reactions and a final collapse for Curtis, plus three hit reactions and a collapse for Milo. Clip offsets are in `incident-audio.js`. Mono 24 kHz, 96 kbps, 21.45 seconds, 258,381 bytes. SHA-256 `9877ba4c0c7200fdbfcdd7ced194ace4bc3652a9e5db287ac94ae2bac57beb6d`.
+
+## Curtis — bandaged forearm, 2026-12-18
+
+`curtis-groan.mp3` uses two short breaths from the same CC0 recording by thebardofblasphemy credited above. The first starts at 9.970 s in the source and plays at native speed. The second starts at 7.005 s and plays at 0.92× speed. Both have gentle fades and band limiting. The runtime alternates the takes at offsets 0 and 1 s when Curtis grips his arm during a visit.
+
+Mono 24 kHz, 80 kbps, 1.85 seconds, 19,485 bytes. SHA-256 `97d55e054dd16a8d677b69a5334b23ea9009619e4098bf22b6dd454a9974e3ea`.
