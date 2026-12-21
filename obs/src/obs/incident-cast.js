@@ -1,3 +1,4 @@
+import {feedingRig,liftPose} from './incident-feeding.js';
 import * as THREE from 'three';
 import {createCurtis} from './curtis-model.js?v=print12';
 import {animateMilo} from './characters.js';
@@ -10,7 +11,7 @@ import {createSpray} from './incident-spray.js';
 import {holdExtinguisher,pickupGait} from './incident-extinguisher.js';
 import {clutchInjury} from './curtis-pain.js';
 import {updateMiloBandage} from './milo-bandage.js';
-import {DECK_Y,ease,CREATURE,GUARD} from './curtis-incident.js';
+import {CONTROL_AT,DECK_Y,ease,CREATURE,GUARD} from './curtis-incident.js';
 import {createMutationRig} from '../../../3D/studies/curtis-infection/mutation-rig.js';
 import {pursuitGait,fallCurtis} from './incident-gait.js';
 
@@ -53,7 +54,7 @@ function fallMilo(milo,bottle,age,level,side){
   // The tank falls outside the near arm, bounces once and rolls to a stop.
   const drop=ease(.07,.61,age),roll=ease(.09,1.07,age);
   const hop=ease(.61,.7,age)*(1-ease(.7,.84,age));
-  bottle.position.x=THREE.MathUtils.lerp(bottle.position.x,milo.position.x-.68*side,roll);
+  bottle.position.x=THREE.MathUtils.lerp(bottle.position.x,milo.position.x+.32*side,roll);
   bottle.position.z=THREE.MathUtils.lerp(bottle.position.z,milo.position.z+.85,roll);
   bottle.position.y=THREE.MathUtils.lerp(bottle.position.y,level+.137,drop)+.08*hop;
   const flat=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,.26,Math.PI/2,'YXZ'));
@@ -81,6 +82,7 @@ export async function createIncidentCast(view){
   const spray=createSpray(view.scene,bottle,milo);
   const guard=createDroidGuard(view);
   const collapse=createTableCollapse(view.ship.loungeTable,view.ship.loungeProps);
+  let feed;
   function curtis(frame,t,fight){
     // Floor IK measures deformed knuckles in metres around the origin.
     carrier.position.set(0,0,0);carrier.rotation.set(0,0,0);carrier.scale.setScalar(1);carrier.updateMatrixWorld(true);
@@ -119,20 +121,25 @@ export async function createIncidentCast(view){
         limb.lift+=.246*clearance*ease(.32,.54,fight.wreckAge);
       }
     }
+    if(fight?.feeding)liftPose(gait,fight.feeding);
+    const lane=fight?Math.min(2,fight.curtisZ+.28*wreck):1.52-.17*ease(.73,1.92,frame.phase);
     if(fight?.curtisLife===0)fallCurtis(gait,fight.fall);
     rig.pose(frame.phase,{gait:frame.phase>1.8?gait:null,adjust:actor=>{
       if(t<7.88)clutchInjury(actor,t,frame.grip,{onset:true});
+      if(fight?.feeding){
+        feed??=feedingRig(view.scene,milo);
+        feed(actor,fight,fight.feeding,lane);
+      }
     }});
     const growth=ease(.73,1.92,frame.phase);
     // Only transformation changes body dimensions. Stairs use joint targets.
     carrier.scale.set(1+(CREATURE.width-1)*growth,1+(CREATURE.height-1)*growth,1+(CREATURE.depth-1)*growth);
     if(root.userData.bioSensor)root.userData.bioSensor.group.visible=frame.phase<1.36;
-    carrier.rotation.y=step?.yaw??(fight?-fight.side*Math.PI/2:frame.curtisYaw);
+    carrier.rotation.y=fight?.turnYaw??step?.yaw??(fight?-fight.side*Math.PI/2:frame.curtisYaw);
     if(fight?.smash){
       const turn=fight.smashYaw-carrier.rotation.y;
       carrier.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*ease(0,.35,fight.smash)*(1-ease(.69,GUARD.recovery,fight.smash));
     }
-    const lane=fight?Math.min(2,fight.curtisZ+.28*wreck):1.52-.17*growth;
     carrier.position.set(fight?.curtisX??frame.curtisX,step?.y??fight?.y??DECK_Y,lane);
     carrier.updateMatrixWorld(true);
     castShadow.position.copy(carrier.position);
@@ -184,7 +191,21 @@ export async function createIncidentCast(view){
   view.emergencyLighting?.addRoots([carrier,bottle]);
   await view.renderer.compileAsync(carrier,view.camera,view.scene);
   carrier.visible=false;view.scene.add(carrier);
-  return {root,carrier,bottle,render(frame,t,fight){
+  const homeRotation=bottle.quaternion.clone();
+  return {root,carrier,bottle,
+    hideCurtis(){carrier.visible=castShadow.visible=view.curtis.root.visible=false;},
+    restore(){
+      this.hideCurtis();milo.visible=true;
+      bottle.visible=true;bottle.position.copy(home);bottle.quaternion.copy(homeRotation);
+    },
+    patrol(frame,fallen,p){
+      const t=CONTROL_AT+p.time;
+      collapse(p);guard(t,p);carrier.visible=true;
+      if(p.feeding){milo.visible=true;player(frame,CONTROL_AT+fallen.time,fallen);}
+      else milo.visible=false;
+      curtis(frame,t,p);
+    },
+    render(frame,t,fight){
     collapse(fight);guard(t,fight);carrier.visible=true;curtis(frame,t,fight);player(frame,t,fight);
   }};
 }

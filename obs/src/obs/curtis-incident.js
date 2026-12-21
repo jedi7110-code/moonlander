@@ -221,17 +221,23 @@ export class CabinFight {
     if(this.smash>=GUARD.recovery)this.smash=0;
     return true;
   }
-  enterStairs(trip){
-    const at=(trip.from.x-this.miloX)*this.side;
+  queuePursuit(trip){
     // Milo can start another trip before Curtis has cleared the previous one.
     // The negative part of each route is the walk across its starting deck.
     const startX=this.pursuit.at(-1)?.endX??this.curtisX;
     const chaser=(startX-trip.from.x)*trip.side;
     const end=trip.length-(trip.direction>0?.8:1.14);
     const endX=trip.to.x+trip.side*(CREATURE.contact-EXIT_STEP);
-    const s={trip,at,chaser,end,endX,exit:trip.length+EXIT_STEP,entry:incidentFrame(CONTROL_AT).walk+this.travel};
+    const s={trip,chaser,end,endX};
     s.point=chaserFrame(s);
-    this.stairs=s;this.pursuit.push(s);
+    this.pursuit.push(s);
+    return s;
+  }
+  enterStairs(trip){
+    const s=this.queuePursuit(trip);
+    s.at=(trip.from.x-this.miloX)*this.side;
+    s.exit=trip.length+EXIT_STEP;s.entry=incidentFrame(CONTROL_AT).walk+this.travel;
+    this.stairs=s;
     this.pounce=this.stun=this.hurt=this.pushed=0;
     this.swing=this.spray=Infinity;
     this.facing=-this.side;

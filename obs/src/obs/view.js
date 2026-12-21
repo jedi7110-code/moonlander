@@ -569,7 +569,7 @@ export class ObservationView {
     if(!paused)this.ship.fan.rotation.z+=dt*3.0;
     animateDelivery(this.ship,care,this.reducedMotion);
     this.ship.foodGroup.visible=(this.droidRoutine?care.catBowl>0:care.has('catfood'))||catRoutine.mode==='eat';
-    if(this.droidRoutine&&!this.incident?.active)this.droidService.update(this.droidRoutine);
+    if(this.droidRoutine&&!this.droidRoutine.disabled&&!this.incident?.active)this.droidService.update(this.droidRoutine);
     if(this.curtis&&this.curtisRoutine)this.curtis.render(this.curtisRoutine,paused?0:dt,{actor,brain});
     for(const [id,{group,material}]of Object.entries(this.ship.indicators)){
       const shipment=id==='hatch'&&care.delivery&&!['queued','transmitting'].includes(care.phase);

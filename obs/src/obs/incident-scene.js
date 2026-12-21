@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import {createIncidentCast} from './incident-cast.js';
-import {CabinFight,DECK_Y,incidentFrame,ease,MAX_HP,VOICE_CHANGE_AT} from './curtis-incident.js';
+import {CabinFight,CONTROL_AT,DECK_Y,incidentFrame,ease,MAX_HP,VOICE_CHANGE_AT} from './curtis-incident.js';
 import {incidentAudio} from './incident-audio.js';
+import {IncidentEnding,resumeCabin} from './incident-ending.js';
+import {disposalScene,followPatrol,endingCamera} from './incident-disposal.js';
+import {LUCY_REFUGE} from './curtis-cat-encounter.js';
+import {FLOORS} from './layout.js';
 import './incident.css';
 
 const lines=[
@@ -14,16 +18,10 @@ const lines=[
 ];
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 function cameraCut(view,cast,frame,t,fight){
-  const camera=view.camera,aspect=view.width/view.height,root=cast.root;
+  const root=cast.root;
   const point=object=>object.getWorldPosition(new THREE.Vector3());
   const fixed=(x,y,z)=>v(x,DECK_Y+y,z);
-  function shot(target,offset,height,width){
-    const distance=offset.length(),fit=Math.max(height,width/aspect);
-    camera.position.copy(target).add(offset);camera.up.set(0,1,0);
-    camera.near=.045;camera.aspect=aspect;
-    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(fit/(2*distance)));
-    camera.lookAt(target);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
-  }
+  const shot=(target,offset,h,w)=>endingCamera(view,target,offset,h,w);
   if(fight){
     if(fight.stairs){
       const {trip,at,chaser}=fight.stairs;
@@ -67,11 +65,12 @@ function cameraCut(view,cast,frame,t,fight){
     case 'ready':return shot(fixed(1.64,1.25,1.24),v(-.54,-.53,6.5),3.59,4.86);
   }
 }
-export async function createIncidentScene({view,incident,audio,words,setPause,isPaused}){
+export async function createIncidentScene({view,incident,audio,words,study=false,setPause,isPaused}){
   const sound=incidentAudio(audio),cast=await createIncidentCast(view);
   const layout=document.getElementById('observation'),layer=document.createElement('div');
   layer.className='incident';layer.hidden=true;
   layer.innerHTML=`
+    <div class="incident-fade" hidden style="position:absolute;inset:0;background:black"></div>
     <div class="incident-sub" role="status" aria-live="polite"><b></b><span></span></div>
     <div class="incident-hud" hidden>
       <div class="incident-vitals">
@@ -90,6 +89,8 @@ export async function createIncidentScene({view,incident,audio,words,setPause,is
   view.canvas.parentElement.append(layer);
   const el=selector=>layer.querySelector(selector);
   const sub=el('.incident-sub'),hud=el('.incident-hud'),end=el('.incident-end'),pause=el('.incident-paused');
+  const fade=el('.incident-fade');
+  let ending,disposal;
   function healthBar(id){
     const panel=el('.incident-life.'+id),track=panel.lastElementChild,max=MAX_HP[id];
     track.setAttribute('aria-label',id==='milo'?'MILO HP':'CURTIS HP');
@@ -115,7 +116,10 @@ export async function createIncidentScene({view,incident,audio,words,setPause,is
       event.preventDefault();if(!event.repeat)setPause(!isPaused());return;
     }
     const key=keys[event.code];if(!key)return;
-    if(incident.fight?.result)return;
+    if(incident.fight?.result){
+      if(!study)event.preventDefault();
+      return;
+    }
     event.preventDefault();
     if(incident.fight&&!isPaused()&&!event.repeat)input[key]=true;
   }
@@ -131,20 +135,23 @@ export async function createIncidentScene({view,incident,audio,words,setPause,is
     button.addEventListener('lostpointercapture',()=>{if(key!=='attack')input[key]=false;},{signal});
   }
   el('.incident-end button').onclick=()=>{
+    if(!study)return;
     incident.fight=new CabinFight(incident.guard);resetInput();view.canvas.focus({preventScroll:true});
   };
-  function display(t,fight){
-    const playing=Boolean(fight);
+  function display(t,fight,film){
+    const playing=Boolean(fight)&&!ending;
     const mode=playing?'play':'film';
     if(layout.dataset.incident!==mode)layout.dataset.incident=mode;
     const label=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
-    const line=lines.find(([from,to])=>t>=from&&t<to);
+    fade.hidden=!film?.black;
+    if(!fade.hidden)fade.style.opacity=film.black;
+    const line=ending?film?.line:lines.find(([from,to])=>t>=from&&t<to);
     sub.hidden=!line;
     if(line){
       label(sub.firstElementChild,line[2]);label(sub.lastElementChild,words(line[3],line[4]));
     }
     pause.hidden=!isPaused();label(pause,words('一時停止','PAUSED'));
-    hud.hidden=!playing;end.hidden=!fight?.finished;
+    hud.hidden=!playing;end.hidden=!study||!fight?.finished;
     if(!playing)return;
     layer.style.setProperty('--hurt',ease(.16,.61,fight.hurt));
     layer.style.setProperty('--hit',ease(.72,.92,fight.stun));
@@ -166,17 +173,42 @@ export async function createIncidentScene({view,incident,audio,words,setPause,is
     const labels=[words('移動','Move'),words('後ずさり','Backpedal'),words('殴る','Strike'),words('長押し噴射','Hold to spray')];
     layer.querySelectorAll('.incident-keys span').forEach((node,i)=>label(node,labels[i]));
     for(const b of controls)b.classList.toggle('down',b.dataset.key==='attack'?fight.swing<.38:b.dataset.key==='spray'?fight.aim>0:!!input[b.dataset.key]);
-    if(fight.finished){
+    if(study&&fight.finished){
       const result=fight.life===0?words('マイロが倒れた','Milo fell'):words('カーティスが倒れた','Curtis fell');
       label(el('.incident-end strong'),result);
       label(el('.incident-end button'),words('消火器を取ったところから再開','Retry from the extinguisher'));
     }
   }
   return {resetInput,
+    previewEnding(lost){
+      const {cat}=incident;
+      const f=new CabinFight(incident.droid?.position);
+      f.time=8;f.curtisX=f.miloX+2.42;
+      if(lost){f.life=0;f.result='caught';}
+      else{f.hits=MAX_HP.curtis;f.result='defeated';}
+      Object.assign(incident,{time:CONTROL_AT,active:true,fight:f});
+      Object.assign(cat.motion,{floor:LUCY_REFUGE.floor,y:FLOORS[LUCY_REFUGE.floor].y,
+        x:700+LUCY_REFUGE.x/.022,z:LUCY_REFUGE.z});
+      cat.rest('prone',Infinity);
+      sound.play(lost?'miloFall':'fall');
+    },
     step(dt){
       const f=incident.fight,previous=f?.stride,route=f?.curtisStairs;
       incident.tick(dt,input,sound.play);input.attack=false;
-      if(f)sound.syncPursuit(f,previous,route);
+      if(f&&!ending)sound.syncPursuit(f,previous,route);
+      if(!study&&f?.finished){
+        if(!ending){
+          resetInput();ending=new IncidentEnding(f);
+          if(!ending.patrol)disposal=disposalScene(view,cast);
+        }
+        ending.step(dt,sound);
+        if(ending.done){
+          disposal.finish();resumeCabin(incident,view);
+          this.dispose();
+          view.incidentScene=null;
+          return;
+        }
+      }
       sound.syncSpray(incident.fight?.jet);
       if(!incident.fight)sound.syncChange(incident.time-VOICE_CHANGE_AT);
     },
@@ -186,9 +218,17 @@ export async function createIncidentScene({view,incident,audio,words,setPause,is
       }
       const {time,fight}=incident,frame=incidentFrame(time);
       const t=time+(fight?.time??0);
-      cast.render(frame,t,fight);
-      cameraCut(view,cast,frame,t,fight);
-      display(time,fight);
+      let film;
+      if(ending?.patrol){
+        const patrol=ending.patrol;
+        cast.patrol(frame,fight,patrol);
+        followPatrol(view,cast,fight,patrol);
+      }else if(ending)film=disposal.render(frame,fight,ending.age);
+      else{
+        cast.render(frame,t,fight);
+        cameraCut(view,cast,frame,t,fight);
+      }
+      display(time,fight,film);
     },
     dispose(){listeners.abort();sound.stop();layer.remove();delete layout.dataset.incident;}
   };

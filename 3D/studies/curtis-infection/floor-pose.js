@@ -98,6 +98,8 @@ export function prepareFloorPose(root,arm){
     const second=THREE.MathUtils.smoothstep(spread,.22,.88)*amount;
     body.position.y-=.32*amount+.025*second;body.position.z-=.12*amount;
     if(gait){body.position.x+=gait.sway;body.position.y+=gait.bob-.015;}
+    // Resolve overhead clearance before the leg solver plants both feet.
+    gait?.constrainPelvis?.(root);
     const tuck=gait?.tuck??0;
     legs.forEach(({leg,knee,boot,side},i)=>{
       const target=feet[i].clone().sub(body.position);

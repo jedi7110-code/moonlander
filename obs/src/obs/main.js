@@ -154,7 +154,7 @@ function updateHUD(reopenCameraControls=false){
   $('ship-temperature').textContent=environment.temperature;$('ship-pressure').textContent=environment.pressure;
   const minutes=Math.floor(brain.hour*60);$('ship-clock').textContent=`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
   $('milo-mood').textContent=t('mood_'+brain.mood);
-  $('milo-activity').textContent=games.open?games.title:paused?words('一時停止','Paused'):actor.waitingForDroid?words('ハシゴの空き待ち','Waiting beside the ladder'):actor.waitingForHatch?words('船内ハッチの開放待ち','Waiting for inner hatch'):brain.gamePending?words('ゲームをしにラウンジへ','Going to the lounge to play'):currentAction(brain)==='gym'?words('ジムで運動中','Exercising in the gym'):currentAction(brain)==='medical'?(brain.health.treatment?words('医療区画で治療中','Treatment in progress'):words('医療区画で健診中','Checkup in progress')):brain.state==='orderingSupply'?words('コンソールで配送を依頼中','Ordering supplies at console'):brain.actStation?stationName(brain.actStation)+(actor.busy?words('へ移動中',' / en route'):['eva','airlock','innerHatch'].includes(brain.actStation)?words('を点検中',' / inspecting'):words('で過ごしている',' / occupied')):t('state_'+brain.actKey);
+  $('milo-activity').textContent=games.open?games.title:paused?words('一時停止','Paused'):actor.waitingForDroid?words('ハシゴの空き待ち','Waiting beside the ladder'):actor.waitingForHatch?words('船内ハッチの開放待ち','Waiting for inner hatch'):brain.gamePending?words('ゲームをしにラウンジへ','Going to the lounge to play'):currentAction(brain)==='gym'?words('ジムで運動中','Exercising in the gym'):currentAction(brain)==='medical'?(brain.health.treatment?words('医療区画で治療中','Treatment in progress'):words('医療区画で健診中','Checkup in progress')):brain.state==='orderingSupply'?words('コンソールで配送を依頼中','Ordering supplies at console'):brain.actStation?stationName(brain.actStation)+(actor.busy?words('へ移動中',' / en route'):['eva','airlock','innerHatch'].includes(brain.actStation)?words('を点検中',' / inspecting'):words('で過ごしている',' / occupied')):brain.actKey==='going'?words('移動中','Walking'):t('state_'+brain.actKey);
   if(brain.openingWake)$('milo-activity').textContent=brain.bunkVisit?.phase==='sleeping'?words('ルーシーと眠っている','Sleeping with Lucy'):words('ルーシーと目を覚ます','Waking up with Lucy');
   if(!paused&&view?.incident?.walking)$('milo-activity').textContent=actor.busy?words('カーティスのそばへ','Approaching Curtis'):words('カーティスを見守る','Watching Curtis');
   if(!paused&&brain.grooming)$('milo-activity').textContent=words(brain.grooming.pose.label,'Cutting hair and shaving at the washbasin');
@@ -414,9 +414,10 @@ async function start(){
     const curtisCatPreview=createCurtisCatPreview({view,curtis,cat,actor,brain});
     if(curtisCatPreview)openingMousePending=false;
     const preview=new URLSearchParams(location.search).get('preview'),catOnly=preview==='curtis-cat';
-    const incident=catOnly?null:new CurtisIncident({actor,brain,curtis,cat,droid:preview==='curtis-infection'?null:droid,prepare:async()=>{
+    const study=preview==='curtis-infection';
+    const incident=catOnly?null:new CurtisIncident({actor,brain,curtis,cat,droid:study?null:droid,prepare:async()=>{
       const {createIncidentScene}=await import('./incident-scene.js');
-      view.incidentScene=await createIncidentScene({view,incident,audio,words,setPause,isPaused:()=>paused});
+      view.incidentScene=await createIncidentScene({view,incident,audio,words,study,setPause,isPaused:()=>paused});
     }});
     view.incident=incident;
     // Lock orders only after Lucy has arrived and Milo was already in range.

@@ -436,6 +436,9 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const innerDoor=evaBay.innerHatch.userData.door,innerSignal=evaBay.innerHatch.userData.signal;
   const outerSignal=evaBay.hatch.userData.signal;
   animated.attach(innerDoor);
+  const transferDoor=evaBay.hatch.userData.door;
+  animated.attach(transferDoor);
+  let spaceDoor;
 
   yield;
   const diningStations=Object.fromEntries(['galley','hydro'].map(action=>[action,createDiningStation(m,action)]));
@@ -526,7 +529,21 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
     yield;
     // EVA ready room on top of it: the EVA bay's hatch opens into this room,
     // whose own outer hatch leads to space.
-    staticRoot.add(createEVAReadyRoom(m,FLOOR_Y[DECK.OPERATIONS]));
+    const ready=createEVAReadyRoom(m,FLOOR_Y[DECK.OPERATIONS]);
+    staticRoot.add(ready);
+    // Keep the coaming, sill and both hinges fixed. The thick plug
+    // must withdraw from the wall before swinging into the ready room.
+    const hatch=ready.getObjectByName('Outer airlock / sealed');
+    const leaf=new THREE.Group();
+    for(const part of [...hatch.children]){
+      if(!/coaming|sill|hinge$|hinge bracket|keeper|lamp|status|outside (step|grab bar)/.test(part.name)&&part.name)leaf.add(part);
+    }
+    const plug=mergeStatic?(yield* batchStaticSteps(leaf)):leaf;
+    const hinge=new THREE.Group();hinge.name='Outer hatch pivot';
+    hinge.position.set(-.69,0,.15);plug.position.copy(hinge.position).negate();
+    hinge.add(plug);hatch.add(hinge);
+    if(mergeStatic)animated.attach(hinge);
+    spaceDoor={hinge,plug};
     yield;
   }
   // Stars behind every real space window (after the ready room, whose viewport is one of them).
@@ -542,7 +559,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   staticMesh.userData.viewingWallFixtures={...dressing.userData.viewingWallFixtures,pipes};
   // The character view's window wall continues across the stair tower.
   staticMesh.userData.stairTower=stairTower;staticMesh.userData.rightStairTower=stairTower;staticMesh.userData.readyRoom=stairTower;
-  return {staticMesh,animated,rescueBottle,loungeTable,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,fan,gym,medical,innerDoor,innerSignal,outerSignal,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
+  return {staticMesh,animated,rescueBottle,loungeTable,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,fan,gym,medical,innerDoor,innerSignal,transferDoor,outerSignal,spaceDoor,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
 }
 
 // Synchronous studies/tests and the paced startup share the exact same builder.

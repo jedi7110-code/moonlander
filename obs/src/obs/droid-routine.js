@@ -47,7 +47,11 @@ export class DroidRoutine {
   get step(){return this.steps[0]??null;}
   onStairTrip(){return this.step?.kind==='stairs';}
   get docked(){return !this.job&&!this.steps.length;}
-  get label(){return this.docked?'充電休止':this.waiting&&this.step?.ladderEntry?'ハシゴの空き待ち':this.returning?'充電台へ戻る':this.carrying==='waste'||this.step?.action?.startsWith('waste-')?'ごみを焼却ボックスへ':DROID_JOBS[this.job];}
+  disable(){
+    this.disabled=true;this.battery=0;this.ladderClaim=false;this.stairs?.leave(this);
+    this.steps=[];this.job=null;this.crewRequest=null;this.door=null;this.opening=0;
+  }
+  get label(){return this.disabled?'通信途絶':this.docked?'充電休止':this.waiting&&this.step?.ladderEntry?'ハシゴの空き待ち':this.returning?'充電台へ戻る':this.carrying==='waste'||this.step?.action?.startsWith('waste-')?'ごみを焼却ボックスへ':DROID_JOBS[this.job];}
   get station(){return this.returning?null:STATIONS[this.job];}
   get ladderPath(){return this.ladderClaim&&this.ladderRoute?{from:this.position.y,to:this.ladderRoute.to}:null;}
   get pose(){
@@ -86,6 +90,7 @@ export class DroidRoutine {
     this.crewRequest=callback;return true;
   }
   blocksCrew(actor,dt=1/60){
+    if(this.disabled)return false;
     // (a bend round the robot itself is not a route the robot has to keep out of)
     for(const route of crewPassages(actor))if(route.floor===actor.floor){
       const from=worldActor(actor),to=nextActor(actor,dt);
@@ -367,7 +372,7 @@ export class DroidRoutine {
     this.act('waste-burn',WASTE.burnDuration,()=>{this.binWaste=null;this.wasteKind=null;});
   }
   update(dt){
-    if(!(dt>0))return;this.observeDelivery();
+    if(this.disabled||!(dt>0))return;this.observeDelivery();
     // Small substeps also make accelerated studies and tests follow live timing.
     while(dt>1e-8){const tick=Math.min(dt,1/30);dt-=tick;this.advance(tick);}
   }

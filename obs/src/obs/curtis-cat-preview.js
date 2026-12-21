@@ -6,7 +6,8 @@ import {FLOORS,CAT_PORT} from './layout.js';
 // unmodified arrival/departure schedule and never create these controls.
 export function createCurtisCatPreview({view,curtis,cat,actor,brain}){
   const preview=new URLSearchParams(location.search).get('preview');
-  const incident=preview==='curtis-infection',pain=preview==='curtis-pain';
+  const outcome=preview==='curtis-disposal'||preview==='curtis-roam';
+  const incident=preview==='curtis-infection'||outcome,pain=preview==='curtis-pain';
   if(!incident&&!pain&&preview!=='curtis-cat')return null;
   const panel=document.createElement('aside');panel.setAttribute('aria-label',pain?'カーティスの右腕の痛み':'カーティスと猫の場面');
   panel.style.cssText='position:absolute;right:12px;top:64px;z-index:40;background:#152128e8;color:#f4e7ce;padding:12px 16px;border:1px solid #758886;border-radius:8px;font:13px sans-serif;display:grid;gap:10px';
@@ -34,6 +35,14 @@ export function createCurtisCatPreview({view,curtis,cat,actor,brain}){
     curtis.position={...curtis.step.from};curtis.age=0;curtis.yaw=0;curtis.gait=null;curtis.turn=null;curtis.passOffset=0;curtis.ladderClaim=false;
     view.curtis.root.rotation.y=0;
     view.setMode('manual');
+    if(outcome){
+      curtis.step.gather=false;curtis.step.duration=Infinity;
+      const story=view.incident;
+      void story.prepare().then(()=>{
+        view.incidentScene.previewEnding(preview==='curtis-roam');
+      }).catch(error=>console.error('Ending preview failed',error));
+      return;
+    }
     if(pain){
       curtis.step.painAt=1.2;curtis.step.duration=Infinity;
       cat.motion.x=700-5/.022;

@@ -3,11 +3,9 @@ import {CONTROL_AT,incidentFrame} from './curtis-incident.js';
 
 const startDistance=incidentFrame(CONTROL_AT).advance;
 
-// A strained breath passes into a subharmonic growl. Resonances move from
-// a closed throat to an open vowel. Route all cues through the cabin mixer.
+// Mechanical effects only. All character vocals use the recorded reel.
 function samples(kind,rate){
-  const voice=['pain','growl','snarl'].includes(kind);
-  const length={pain:1.28,growl:2.36,snarl:.86,swing:.31,spray:.76,impact:.46,smash:.84,table:.74,stomp:.28,tread:.36,scrape:.31,pickup:.32}[kind];
+  const length={cutter:1.16,bite:.5,hatch:.85,vent:1.84,swing:.31,spray:.76,impact:.46,smash:.84,table:.74,stomp:.28,tread:.36,scrape:.31,pickup:.32}[kind];
   const data=new Float32Array(Math.ceil(rate*length));
   let phase=0,breath=0,peak=.01;
   const filters=[[0,0],[0,0],[0,0]];
@@ -18,13 +16,21 @@ function samples(kind,rate){
   for(let i=0;i<data.length;i++){
     const t=i/rate,u=t/length,noise=Math.random()*2-1;
     breath+=.18*(noise-breath);
-    if(voice){
-      const open=Math.sin(Math.PI*Math.pow(u,.72)),human=kind==='pain';
-      phase+=((human?98:52)+open*(kind==='snarl'?77:35)-24*u+6*Math.sin(29*t)+7*breath)/rate;
-      const pulse=Math.exp(-10*(phase%1))- .1;
-      const source=pulse*(.87+.34*Math.sin(Math.PI*phase)+breath)+breath*(.18+.33*u);
-      const vowel=formant(0,source,305+290*open,95)+1.25*formant(1,source,740+370*open,134)+.6*formant(2,source,2210,230);
-      data[i]=Math.tanh(5*vowel)*Math.min(1,t*14)*Math.pow(1-u,.48)*(.78+.20*Math.sin(t*17));
+    if(kind==='cutter'){
+      phase+=(112+31*Math.sin(Math.PI*u)-9*Math.sin(t*17))/rate;
+      data[i]=(Math.sin(phase*37.7)*.27+Math.sin(phase*12.57)*.44+
+        (.55+.33*Math.sin(phase*6.28))*noise)*Math.sin(Math.PI*u)**.48;
+    }else if(kind==='bite'){
+      const crunch=formant(0,noise,1070-700*u,310);
+      const throat=formant(1,breath,124+55*Math.sin(9*u),69);
+      const rasp=Math.max(0,Math.sin(107*t)+Math.sin(151*t));
+      data[i]=crunch*(.38+rasp)*Math.exp(-10*t)+1.7*throat*Math.sin(Math.PI*u)**2;
+    }else if(kind==='vent'){
+      data[i]=(.67*breath+.18*noise)*Math.min(1,t*7)*(1-u);
+    }else if(kind==='hatch'){
+      const bolt=Math.max(0,t-.68);
+      data[i]=(.27*noise+.19*Math.sin(695*t))*Math.sin(Math.PI*u)+
+        (bolt>0?Math.exp(-28*bolt)*(Math.sin(440*bolt)+.45*noise):0);
     }else if(kind==='tread'){
       // A heavy palm on the steel tread followed by the short ring of
       // the stair frame. Leave room in the mix for the pursuer's voice.
@@ -57,7 +63,7 @@ function samples(kind,rate){
     }
     peak=Math.max(peak,Math.abs(data[i]));
   }
-  const volume={swing:.22,spray:.22,stomp:.22,tread:.26,scrape:.16}[kind]??.55;
+  const volume={hatch:.27,vent:.23,bite:.37,cutter:.22,swing:.22,spray:.22,stomp:.22,tread:.26,scrape:.16}[kind]??.55;
   for(let i=0;i<data.length;i++)data[i]*=volume/peak;
   return data;
 }
@@ -67,6 +73,7 @@ const takes={
   pain:[[0,1.76],[16.12,1.12]],
   change:[[2,5.65]],
   lunge:[[7.85,1.11]],
+  growl:[[7.85,1.11]],
   snarl:[[9.15,.82],[10.12,.79],[11.08,.94]],
   flinch:[[12.21,.62],[13,.69],[13.86,.59]],
   fall:[[14.64,1.29]],
@@ -95,11 +102,9 @@ export function incidentAudio(audio,random=Math.random){
       const [offset,duration]=pool[index];
       // Small changes of inflection are confined to combat. The whole
       // transformation is one take locked to the cutscene clock.
-      const rate=pursuit?.78+random()*.10:kind==='snarl'||kind==='flinch'?.95+random()*.10:1;
+      const rate=kind==='growl'?.69:pursuit?.78+random()*.10:kind==='snarl'||kind==='flinch'?.95+random()*.10:1;
       voice=audio.play('incidentVoices',{offset,duration,rate,volume});
-      if(voice||audio.buffers.has('incidentVoices')||kind==='hurt'||kind==='miloFall')return;
-      // The encounter remains playable when a clip fails to download.
-      kind=kind==='pain'?'pain':changing?'growl':'snarl';
+      return;
     }
     const ctx=audio.context;
     if(!cache.has(kind)){

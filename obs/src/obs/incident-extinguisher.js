@@ -21,7 +21,7 @@ export function pickupGait(t){
   if(t>=15.68&&t<17.8)return miloWalkState(depart,depart.duration*(t-15.68)/(17.8-15.68));
 }
 
-function poseArm(limb,target,pole,rotation,weight,curl){
+export function poseArm(limb,target,pole,rotation,weight,curl){
   // Keep a bend even on the longest reach. A straight arm has no
   // defined elbow plane, and its twist can flip between adjacent frames.
   const reach=limb.elbow.position.length()+limb.hand.position.length()-.002;
