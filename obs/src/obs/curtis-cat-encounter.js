@@ -5,7 +5,7 @@ import {RUN_SPEED} from './lucy-run-motion.js';
 
 // Away from the ladder landing and the lounge table. Lucy keeps her own lane;
 // the 68 cm gap leaves room for her head and Curtis's lowered hand.
-export const CURTIS_CAT={floor:DECK.HABITATION,x:4.1,z:1.52,escapeX:-2.0,wait:240,chance:.8,radius:3};
+export const CURTIS_CAT={floor:DECK.HABITATION,x:4.1,z:1.52,escapeX:-2.0,wait:240,firstChance:.2,chance:.8,radius:3};
 // Between the supply hatch ledge (ends at 10.155) and the netted pallet (starts at 10.995).
 export const LUCY_REFUGE={floor:DECK.LIFE_SUPPORT,x:10.575,z:-.55};
 const pixels=x=>700+x/.022;
@@ -31,9 +31,9 @@ export class CurtisCatEncounter {
     cat.mode={approach:'curtisApproach',notice:'curtisNotice',startle:'curtisFear',flee:'curtisFlee',watch:'curtisWatch',hide:'prone'}[phase];
   }
   available(curtis){
-    if(!curtis?.active||curtis.visits<2)return false;
+    if(!curtis?.active)return false;
     if(this.story?.gathering)return this.story.curtis===curtis&&this.story.inviteLucy;
-    return curtis.step?.kind==='catEncounter'||(this.story?.active&&curtis.step?.kind==='incident');
+    return (curtis.visits>=2&&curtis.step?.kind==='catEncounter')||(this.story?.active&&curtis.step?.kind==='incident');
   }
   begin(cat,curtis){
     if(!this.available(curtis)){this.requested=false;return;}

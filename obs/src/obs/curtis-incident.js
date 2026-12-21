@@ -397,7 +397,7 @@ export class CurtisIncident {
     if(this.active)return;
     const step=curtis.step,e=cat.curtisEncounter;
     if(!this.gathering){
-      if(curtis.active&&curtis.visits>=2&&step?.kind==='relax'&&step.gather&&curtis.age>=1.5){
+      if(curtis.active&&step?.kind==='relax'&&step.gather&&curtis.age>=1.5){
         step.gather=false;
         this.invite();
       }

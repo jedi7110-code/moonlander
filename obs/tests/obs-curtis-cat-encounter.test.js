@@ -16,10 +16,10 @@ function scene(floor=1,{second=true}={}){
   Object.assign(cat.motion,{floor,y:FLOORS[floor].y,x:px(6.1),onSofa:false,elevation:0,z:CAT_PORT.walkZ,heading:-Math.PI/2,turn:null,visitor:c,stairs});
   return {c,cat,stairs};
 }
-test('only return visits roll once for a lounge gathering with an 80 percent chance',()=>{
-  const c=new CurtisRoutine();
-  for(const [roll,expected] of [[0,false],[.7999,true],[.8,false],[0,true]]){
-    c.random=()=>roll;c.steps=[];c.beginVisit();
+test('lounge gathering rolls at 20 percent on arrival and 80 percent on later visits',()=>{
+  for(const [previous,roll,expected] of [[0,0,true],[0,.1999,true],[0,.2,false],[1,.7999,true],[1,.8,false],[2,.7999,true]]){
+    const c=new CurtisRoutine({random:()=>roll});
+    c.visits=previous;c.beginVisit();
     const seat=c.steps.find(s=>s.kind==='relax');
     assert.equal(Boolean(seat.gather),expected);
     if(expected)assert.equal(seat.painAt,undefined);

@@ -429,7 +429,8 @@ export class CurtisRoutine {
     this.active=true;this.visits++;this.age=0;this.passOffset=0;this.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};
     this.climbTo(1,{enter:true});
     // Only the standalone cat preview uses the original aisle encounter.
-    const gather=this.visits>=2&&!catVisit&&(incident??(this.random()<CURTIS_CAT.chance));
+    const chance=this.visits===1?CURTIS_CAT.firstChance:CURTIS_CAT.chance;
+    const gather=!catVisit&&(incident??(this.random()<chance));
     if(this.visits>=2&&catVisit){
       this.aisleTo(CURTIS_CAT.x,CURTIS_CAT.floor);
       this.walk(CURTIS_CAT.x,FLOORS[CURTIS_CAT.floor],CURTIS_CAT.z);

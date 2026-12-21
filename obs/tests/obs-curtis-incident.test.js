@@ -5,17 +5,18 @@ import {CURTIS_CAT,LUCY_REFUGE} from '../src/obs/curtis-cat-encounter.js';
 import {createCabin} from '../scripts/motion-soak.mjs';
 import {CurtisIncident,miloNearCurtis,CabinFight,WATCH_X,MEET_X,CONTROL_AT,incidentFrame,MAX_HP,FALL_SECONDS} from '../src/obs/curtis-incident.js';
 
-test('on a return visit Milo and Lucy come to seated Curtis before he rises in pain',async()=>{
-  // Seed 2 starts Lucy on the sofa, seed 6 has Milo waiting on a robot job.
-  for(const seed of [1,2,6]){
+test('on first and later visits Milo and Lucy come to seated Curtis before he rises in pain',async()=>{
+  // Cover both sides of the first-visit threshold without forcing a preview.
+  for(const [seed,visit] of [[1,2],[2,1],[6,2]]){
     const c=createCabin({seed});
+    if(visit===1)c.curtis.random=()=>{c.curtis.random=c.random;return .19;};
     try{
       let loads=0,invited=false,stood=false,retreated=false;
       const event=c.incident=new CurtisIncident({...c,prepare:async()=>{loads++;}});
       while(!event.active&&c.elapsed<1200){
         c.step();
         const e=c.cat.curtisEncounter;
-        if(c.curtis.visits<2)assert.ok(!event.gathering&&!event.loading&&!e.active);
+        if(c.curtis.visits<visit)assert.ok(!event.gathering&&!event.loading&&!e.active);
         if(event.gathering&&!invited){
           invited=true;
           assert.equal(c.curtis.step.kind,'relax');
@@ -41,7 +42,7 @@ test('on a return visit Milo and Lucy come to seated Curtis before he rises in p
       assert.equal(loads,1);
       assert.equal(incidentFrame(0).grip,1);
       assert.ok(event.active,'meet on seed '+seed+' at '+c.elapsed+' '+c.cat.curtisEncounter.phase+' '+c.brain.state+' '+c.actor.x);
-      assert.equal(c.curtis.visits,2);assert.equal(c.actor.floor,c.cat.motion.floor);
+      assert.equal(c.curtis.visits,visit);assert.equal(c.actor.floor,c.cat.motion.floor);
       assert.ok(Math.abs((c.actor.x-700)*.022-MEET_X)<.01);
       assert.equal(c.cat.curtisEncounter.phase,'notice');
       const sounds=[],cries=[];
@@ -180,7 +181,7 @@ test('an uneventful visit leaves everyone alone and the next can invite them',as
       event.gather();
     };
     const version=actor.commandVersion;
-    sit(true);sit(false);
+    sit(false);
     assert.equal(loads,0);assert.equal(actor.commandVersion,version);
     assert.ok(!event.gathering&&!cat.curtisEncounter.active);
     sit(true);await Promise.resolve();

@@ -137,7 +137,7 @@ test('occasional pain brings the free palm to the bandaged right forearm and rel
   const view=new CurtisView(root,{scene,ship:{coffeeMug:new Object3D()},width:1200,height:800});
   view.toon={update(){},dispose(){}};
   view.poseBlend={apply(){},begin(){},reset(){}};
-  const c=new CurtisRoutine({random:()=>0});c.beginVisit();
+  const c=new CurtisRoutine({random:()=>0});c.beginVisit({incident:false});
   const quiet=new CurtisRoutine({random:()=>.99});quiet.beginVisit();
   assert.ok(!quiet.steps.some(s=>s.painAt!=null));
   const shots=c.steps.filter(s=>s.painAt!=null);
