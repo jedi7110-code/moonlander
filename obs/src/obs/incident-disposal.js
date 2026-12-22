@@ -10,6 +10,7 @@ import {updateMiloBandage} from './milo-bandage.js';
 import {poseArm} from './incident-extinguisher.js';
 import {disposalFrame,transportFrame} from './incident-ending.js';
 import {CONTROL_AT,ease} from './curtis-incident.js';
+import {fallShift} from './incident-path.js';
 
 const v=(...args)=>new T.Vector3(...args);
 const deck=CABIN_FLOOR_Y[0],lane=EVA_BAY.depth;
@@ -34,7 +35,7 @@ export function followPatrol(view,cast,f,p){
   const shot=(target,offset,h,w)=>endingCamera(view,target,offset,h,w);
   if(p.feeding){
     const {lift}=p.feeding;
-    const contact=cast.root.userData.head.getWorldPosition(v());
+    const contact=cast.joint('head');
     const cx=(p.curtisX+f.miloX)*.5-.47*side;
     const focus=v(cx,f.y+1.14,1.4);
     const close=ease(3.98,6.03,t)*(1-ease(9.7,11.78,t));
@@ -156,7 +157,7 @@ export function disposalScene(view,cast){
     if(shot==='divide'){
       if(!sections){
         cast.render(frame,CONTROL_AT+f.time,f);
-        sections=separateCurtis(group,cast.carrier,f.side);
+        sections=separateCurtis(group,cast.carrier,f.side,cast.actor.creature.body);
       }
       cast.hideCurtis();cast.bottle.visible=false;
       sections.update(t);
@@ -164,9 +165,9 @@ export function disposalScene(view,cast){
       const cut=CUTS[second?1:0];
       const u=T.MathUtils.clamp((t-cut.at)/1.16,0,1);
       const press=ease(0,.55,u)-ease(.7,1,u);
-      const cx=f.curtisX-f.side*cut.d,z=Math.min(2,f.curtisZ);
+      const cx=f.curtisX-f.side*cut.d,aisle=Math.min(2,f.curtisZ),z=aisle-fallShift(aisle);
       tool.rotation.set(0,-Math.PI/2,-.27-.18*press,'YXZ');
-      tool.position.set(cx,f.y+(second?1.17:1.47)-.28*press,z-.55+.27*u);
+      tool.position.set(cx,f.y+(second?1.24:1.31)-.28*press,z-.55+.27*u);
       handle(milo,t,cx,f.y,z-.97,null,tool,.24+.27*press);
       camera(v(cx,f.y+.91,z-.1),v(f.side*(second?1.25:-1.62),1.49,2.92),
         second?2.64:2.94,3.76);

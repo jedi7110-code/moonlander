@@ -93,7 +93,8 @@ export function prepareFloorPose(root,arm){
     for(const i of handVertices.get(limb)){skin.getVertexPosition(i,point);point.applyMatrix4(skin.matrixWorld);min=Math.min(min,point.y);}
     return min;
   }
-  return {apply(amount,spread=0,gait=null){
+  // exact: settle the hands on their deformed skin and report every contact.
+  return {apply(amount,spread=0,gait=null,exact=true){
     if(amount<=0)return {contact:false,minY:null};
     const second=THREE.MathUtils.smoothstep(spread,.22,.88)*amount;
     body.position.y-=.32*amount+.025*second;body.position.z-=.12*amount;
@@ -146,7 +147,7 @@ export function prepareFloorPose(root,arm){
     solve();
     // Correct the support height using the deformed skin, not just the wrist
     // pivot. Enlarged fingers and palm thickness otherwise penetrate the deck.
-    if(amount>.999){
+    if(exact&&amount>.999){
       const supportY=.003+(rightStep?.lift??0);
       for(let n=0;n<4;n++){
         const min=handMinimum();if(!Number.isFinite(min)||Math.abs(min-supportY)<.0007)break;
@@ -171,13 +172,14 @@ export function prepareFloorPose(root,arm){
       root.userData.updateWristTwists?.();
     };
     solveOther();
-    if(second>.999){
+    if(exact&&second>.999){
       const supportY=.003+(leftStep?.lift??0);
       for(let n=0;n<8;n++){
         const min=handMinimum(other);if(!Number.isFinite(min)||Math.abs(min-supportY)<.0007)break;
         freeTarget.y+=supportY-min;solveOther();
       }
     }
+    if(!exact)return null;
     root.userData.updateWristTwists?.();
     const minY=handMinimum();
     const feetY=legs.map(({boot})=>new THREE.Box3().setFromObject(boot.getObjectByName('Anatomical combat boot sole')??boot).min.y);

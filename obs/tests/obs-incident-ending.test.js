@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CabinFight,CREATURE} from '../src/obs/curtis-incident.js';
+import {CabinFight} from '../src/obs/curtis-incident.js';
 import {transportFrame,disposalFrame,IncidentEnding,resumeCabin,FEED_END,DISPOSAL_END} from '../src/obs/incident-ending.js';
 import {MiloPoseBlend} from '../src/obs/milo-pose-blend.js';
 import {CrewMotion} from '../src/obs/state.js';
@@ -9,7 +9,7 @@ import {worldActor} from '../src/obs/curtis-traffic.js';
 import {FLOORS,EVA_PASSAGE} from '../src/obs/layout.js';
 import {DroidRoutine} from '../src/obs/droid-routine.js';
 import * as THREE from 'three';
-import {feedingFrame,BITES,liftPose} from '../src/obs/incident-feeding.js';
+import {feedingFrame,BITES} from '../src/obs/incident-feeding.js';
 import {incidentAudio} from '../src/obs/incident-audio.js';
 import {EVA_BAY} from '../src/obs/eva.js';
 
@@ -55,24 +55,6 @@ test('Curtis always uses the recorded reel, even when playback is unavailable',(
   assert.ok(calls.every(c=>c.id==='incidentVoices'));
   assert.equal(calls.at(-1).offset,7.85);
   assert.equal(calls.at(-1).rate,.69);
-});
-
-test('feeding bends the knees before foot placement and clears the overhead plate throughout each bite',()=>{
-  const head=new THREE.Group(),body=new THREE.Group();
-  body.add(head);head.scale.setScalar(.055);head.userData.faceForward=.02;
-  for(let i=0;i<=FEED_END*60;i++){
-    const pose=feedingFrame(i/60),gait={hip:0,bob:0,lean:0,headYaw:0,headPitch:0,forward:0};
-    liftPose(gait,pose);
-    body.position.y=-.36+gait.bob;
-    head.position.set(0,1.25+.38*pose.high,0);
-    head.rotation.set(gait.headPitch+.15*Math.sin(i/10),0,-.05);
-    const before=body.position.y;
-    gait.constrainPelvis({userData:{body,head}});
-    const crown=head.localToWorld(new THREE.Vector3(0,4.69,.02/.055-.12));
-    assert.ok(crown.y*CREATURE.height<2.64);
-    assert.ok(body.position.y<=before);
-    if(!pose.high)assert.equal(body.position.y,before);
-  }
 });
 
 function battle(win){

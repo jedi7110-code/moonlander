@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {GUARD,ease} from './curtis-incident.js';
+import {ease} from './curtis-incident.js';
 import {sampleDroidServicePose} from './droid-service.js';
 
 // Drive the actual service rig. Its job and inventory are frozen during the film.
@@ -66,16 +66,4 @@ export function createDroidGuard(view){
       chips.instanceMatrix.needsUpdate=true;
     }
   };
-}
-
-export function hammerBlow(gait,age){
-  const raise=ease(0,.36,age),slam=ease(.43,.75,age);
-  const reach=raise*(1-ease(.72,GUARD.recovery,age));
-  const hand=gait.hands[0];
-  hand.x=-.46+.35*reach;
-  hand.lift+=1.15*raise*(1-slam);
-  hand.z+=reach*(.15+.09*ease(.36,GUARD.impact,age));
-  gait.forward+=.19*reach*slam;
-  gait.bob+=.085*raise-.17*slam+.085*ease(.7,GUARD.recovery,age);
-  gait.lean+=.16*reach;
 }

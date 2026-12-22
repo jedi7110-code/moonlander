@@ -18,7 +18,6 @@ const lines=[
 ];
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 function cameraCut(view,cast,frame,t,fight){
-  const root=cast.root;
   const point=object=>object.getWorldPosition(new THREE.Vector3());
   const fixed=(x,y,z)=>v(x,DECK_Y+y,z);
   const shot=(target,offset,h,w)=>endingCamera(view,target,offset,h,w);
@@ -51,15 +50,12 @@ function cameraCut(view,cast,frame,t,fight){
     case 'pain':return shot(fixed(4.02,1.42,1.81),v(-.99,.24,2.16),1.48-.17*ease(1.32,3.32,t),1.14);
     case 'concern':return shot(point(view.milo.userData.head).add(v(.16,-.12,.02)),v(1.25,.04,1.54),1.04,1.08);
     case 'cat':return shot(point(view.cat).add(v(-.12,.27,0)),v(-1.12,.21,2.13),1.13,1.65);
-    case 'arm':{
-      const right=root.userData.arms.find(a=>a.side<0);
-      return shot(point(right.elbow).lerp(point(right.hand),.34),v(-1.12,.32,1.57),1.18,1.04);
-    }
+    case 'arm':return shot(cast.joint('elbow').lerp(cast.joint('hand'),.34),v(-1.12,.32,1.57),1.18,1.04);
     case 'spread':{
       const rise=ease(9.4,11.72,t);
       return shot(fixed(3.78-.57*rise,.84+.46*rise,1.54),v(-1.88,-.22-.55*rise,3.74),2.46+1.2*rise,2.42+1.25*rise);
     }
-    case 'face':return shot(point(root.userData.head).add(v(-.2,.04,0)),v(-1.96,-.4,.99),1.28,1.35);
+    case 'face':return shot(cast.joint('head').add(v(-.2,.04,0)),v(-1.96,-.4,.99),1.28,1.35);
     case 'lunge':return shot(fixed(2.39,1.27,1.35),v(-1.42,-.84,4.85),3.62,4.96);
     case 'pickup':return shot(fixed(.99,1.38,-1.11),v(.45,.24,1.65),1.48,1.33);
     case 'ready':return shot(fixed(1.64,1.25,1.24),v(-.54,-.53,6.5),3.59,4.86);

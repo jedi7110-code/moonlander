@@ -32,6 +32,10 @@ export function deckPath(floor,x,monster=false){
   return {z,tuck};
 }
 
+// Lying down, Curtis covers .94 m to either side. Where the open edge is
+// closer than that, he has to come down this much nearer the back wall.
+export const fallShift=z=>Math.max(0,z+.97-CABIN_AISLE.deckFront);
+
 // Prefer the unobstructed side of the droid. Never sidestep over the
 // hull edge or into a table if the robot is parked in a narrow passage.
 export function passDroid(floor,x,guard,avoid,wreck){

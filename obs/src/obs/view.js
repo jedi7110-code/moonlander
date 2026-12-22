@@ -250,7 +250,6 @@ export class ObservationView {
     // Upload textures individually; leaving them for the first cabin draw makes
     // that single frame block the movie even after shader compilation finishes.
     const textures=new Set();
-    this.preparedTextures??=new WeakSet();
     scene.traverse(object=>{
       if(!included(object))return;
       for(const material of (Array.isArray(object.material)?object.material:[object.material]).filter(Boolean)){
@@ -258,6 +257,12 @@ export class ObservationView {
         for(const uniform of Object.values(material.uniforms??{}))if(uniform.value?.isTexture&&!uniform.value.isRenderTargetTexture)textures.add(uniform.value);
       }
     });
+    const uploads=await this.uploadTextures(textures,{nextFrame,onProgress:share=>onProgress(.8+.2*share)});
+    if(globalThis.document?.documentElement)document.documentElement.dataset[visibleOnly?'cabinTextureUploadMs':'cabinDeferredTextureUploadMs']=JSON.stringify(uploads);
+    for(const object of selected)this.preparedMeshes.add(object);
+  }
+  async uploadTextures(textures,{nextFrame=nextPreparationFrame,onProgress=()=>{}}={}){
+    this.preparedTextures??=new WeakSet();
     const uploads=[],decoded=new WeakMap(),queue=[...textures].filter(texture=>!this.preparedTextures.has(texture));
     for(const texture of queue){
       const image=texture.image;
@@ -272,12 +277,11 @@ export class ObservationView {
         }
         texture.source=variants.get(key);texture.needsUpdate=true;
       }
-      const start=performance.now();renderer.initTexture(texture);
+      const start=performance.now();this.renderer.initTexture(texture);
       this.preparedTextures.add(texture);
-      uploads.push(Math.round(performance.now()-start));onProgress(.8+.2*uploads.length/queue.length);await nextFrame();
+      uploads.push(Math.round(performance.now()-start));onProgress(uploads.length/queue.length);await nextFrame();
     }
-    if(globalThis.document?.documentElement)document.documentElement.dataset[visibleOnly?'cabinTextureUploadMs':'cabinDeferredTextureUploadMs']=JSON.stringify(uploads);
-    for(const object of selected)this.preparedMeshes.add(object);
+    return uploads;
   }
   async warmDraws({visibleOnly=false}={}){
     const {scene,camera,renderer}=this,objects=[];

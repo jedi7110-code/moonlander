@@ -33,7 +33,7 @@ export function incidentFrame(t){
     walk:-1.55*retreat-2.36*dodge+2.45*returning,
     advance,curtisX:CURTIS_CAT.x-advance,
     curtisYaw:-.32*ease(1,3,t)-1.25*ease(9.65,11.92,t),
-    lunge:leap-land,grab:ease(14.54,15.18,t),held:t>=15.25
+    grab:ease(14.54,15.18,t),held:t>=15.25
   };
 }
 

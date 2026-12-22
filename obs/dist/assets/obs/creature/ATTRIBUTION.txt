@@ -1,0 +1,9 @@
+Curtis after the infection.
+
+Face: deformed from the 3D Head Scan by Lee Perry-Smith / Infinite-Realities,
+licensed under a Creative Commons Attribution 3.0 Unported License.
+https://creativecommons.org/licenses/by/3.0/
+Source details: ../head/ATTRIBUTION.txt
+
+The body, hide, shell, clothing and textures are built by the scripts in
+obs/studies/curtis-creature. The shirt uses the project's own space print.

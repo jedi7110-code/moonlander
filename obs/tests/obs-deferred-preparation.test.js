@@ -56,6 +56,7 @@ function compilationView(){
   const renderer={getRenderTarget:()=>current,setRenderTarget:value=>{current=value;},
     compileAsync:async object=>{compiled.push(object);},initTexture:texture=>uploads.push(texture)};
   const view={scene,renderer,camera:new PerspectiveCamera(),shadowDepthProbes:()=>[],
+    uploadTextures:ObservationView.prototype.uploadTextures,
     primeClipping:(count,temporary)=>{renderer.setRenderTarget(temporary);}};
   return{view,visible,hidden,parent,compiled,uploads,target,dispose(){geometry.dispose();visible.material.dispose();hidden.material.dispose();visibleMap.dispose();hiddenMap.dispose();}};
 }

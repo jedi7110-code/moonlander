@@ -1,7 +1,6 @@
 import * as T from 'three';
-import {CREATURE,ease} from './curtis-incident.js';
-import {poseArm} from './incident-extinguisher.js';
-import {ball,box} from './materials.js';
+import {ease} from './curtis-incident.js';
+import {CLAW,turnTo} from './creature-motion.js';
 
 const v=(...args)=>new T.Vector3(...args);
 const mix=T.MathUtils.lerp;
@@ -23,76 +22,29 @@ export function feedingFrame(t){
     angle:mix(Math.PI,.82,tilt)-.27*ease(5.4,9.88,t)+.08*bite};
 }
 
-// All three decks have the same 2.875 m ceiling plate. Leave space
-// below it for the foreground beam, hair and the tilt of the camera.
-const crownLimit=(2.875-.245)/CREATURE.height;
-function duckUnderCeiling({userData:{head,body}}){
-  // Enclose the crown in a sphere centred over the ears. Measure in the
-  // unscaled carrier frame after bending the spine, before solving knees.
-  const center=head.localToWorld(v(0,2.42,head.userData.faceForward/head.scale.z-.12));
-  const crown=center.y+2.48*head.scale.y;
-  body.position.y-=Math.max(0,crown-crownLimit);
-}
-
-export function liftPose(gait,{stoop,high,bite}){
-  gait.constrainPelvis=duckUnderCeiling;
-  gait.hip+=.45*stoop-.29*high;
-  gait.bob+=-.18*stoop-.058*high-.046*bite;
-  gait.headPitch+=.26*stoop+.08*high+.18*bite;
-  gait.lean*=1-high;gait.headYaw*=1-high;
-  gait.forward+=.12*stoop-.064*high+.084*bite;
-}
-
-// Fit an opening over the existing dental plates. Both halves follow the
-// skull while the lower jaw drops to clear the shoulders, then closes.
-function jaws(scene){
-  const root=new T.Group();root.name='Curtis / distending jaw';scene.add(root);
-  const hide=new T.MeshStandardMaterial({color:0x383c2d,roughness:.85,side:T.DoubleSide});
-  const gum=new T.MeshStandardMaterial({color:0x372425,roughness:.92,side:T.DoubleSide});
-  const inner=new T.MeshStandardMaterial({color:0x100e0c,roughness:.98});
-  const enamel=new T.MeshStandardMaterial({color:0x96917a,roughness:.67});
-  ball(root,inner,0,-.069,-.042,.30,.201,.092);
-  // Arched upper palate and a deeper, narrow chin. Sweep each cheek
-  // back to the skull so the hinge remains embedded as the jaw opens.
-  const profile=[
-    [.18,.11,.16,-.246],[.288,.157,.28,-.103],[.342,.171,.329,.012],
-    [.324,.147,.299,.083],[.293,.124,.266,.088],[.274,.11,.234,-.008]
-  ];
-  const count=48,vertices=[],faces=[];
-  for(const [row,[width,top,bottom,z]] of profile.entries()){
-    for(let i=0;i<count;i++){
-      const theta=i*Math.PI*2/count,dx=Math.cos(theta),dy=Math.sin(theta);
-      const y=Math.sign(dy)*Math.pow(Math.abs(dy),.69)*(dy>0?top:bottom);
-      const x=dx*width*(1+.16*dy);
-      vertices.push(x,y,z-.121*dx*dx+.01*Math.sin(theta*11));
-      if(row===0)continue;
-      const a=(row-1)*count+i,b=(row-1)*count+(i+1)%count;
-      faces.push(a,b,a+count,b,b+count,a+count);
-    }
-  }
-  const shape=new T.BufferGeometry();
-  shape.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  shape.setIndex(faces);shape.computeVertexNormals();
-  shape.addGroup(0,count*18,0);shape.addGroup(count*18,count*12,1);
-  root.add(new T.Mesh(shape,[hide,gum]));
-  for(const side of [-1,1])for(let i=-4;i<=4;i++){
-    const x=i*(side>0?.064:.054),h=.049+.014*Math.cos(i*2.8);
-    const tooth=box(root,enamel,x,side>0?.113-.79*x*x:-.232+1.67*x*x,
-      .077-1.31*x*x,.049,h,.047,.011);
-    tooth.rotation.set(-side*.26,x*2.2,-side*x*1.82);
-  }
-  root.visible=false;
-  return root;
-}
-
-// A single plane at the mouth hides only what has passed through the lips.
-// Preserve the original skeleton, accessories and full body scale.
+// A single plane at the lips hides only what has passed through them. Just
+// outside, the body is drawn in towards the width of the open jaws.
 function maskMilo(milo){
   const plane=new T.Plane(),materials=new Map(),originals=[];
+  const uniforms={gulletLips:{value:v()},gulletAxis:{value:v()},gulletSize:{value:.2}};
   function clipped(mat){
     if(!materials.has(mat)){
-      const copy=mat.clone();copy.onBeforeCompile=mat.onBeforeCompile;
-      copy.customProgramCacheKey=()=>mat.customProgramCacheKey();
+      const copy=mat.clone();
+      copy.onBeforeCompile=function(shader,...rest){
+        mat.onBeforeCompile.call(this,shader,...rest);Object.assign(shader.uniforms,uniforms);
+        shader.vertexShader='uniform vec3 gulletLips,gulletAxis;uniform float gulletSize;\n'+shader.vertexShader
+          .replace('#include <project_vertex>',`#include <project_vertex>
+          {
+            vec3 lips=(viewMatrix*vec4(gulletLips,1.)).xyz,out_=normalize((viewMatrix*vec4(gulletAxis,0.)).xyz);
+            vec3 from=mvPosition.xyz-lips;float along=dot(from,out_);
+            vec3 across=from-out_*along;float r=length(across),limit=mix(gulletSize,1.4,smoothstep(.02,.52,along));
+            // Nothing thinner than the opening is touched.
+            float keep=limit*.62,room=limit-keep;
+            if(r>keep)across*=(keep+room*(1.-exp(-(r-keep)/room)))/r;
+            mvPosition.xyz=lips+out_*along+across;gl_Position=projectionMatrix*mvPosition;
+          }`);
+      };
+      copy.customProgramCacheKey=()=>mat.customProgramCacheKey()+'-gullet';
       copy.clippingPlanes=[plane];copy.clipShadows=true;
       materials.set(mat,copy);
     }
@@ -103,52 +55,43 @@ function maskMilo(milo){
     originals.push([mesh,mesh.material]);
     mesh.material=Array.isArray(mesh.material)?mesh.material.map(clipped):clipped(mesh.material);
   });
-  return {plane,restore(){
+  return {set(lips,axis,size){
+    plane.setFromNormalAndCoplanarPoint(axis,lips);
+    uniforms.gulletLips.value.copy(lips);uniforms.gulletAxis.value.copy(axis);uniforms.gulletSize.value=size;
+  },restore(){
     for(const [mesh,material] of originals)mesh.material=material;
     for(const material of materials.values())material.dispose();
   }};
 }
 
-export function feedingRig(scene,milo){
-  const mouth=jaws(scene);
+/* Runs between the creature's trunk and its arms: Milo is hung from the real
+   mouth, then the hands are sent to where his body has ended up. */
+export function feedingRig(milo){
   let mask;
-  return (actor,p,pose,lane)=>{
-    const {age,side}=p;
-    const {open,bite,lift,angle,grip,swallowed}=pose;
-    const {head,body,arms}=actor.userData;
-    const scale=v(CREATURE.width,CREATURE.height,CREATURE.depth);
-    // The mutation rig solves in unscaled local space before the carrier
-    // is rotated toward the fallen crew member.
-    const anchor=head.localToWorld(v(-.11,-.34-.92*open,3.05)).multiply(scale);
-    const lips=v(p.curtisX-side*anchor.z,p.y+anchor.y,lane+side*anchor.x);
+  return (actor,p,fight,lane)=>{
+    const {age,side,feeding:pose}=fight,{open,lift,angle,grip,swallowed}=pose;
+    const world=at=>actor.creature.group.localToWorld(at),mouth=actor.mouth();
+    const lips=world(mouth.at.clone());lips.z=mix(lips.z,lane,.5);
     const axis=v(-side*Math.cos(angle),-Math.sin(angle),0);
-    mouth.visible=open>0;
-    if(open){
-      mouth.position.copy(lips);
-      mouth.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(
-        v(0,0,side),v(-side*Math.sin(angle),Math.cos(angle),0),axis));
-      const narrow=ease(1.04,1.78,swallowed);
-      mouth.scale.set(.54+open*(.46-.24*narrow),.17+open*(.85-.21*bite-.23*narrow),.82+.18*open);
-      lips.addScaledVector(axis,.064);
-    }
-    const origin=milo.userData.head.getWorldPosition(v());
-    const skull=origin.clone();
+    if(open)axis.lerp(v(-side*mouth.out.z,mouth.out.y,0),open).normalize();
+    const origin=milo.userData.head.getWorldPosition(v()),skull=origin.clone();
     if(lift>0){
       // The head leads. The boots trail on the deck until the torso has
       // risen far enough to pivot off the heels.
       const entry=.30-swallowed;
       skull.x=mix(origin.x,lips.x+axis.x*entry,lift)-side*.38*Math.sin(Math.PI*lift);
       skull.y=Math.max(mix(origin.y,lips.y+axis.y*entry,lift),
-        p.y+.18+1.70*Math.sin(angle)*(1-ease(4.50,5.10,age)));
+        fight.y+.18+1.70*Math.sin(angle)*(1-ease(4.50,5.10,age)));
       skull.z=mix(origin.z,lips.z,lift);
-      const rotation=new T.Quaternion().setFromAxisAngle(v(0,0,1),side*(angle-Math.PI));
+      const turn=Math.atan2(-axis.y,-side*axis.x);
+      const rotation=new T.Quaternion().setFromAxisAngle(v(0,0,1),side*(turn-Math.PI));
       milo.position.sub(origin).applyQuaternion(rotation).add(skull);
       milo.quaternion.premultiply(rotation);
       milo.updateMatrixWorld(true);
     }
-    if(age>=4.6&&age<10.08){
+    if(age>=4.2&&age<10.08){
       mask??=maskMilo(milo);
-      mask.plane.setFromNormalAndCoplanarPoint(axis,lips);
+      mask.set(lips,axis,mix(1.4,.215,ease(4.2,5.2,age)));
     }else if(mask){mask.restore();mask=null;}
     if(age>=10.08)milo.visible=false;
     if(!grip)return;
@@ -156,13 +99,15 @@ export function feedingRig(scene,milo){
     // opposite sides, keeping the wrists just outside the rib cage.
     const reach=Math.max(swallowed+.01,Math.min(1.62,.54+swallowed*.86));
     const hold=skull.clone().addScaledVector(axis,reach);
-    hold.y=Math.max(p.y+.206,hold.y);
-    for(const arm of arms){
-      const s=arm.side;
-      const wrist=v(((hold.z-lane)*side+s*(.40-.085*ease(.7,1.58,swallowed)))/scale.x,
-        (hold.y-p.y)/scale.y,(p.curtisX-hold.x)*side/scale.z);
-      const palm=new T.Quaternion().setFromEuler(new T.Euler(-1.42,-s*1.14,0,'YXZ'));
-      poseArm(arm,wrist.sub(body.position),v(s*1.3,-.48,.31),palm,grip,.72);
+    hold.y=Math.max(fight.y+.10,hold.y);
+    const at=actor.creature.group.worldToLocal(hold),half=mix(.25,.15,ease(.7,1.58,swallowed));
+    const slope=Math.atan2(-axis.y,-side*axis.x)*ease(0,.5,lift);
+    for(const [limb,q] of [['RF',-1],['LF',1]]){
+      // Palms turned in, fingers hooked round the ribs from outside.
+      const size=limb==='RF'?1:.78,turn=turnTo(.25+.35*slope,0,q*-1.35);
+      const palm=v(0,-.075,.150).multiplyScalar(size).applyQuaternion(turn);
+      actor.free(p.hands[limb],grip,v(at.x+q*half,at.y+.02,at.z).sub(palm),turn,CLAW,.16);
+      p.hands[limb].pole.x+=q*.5*grip;p.hands[limb].pole.y-=.2*grip;
     }
   };
 }

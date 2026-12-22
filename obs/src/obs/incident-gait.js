@@ -3,6 +3,10 @@ import {STAIRS,STAIR_RAIL,treadHeight} from './stair-route.js';
 
 const mix=(a,b,u)=>a+(b-a)*u;
 
+// How far out each fist lands, right then left, in metres: striding freely,
+// and drawn in past furniture and through the stairs.
+export const FIST_LANE=[.70,.58],TUCKED_LANE=.40;
+
 // Distances are in metres along Curtis's facing axis. Move the root past
 // a fixed contact, then transfer that limb to the next footprint in an arc.
 function contact(distance,anchor,period,height,weight,ground=()=>0){
@@ -11,7 +15,9 @@ function contact(distance,anchor,period,height,weight,ground=()=>0){
   const a=anchor+i*period,b=a+period;
   return {
     z:(mix(a,b,swing)-distance)/CREATURE.depth,
-    lift:(mix(ground(a),ground(b),swing)+4*swing*(1-swing)*height*weight)/CREATURE.height
+    lift:(mix(ground(a),ground(b),swing)+4*swing*(1-swing)*height*weight)/CREATURE.height,
+    // Where the limb is in its step: 0 at touchdown, .60 at lift-off.
+    step:cycle-i,moving:weight
   };
 }
 
@@ -83,6 +89,8 @@ function onFlight(gait,stairs){
       const plant=contact(d,(index+.5)*tread,4*tread,height,1,ground);
       limb.z=mix(limb.z,plant.z+reach/CREATURE.depth-base,blend);
       limb.lift=mix(limb.lift,plant.lift,blend);
+      // The roll of the wrist or sole passes from one rhythm to the other.
+      limb.onto=[...limb.onto??[],{step:plant.step,moving:1,blend}];
     };
     const down=trip.direction<0;
     if(down)crawlDown(gait,x,flight);
@@ -113,9 +121,11 @@ function pullOnRails(gait,{trip,chaser,point}){
       hand.rail=load;
       // The curled fingers extend outwards from the wrist. Their lowest
       // point sits below the bearing surface on the inclined tube.
-      hand.x=side*mix(.214,(STAIR_RAIL.offset-.132)/CREATURE.width,load);
+      const from=Math.abs(hand.x??mix(FIST_LANE[i],TUCKED_LANE,gait.armTuck)/CREATURE.width);
+      hand.x=side*mix(from,(STAIR_RAIL.offset-.132)/CREATURE.width,load);
       hand.z=mix(hand.z,(along-x)/CREATURE.depth-base,load);
-      hand.lift=mix(hand.lift,(top-point.y-.059)/CREATURE.height+grip.lift,load);
+      hand.lift=mix(hand.lift,(top-point.y)/CREATURE.height+grip.lift,load);
+      hand.slope=Math.atan(slope);
     }
     // Haul the chest towards the planted arm. Alternate the trailing
     // leg against the curb, keeping both soles on their scheduled treads.
@@ -163,8 +173,10 @@ export function pursuitGait(frame,t,fight){
   };
   const shift=Math.sin(phase)*weight;
   const gait={
-    // Keep the leading knuckle within the bent arm's reach at touchdown.
-    hands:[step(0,.36,.10),step(.5,.36,.07)],feet:[step(.32,.27),step(.82,.27)],
+    // Keep the leading knuckle within the bent arm's reach at touchdown. A hand
+    // lands .525 of a stride after the foot on its own side, as in gorillas.
+    hands:[step(0,.36,.10),step(.5,.36,.07)],feet:[step(.475,.27),step(.975,.27)],
+    cycle:distance/period,weight,
     sway:.043*shift,bob:(-.018-.033*Math.cos(2*phase))*weight,
     lean:.068*shift,forward:.046*weight+.022*shift,hip:.034*weight,headPitch:-.08
   };
@@ -180,8 +192,8 @@ export function pursuitGait(frame,t,fight){
     // Avoid the furniture with the inside fist only. Both elbows keep
     // the same outward bend and swing as on an unobstructed deck.
     const side=stairs?-Math.sign(Math.sin(stairs.point.yaw)):fight.side;
-    const inside=gait.hands[side===1?0:1];
-    inside.x=-side*mix(side===1?.46:.44,.214,furniture);
+    const i=side===1?0:1;
+    gait.hands[i].x=-side*mix(FIST_LANE[i],TUCKED_LANE,furniture)/CREATURE.width;
   }
   if(fight&&!fight.down&&!fight.pushed&&!fight.stun&&!fight.smash&&!fight.tableStrike){
     const open=stairs?1-ease(-2.8,-1.4,stairs.chaser)+ease(0,.70,stairs.chaser-stairs.trip.exitStart):1;
@@ -190,7 +202,7 @@ export function pursuitGait(frame,t,fight){
   if(stairs){
     const {trip,chaser}=stairs;
     const rise=(trip.frame(chaser+1.12).y-trip.frame(chaser).y)/CREATURE.height;
-    gait.bob-=.08*tuck;gait.hip+=.22*tuck-rise*.85;
+    gait.bob-=.08*tuck;gait.hip+=.22*tuck;gait.rise=rise;
     for(const hand of gait.hands)hand.lift+=rise;
     onFlight(gait,stairs);
     // Raise the shoulders above the uphill rail and plant the hands
@@ -203,20 +215,4 @@ export function pursuitGait(frame,t,fight){
     if(trip.direction>0)pullOnRails(gait,stairs);
   }
   return gait;
-}
-
-export function fallCurtis(gait,age){
-  const knees=ease(.04,.64,age),chest=ease(.29,.86,age);
-  const weight=ease(.86,.93,age)*(1-ease(.93,1.09,age));
-  gait.bob-=.21*knees+.157*chest-.019*weight;
-  gait.hip+=.62*chest-.04*weight;
-  gait.headPitch+=.38*ease(.47,1.02,age);
-  gait.headYaw+=.43*chest;
-  gait.lean-=.12*chest;
-  // Settle both feet from the last pursuit stride into a stable splayed pose.
-  gait.kneeFloor=.184;
-  gait.feet.forEach((foot,i)=>{
-    foot.z+=((i===0?-.74:-.66)-foot.z)*knees;
-  });
-  gait.hands[0].z+=.39*chest;gait.hands[1].z+=.25*chest;
 }

@@ -1,4 +1,4 @@
-import {feedingRig,liftPose} from './incident-feeding.js';
+import {feedingRig} from './incident-feeding.js';
 import * as THREE from 'three';
 import {createCurtis} from './curtis-model.js?v=print12';
 import {animateMilo} from './characters.js';
@@ -6,14 +6,16 @@ import {updateMiloNeck} from './milo-neck.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {posePursuitStairs} from './incident-stairs.js';
 import {createTableCollapse} from './incident-table.js';
-import {createDroidGuard,hammerBlow} from './incident-droid.js';
+import {createDroidGuard} from './incident-droid.js';
 import {createSpray} from './incident-spray.js';
 import {holdExtinguisher,pickupGait} from './incident-extinguisher.js';
-import {clutchInjury} from './curtis-pain.js';
 import {updateMiloBandage} from './milo-bandage.js';
 import {CONTROL_AT,DECK_Y,ease,CREATURE,GUARD} from './curtis-incident.js';
-import {createMutationRig} from '../../../3D/studies/curtis-infection/mutation-rig.js';
-import {pursuitGait,fallCurtis} from './incident-gait.js';
+import {loadCreature} from './creature-model.js';
+import {CreatureActor} from './creature-motion.js';
+import {createCurtisChange} from './creature-change.js';
+import {pursuitGait} from './incident-gait.js';
+import {fallShift} from './incident-path.js';
 
 const vec=(...v)=>new THREE.Vector3(...v);
 // The feet stay planted as the knees buckle, then the pelvis and shoulders
@@ -62,12 +64,10 @@ function fallMilo(milo,bottle,age,level,side){
 }
 
 export async function createIncidentCast(view){
-  const root=await createCurtis(),carrier=new THREE.Group();
-  carrier.name='Curtis / infection';carrier.add(root);
-  root.userData.bandage.visible=false;
-  const rig=createMutationRig(root);
-  const eyes=[];root.traverse(o=>{if(o.name==='Narrow creature eye')eyes.push(o);});
-  for(const eye of eyes)eye.material.emissive.setHex(0xd36a18);
+  const [root,creature]=await Promise.all([createCurtis(),loadCreature({anisotropy:Math.min(8,view.renderer.capabilities.getMaxAnisotropy())})]);
+  const carrier=new THREE.Group(),actor=new CreatureActor(creature);
+  carrier.name='Curtis / infection';carrier.add(root,actor.group);
+  const change=createCurtisChange(root,actor);
   // Keep the same floor anchors through growth and every combat pose.
   const castShadow=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,
@@ -76,6 +76,7 @@ export async function createIncidentCast(view){
   }));
   castShadow.rotation.x=-Math.PI/2;castShadow.visible=false;view.scene.add(castShadow);
   root.traverse(node=>{if(node.isSkinnedMesh)node.frustumCulled=false;});
+  const milosHead=vec();
   const bottle=view.ship.rescueBottle,home=bottle.position.clone();
   const milo=view.milo;
   const left=milo.userData.arms.find(a=>a.side===1);
@@ -84,35 +85,12 @@ export async function createIncidentCast(view){
   const collapse=createTableCollapse(view.ship.loungeTable,view.ship.loungeProps);
   let feed;
   function curtis(frame,t,fight){
-    // Floor IK measures deformed knuckles in metres around the origin.
-    carrier.position.set(0,0,0);carrier.rotation.set(0,0,0);carrier.scale.setScalar(1);carrier.updateMatrixWorld(true);
-    const strike=fight?ease(.86,.46,fight.pounce)*ease(.04,.31,fight.pounce):frame.lunge;
-    const recoil=fight?ease(.22,.87,fight.stun):0;
-    const stairs=fight?.curtisStairs,step=stairs?.point;
+    const stairs=fight?.curtisStairs,step=stairs?.point,down=fight?.curtisLife===0;
     const gait=pursuitGait(frame,t,fight);
-    gait.headYaw=(gait.headYaw??0)+.08*Math.sin(t*2.3);gait.headPitch+=.045*Math.sin(4*t)-.23*recoil;
-    gait.forward+=.14*strike-.12*recoil;
-    gait.bob+=.013*Math.sin(4*t)-.032*strike;
-    gait.hands[0].lift+=strike*.7;gait.hands[0].z+=strike*.49;
-    gait.hands[1].lift+=recoil*.21;
-    if(fight?.smash)hammerBlow(gait,fight.smash);
-    if(fight?.tableStrike){
-      // The arm closest to the tabletop takes the blow on either approach.
-      const age=fight.tableStrike,arm=gait.hands[fight.tableSide===1?0:1];
-      const wind=ease(0,.32,age),hit=ease(.36,GUARD.impact,age),release=ease(.72,GUARD.recovery,age);
-      const weight=wind-release;
-      arm.lift=arm.lift*(1-weight)+(.90-.52*hit-.38*ease(GUARD.impact,.87,age))*weight;
-      arm.z+=(.21-arm.z)*weight;
-      arm.x=-fight.tableSide*(.214+.25*weight);
-      gait.forward+=.13*(hit-release);gait.bob+=.08*(wind-hit);
-    }
-    const repel=ease(0,.22,fight?.pushed??0);
-    gait.headPitch-=.36*repel;gait.forward-=.17*repel;
-    gait.lean+=.095*repel*Math.cos(t*14);
     // Step over the casing with the far hand and foot as they cross it.
     const wreck=fight&&!stairs&&Math.abs(fight.y-fight.guard.y)<.55?ease(.44,.8,fight.wreckAge)*
       (1-ease(2.18,3.5,Math.abs(fight.curtisX-fight.guard.x+.88*fight.wreckSide))):0;
-    if(wreck&&!fight.down){
+    if(wreck&&!down){
       const far=fight.side===1?0:1;
       for(const limb of [gait.hands[far],gait.feet[far]]){
         const offset=limb===gait.hands[far] ? .7 : 0;
@@ -121,20 +99,7 @@ export async function createIncidentCast(view){
         limb.lift+=.246*clearance*ease(.32,.54,fight.wreckAge);
       }
     }
-    if(fight?.feeding)liftPose(gait,fight.feeding);
     const lane=fight?Math.min(2,fight.curtisZ+.28*wreck):1.52-.17*ease(.73,1.92,frame.phase);
-    if(fight?.curtisLife===0)fallCurtis(gait,fight.fall);
-    rig.pose(frame.phase,{gait:frame.phase>1.8?gait:null,adjust:actor=>{
-      if(t<7.88)clutchInjury(actor,t,frame.grip,{onset:true});
-      if(fight?.feeding){
-        feed??=feedingRig(view.scene,milo);
-        feed(actor,fight,fight.feeding,lane);
-      }
-    }});
-    const growth=ease(.73,1.92,frame.phase);
-    // Only transformation changes body dimensions. Stairs use joint targets.
-    carrier.scale.set(1+(CREATURE.width-1)*growth,1+(CREATURE.height-1)*growth,1+(CREATURE.depth-1)*growth);
-    if(root.userData.bioSensor)root.userData.bioSensor.group.visible=frame.phase<1.36;
     carrier.rotation.y=fight?.turnYaw??step?.yaw??(fight?-fight.side*Math.PI/2:frame.curtisYaw);
     if(fight?.smash){
       const turn=fight.smashYaw-carrier.rotation.y;
@@ -142,8 +107,34 @@ export async function createIncidentCast(view){
     }
     carrier.position.set(fight?.curtisX??frame.curtisX,step?.y??fight?.y??DECK_Y,lane);
     carrier.updateMatrixWorld(true);
+    // Every action reads the clock the fight already keeps.
+    // The cabin is watched from the open side.
+    const toward=Math.sin(carrier.rotation.y)<0?1:-1,shift=down?fallShift(lane):0;
+    const film=t<13.8?.57*ease(12.95,13.8,t):.57+.31*(t-13.8)/.68;
+    const acts={
+      swipe:fight?(fight.pounce>0?.88-fight.pounce:null):(t>12.95&&film<.88?film:null),
+      smash:fight?.smash||null,
+      table:fight?.tableStrike?{age:fight.tableStrike,side:fight.tableSide}:null,
+      stun:fight?.stun>0&&!down?.92-fight.stun:null,
+      spray:fight?.pushed>0&&!down,feed:fight?.feeding??null,fall:down?fight.fall:null,toward,aside:-toward*shift
+    };
+    const patrol=fight&&fight.life!==0&&fight.age!==undefined;
+    const near=fight?(patrol?0:1-ease(2.4,4.2,fight.gap)):ease(11.7,12.6,t);
+    // He watches Milo; alone, he looks along the deck and lets his gaze wander.
+    if(patrol||!milo.visible)milosHead.set(0,1.25+.35*Math.sin(t*.37),5).applyMatrix4(carrier.matrixWorld)
+      .addScaledVector(vec(0,0,1),1.6*Math.sin(t*.23));
+    else milo.userData.head.getWorldPosition(milosHead);
+    const look=actor.toLocal(milosHead);
+    if(frame.phase<2)change.render(frame,t,{gait,acts,look,menace:near});
+    else{
+      change.finish();
+      if(fight?.feeding)feed??=feedingRig(milo);
+      actor.pose(t,{gait,acts,look,menace:near,adjust:fight?.feeding?(who,p)=>feed(who,p,fight,lane):null});
+    }
+    carrier.updateMatrixWorld(true);
+    const growth=ease(.73,1.92,frame.phase);
     castShadow.position.copy(carrier.position);
-    castShadow.visible=!stairs;castShadow.position.x-=.6*growth*(fight?.side??1);castShadow.position.y+=.022;
+    castShadow.visible=!stairs;castShadow.position.x-=.6*growth*(fight?.side??1);castShadow.position.y+=.022;castShadow.position.z-=shift*ease(.10,.78,fight?.fall??0);
     castShadow.scale.set(.95+2.25*growth,.74+1.38*growth,1);
     view.curtis.root.visible=false;
   }
@@ -186,13 +177,18 @@ export async function createIncidentCast(view){
     bottle.updateMatrixWorld(true);spray(fight);
   }
   // The body and the painted shirt have separate materials from the visitor.
-  // Compile the grown meshes while Milo walks to the meeting point.
-  rig.pose(2);
+  // Compile both bodies while Milo walks to the meeting point.
+  actor.pose(0);change.prepare();
   view.emergencyLighting?.addRoots([carrier,bottle]);
   await view.renderer.compileAsync(carrier,view.camera,view.scene);
+  // The hide's images are large. Left to the first frame that shows them,
+  // they stop the film just as his arm gives way.
+  await view.uploadTextures(creature.textures);
   carrier.visible=false;view.scene.add(carrier);
   const homeRotation=bottle.quaternion.clone();
-  return {root,carrier,bottle,
+  return {carrier,bottle,actor,
+    // World position of a joint, on whichever body is showing there.
+    joint:name=>change.joint(name),
     hideCurtis(){carrier.visible=castShadow.visible=view.curtis.root.visible=false;},
     restore(){
       this.hideCurtis();milo.visible=true;

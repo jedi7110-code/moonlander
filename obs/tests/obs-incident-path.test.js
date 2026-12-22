@@ -90,7 +90,7 @@ test('Curtis alternates fixed grips on the actual rail slope on both ascents',()
       const base=trip.frame(t0);
       for(const [j,hand] of pose.hands.entries()){
         const x=(point.x-base.x)*base.dx+(hand.z+(j?.68:.72))*CREATURE.depth;
-        const y=point.y+hand.lift*CREATURE.height+.059;
+        const y=point.y+hand.lift*CREATURE.height;
         const height=flight.a[1]+x*(flight.b[1]-flight.a[1])/flight.run+STAIR_RAIL.height+STAIR_RAIL.radius;
         assert.ok(Math.abs(hand.x*CREATURE.width)<STAIR_RAIL.offset);
         assert.ok(x>=0&&x<=flight.run&&y>=height-1e-6);
