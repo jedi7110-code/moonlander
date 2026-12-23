@@ -1,7 +1,10 @@
+import {SHOULDER,HEAD_AT} from './figure-size.js';
 import * as THREE from 'three';
 import {box,ball,batchStatic} from './materials.js';
 import {solveArm} from './meal-pose.js';
 import {poseMiloGait} from './milo-gait.js';
+import {updateMiloSpine} from './milo-spine.js';
+import {updateMiloNeck} from './milo-neck.js';
 import {stationStep,HARVEST_PLACING} from './station-step.js';
 
 export const HARVEST_DOCK=new THREE.Vector3(-10.0,1.043,-.10);
@@ -38,8 +41,9 @@ export function createHarvestDelivery(m,scene){
       const lean=.26*smooth(.5,1.4,age)*(1-smooth(2.6,3.5,age));
       chest.rotation.x=lean;const pivot=v(0,1.08,0);
       chest.position.copy(pivot).sub(pivot.clone().applyQuaternion(chest.quaternion));chest.updateMatrix();
-      for(const rig of arms)rig.arm.position.set(rig.side*.207,1.488,0).applyMatrix4(chest.matrix);
-      head.position.set(0,1.637,-.009).applyMatrix4(chest.matrix);head.rotation.x+=lean*.6;
+      for(const rig of arms)rig.arm.position.set(rig.side*SHOULDER.x,SHOULDER.y,0).applyMatrix4(chest.matrix);
+      head.position.fromArray(HEAD_AT).applyMatrix4(chest.matrix);head.rotation.x+=lean*.6;
+      updateMiloSpine(milo);updateMiloNeck(milo); // the trunk and the neck lean with them
     }
     // Holding height follows the torso; the final approach lands on the counter.
     body.updateWorldMatrix(true,true);

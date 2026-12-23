@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {ball,rod} from './materials.js';
 import {armHingeAngles} from './gym.js';
+import {armPose,gripArm,moveArm} from './arm-ik.js';
 import {relaxMiloHand} from './milo-hands.js';
 import {setCupHandFit,setMealHandFit} from './cup-hand-fit.js';
 import {reachMeal} from './meal-pose.js';
@@ -17,7 +18,7 @@ const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 // The old downward palm required a near right-angle bend at the wrist.
 const cupHand=new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,Math.PI/2,0));
 export const CUP_GRIP=Object.freeze([.118,.003,-.070]);
-const cupRim=v(0,.067,-.043),cupGrip=v(...CUP_GRIP);
+const cupRim=v(0,.067,-.043),cupGrip=v(...CUP_GRIP),cupHandle=v(.098,.003,0);
 export const DINING_APPROACH=.32;
 // Leave room for the torso and the lifted cup in front of the dispenser taps.
 // Reach to the tray with the arm instead of bringing the body against the cabinet.
@@ -29,12 +30,12 @@ export function cupGripPose(progress){
   // As the cup rises, move the wrist below the handle instead of folding the
   // hand backwards against the forearm. Keep the grip centred on the handle.
   const roll=new THREE.Quaternion().setFromAxisAngle(v(1,0,0),-lift*(1.7-tilt));
-  return{lift,tilt,position:cupGrip.clone().sub(v(.098,.003,0)).applyQuaternion(roll).add(v(.098,.003,0)),rotation:roll.multiply(cupHand)};
+  return{lift,tilt,position:cupGrip.clone().sub(cupHandle).applyQuaternion(roll).add(cupHandle),rotation:roll.multiply(cupHand)};
 }
 
 export function mouthPosition(head){
   // Lip landmark on the head scan, in metres relative to the neck joint.
-  return v(-.006,.02475,.1254+(head.userData.faceForward??0)).applyQuaternion(head.quaternion).add(head.position);
+  return (head.userData.mouth?.clone()??v(0,.02475,.1254+(head.userData.faceForward??0))).applyQuaternion(head.quaternion).add(head.position);
 }
 
 function lathe(parent,material,profile,name){
@@ -99,33 +100,19 @@ function dockProp(root,prop,dock,hold,defaultPosition){
 }
 
 export function reachCup(root,mug,reach,grasp){
-  const rig=root.userData.arms[1],{arm,elbow,hand,fingers,thumb}=rig;
+  const rig=root.userData.arms[1],{hand,fingers,thumb}=rig;
   setCupHandFit(root,reach);
   relaxMiloHand(rig);
   if(reach===0)return;
-  root.updateWorldMatrix(true,true);
-  const rest=root.userData.body.worldToLocal(hand.getWorldPosition(new THREE.Vector3()));
-  const upper=arm.quaternion.clone(),lower=elbow.quaternion.clone();
-  const neutral=hand.quaternion.clone(),shoulder=arm.position.clone(),target=pointOn(mug,grasp.position);
-  const contactAngles=armHingeAngles(rig,target);
-  const contactArm=new THREE.Quaternion().setFromEuler(new THREE.Euler(contactAngles.upper,contactAngles.yaw,0,'YXZ'));
-  const contactElbow=new THREE.Quaternion().setFromAxisAngle(v(1,0,0),contactAngles.lower);
-  const wrist=contactArm.multiply(contactElbow).invert().multiply(mug.quaternion).multiply(grasp.rotation);
-  arm.position.copy(shoulder);
+  // Held by the handle, thumb up. Where the cup stands low or far off, the hand
+  // tips forward over the handle rather than bending at the wrist.
+  const across=v(1,0,0).applyQuaternion(mug.quaternion),rotation=mug.quaternion.clone().multiply(grasp.rotation);
+  const held=cupHandle.clone().sub(grasp.position).applyQuaternion(grasp.rotation.clone().invert()).divide(hand.scale);
+  const contact=gripArm(rig,{point:pointOn(mug,cupHandle),axis:across,held,rotation},v(rig.side*.25,-1,0),root.userData.chest);
   // Lift the hand over the tray lip before reaching inward. Reversing this
   // same arc also keeps the fingers above the tray when releasing the cup.
-  const reachTarget=rest.lerp(target,reach);
-  reachTarget.y+=.24*Math.sin(Math.PI*reach);
-  reachTarget.z-=.18*Math.sin(Math.PI*reach);
-  const angles=armHingeAngles(rig,reachTarget);
-  arm.rotation.set(angles.upper,angles.yaw,0,'YXZ');elbow.rotation.set(angles.lower,0,0);
-  // Blend the arm's orientation too: solving the resting wrist position alone
-  // can rotate the elbow plane abruptly on the very first reaching frame.
-  arm.quaternion.copy(upper.slerp(arm.quaternion,reach));
-  elbow.quaternion.copy(lower.slerp(elbow.quaternion,reach));
-  // Carry the open hand with the forearm first, then orient it to the handle.
-  // Interpolating an absolute palm angle made the wrist lead the arm and kink.
-  hand.quaternion.copy(neutral).slerp(wrist,smooth((reach-.45)/.55));
+  const arc=Math.sin(Math.PI*reach)**2;
+  moveArm(rig,armPose(rig),contact,reach,arc>1e-6?v(0,.20*arc,-.12*arc):null);
   // Close only as the fingers arrive, without a jump when the cup is lifted.
   const grip=smooth((reach-.72)/.28);
   for(const [i,finger]of fingers.entries()){

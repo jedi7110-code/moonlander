@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Box3,Group,Matrix4,Mesh,MeshStandardMaterial,Triangle,Vector3} from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {Box3,Group,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Triangle,Vector3} from 'three';
 import {createMilo} from '../src/obs/characters.js';
 import {createBunk,animateBunk} from '../src/obs/bunk.js';
-import {headGeometry} from '../src/obs/head.js';
-import {createHair} from '../src/obs/hair.js';
+import {crewHead} from './support/head.js';
+import {legExcess,measureLeg} from './support/legs.js';
+import {BED_FOLLOW} from '../src/obs/bed-entry.js';
 import {applyBedEntry,sampleBedEntry,ENTRY_STUDY,SEQUENTIAL_SECONDS} from '../studies/milo/bed-entry-model.js';
 
 const materials=()=>new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()});
@@ -19,15 +19,16 @@ for(const kind of ['bunk','medical']){
     const root=createMilo(materials()),start=ENTRY_STUDY[kind].start;
     const left=root.userData.legs.find(r=>r.side===1),right=root.userData.legs.find(r=>r.side===-1);
     pose(root,kind,start);const anchor=point(right.boot),leftStart=point(left.boot);
-    for(let i=1;i<=42;i++){
+    for(let i=1;i<=BED_FOLLOW*100;i++){
       pose(root,kind,start+SEQUENTIAL_SECONDS*i/100);
       assert.ok(point(right.boot).distanceTo(anchor)<1e-8,'the following foot must not slide as the pelvis turns');
     }
     assert.ok(point(left.boot).y>leftStart.y+.5,'left foot is raised before right begins');
     const top=kind==='bunk'?.59:.86,center=kind==='bunk'?.38:-.22;
-    assert.ok(Math.abs(point(left.boot).z-center)<.15,'left foot reaches the bed first');
-    assert.ok(point(left.boot).y<top+.15,'left foot settles before lifting the right');
-    pose(root,kind,start+SEQUENTIAL_SECONDS*.76);
+    pose(root,kind,start+SEQUENTIAL_SECONDS*.41);
+    assert.ok(point(left.boot).z-center<(kind==='bunk'?.595:.53)+.01,'left foot reaches the bed first');
+    assert.ok(point(left.boot).y<top+.16&&point(right.boot).y<top+.05,'left foot settles while the right is still on its way up');
+    pose(root,kind,start+SEQUENTIAL_SECONDS*.70);
     assert.ok(point(right.boot).y>anchor.y+.5);
     pose(root,kind,start+1.3,false);
     assert.ok(Math.abs(point(right.boot).y-point(left.boot).y)<1e-8,'the original remains the simultaneous comparison');
@@ -71,10 +72,8 @@ for(const kind of ['bunk','medical']){
 }
 
 test('the scanned head and hair clear the raised capsule throughout sequential boarding',async()=>{
-  const bytes=await readFile(new URL('../public/assets/obs/head/LeePerrySmith.glb',import.meta.url));
-  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-  const geometry=headGeometry(gltf.scene.getObjectByName('LeePerrySmith').geometry),head=new Group();
-  head.add(new Mesh(geometry,new MeshStandardMaterial()),createHair(geometry));
+  // (his hair and beard at their longest)
+  const head=crewHead();head.scale.setScalar(1);head.userData.setGrowth(1,1);
   const bounds=new Box3().setFromObject(head,true).expandByScalar(.05/.055);head.scale.setScalar(.055);
   const m=materials(),root=createMilo(m,head),bunk=createBunk(m),shell=bunk.root.getObjectByName('Capsule glazing').geometry;
   const positions=shell.attributes.position,index=shell.index,transform=new Matrix4(),triangle=new Triangle();
@@ -88,4 +87,16 @@ test('the scanned head and hair clear the raised capsule throughout sequential b
       assert.ok(!bounds.intersectsTriangle(triangle),`head clips capsule at ${frame/30}`);
     }
   }
+});
+
+for(const kind of ['bunk','medical'])test(`${kind}: knees bend as hinges and no hip or ankle is wrung, all the way in and out`,()=>{
+  const root=createMilo(materials()),{legs}=root.userData,start=ENTRY_STUDY[kind].start;let bent=0,last=null;
+  for(let frame=-60;frame<=Math.ceil(SEQUENTIAL_SECONDS*60)+60;frame++){
+    pose(root,kind,start+frame/60);
+    legs.forEach(rig=>{for(const [joint,degrees]of Object.entries(legExcess(rig)))assert.ok(degrees<.5,`${joint} ${degrees.toFixed(0)} degrees past what a leg can do at ${(frame/60).toFixed(2)} s`);bent=Math.max(bent,measureLeg(rig).bend);});
+    // no joint whips round
+    const turns=legs.flatMap(r=>[r.leg,r.knee,r.boot].map(j=>j.getWorldQuaternion(new Quaternion())));
+    if(last)turns.forEach((q,i)=>assert.ok(q.angleTo(last[i])*60<3.2,`joint ${i} turns ${(q.angleTo(last[i])*60).toFixed(1)} rad/s at ${(frame/60).toFixed(2)} s`));last=turns;
+  }
+  assert.ok(bent>60,'he does bend his knees');
 });

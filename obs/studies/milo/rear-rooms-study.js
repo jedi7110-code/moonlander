@@ -10,7 +10,6 @@ import {loadMiloBody} from '../../src/obs/milo-body.js';
 import {createMilo} from '../../src/obs/characters.js';
 import {createMiloToon} from '../../src/obs/milo-toon.js';
 import {createCabinToon} from '../../src/obs/cabin-toon.js';
-import {applyStudyCropHairline} from './crop-hairline.js';
 import {REAR_JOBS,VISIT_DURATION,RearRoomVisits,prepareRearRoomMotion} from './rear-room-model.js';
 
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search);
@@ -37,7 +36,7 @@ async function init(){
     }
     rooms[id]={group,gate};
   }
-  head.userData.setAppearance({hair:'crop',beard:'none'});applyStudyCropHairline(head);
+  head.userData.setAppearance({hair:'crop',beard:'none'});
   const milo=createMilo(m,head);scene.add(milo);const motion=prepareRearRoomMotion(milo);
   const toon=createMiloToon(milo),cabinToon=createCabinToon(Object.values(rooms).map(r=>r.gate.root));cabinToon.setStyle('cartoon');
   scene.traverse(part=>{if(part.material?.anisotropy>0)part.material.defines.USE_UV='';});

@@ -33,42 +33,9 @@ function orientEnd(first,second,end,worldOrientation){
   end.quaternion.copy(first.quaternion).multiply(second.quaternion).invert().multiply(worldOrientation);
 }
 
-// Bind the separate untucked hem to the same waist/hip skin as the shirt.
-// A rigid spine rotation alone separates its seam from the blended waist.
-function bindHem(root,skin){
-  const old=root.getObjectByName('Aloha untucked long hem');if(!old)return;
-  const source=skin.geometry.attributes,geometry=old.geometry.clone(),vertices=geometry.attributes.position;
-  const waistBones=new Set(skin.skeleton.bones.flatMap((bone,i)=>/^Milo spine |^Milo skin (body|chest|[LR]_leg)$/.test(bone.name)?[i]:[]));
-  const candidates=[];
-  for(let i=0;i<source.position.count;i++){
-    const y=source.position.getY(i),x=source.position.getX(i);
-    let waistWeight=0;
-    for(let j=0;j<4;j++)if(waistBones.has(source.skinIndex.array[i*4+j]))waistWeight+=source.skinWeight.array[i*4+j];
-    if(y>.88&&y<1.18&&Math.abs(x)<.21&&waistWeight>.999)candidates.push(i);
-  }
-  const indices=new Uint16Array(vertices.count*4),weights=new Float32Array(vertices.count*4);
-  const point=new THREE.Vector3(),sample=new THREE.Vector3();
-  for(let i=0;i<vertices.count;i++){
-    point.fromBufferAttribute(vertices,i);let distance=Infinity,nearest=0;
-    for(const candidate of candidates){
-      const d=sample.fromBufferAttribute(source.position,candidate).distanceToSquared(point);
-      if(d<distance){distance=d;nearest=candidate;}
-    }
-    for(let j=0;j<4;j++){
-      indices[i*4+j]=source.skinIndex.array[nearest*4+j];
-      weights[i*4+j]=source.skinWeight.array[nearest*4+j];
-    }
-  }
-  geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(indices,4));
-  geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
-  const hem=new THREE.SkinnedMesh(geometry,old.material);hem.name=old.name;hem.frustumCulled=false;
-  hem.bind(skin.skeleton,skin.bindMatrix);old.parent.add(hem);old.removeFromParent();old.geometry.dispose();
-}
-
 export function prepareFloorPose(root,arm){
   root.updateMatrixWorld(true);
   const {body,legs,bodySkin:skin}=root.userData;
-  bindHem(root,skin);
   const feet=legs.map(({boot})=>{
     const sole=boot.getObjectByName('Anatomical combat boot sole')??boot;
     const point=boot.getWorldPosition(new THREE.Vector3());

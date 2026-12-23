@@ -1,3 +1,4 @@
+import {ARM_HANG,HEAD_AT} from './figure-size.js';
 import * as THREE from 'three';
 import {LOUNGE_SEAT,LOUNGE_ACCESS,CABIN_AISLE,getStation} from './layout.js';
 import {hingeAngles} from './gym.js';
@@ -63,7 +64,7 @@ export function applyLoungeExit(root,exit){
   }
   for(const rig of arms){
     const {arm,elbow,hand,side}=rig;
-    const settle=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.34*(1-rise)-.05*rise,0,side*.025));
+    const settle=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.34*(1-rise)-.05*rise,0,side*ARM_HANG));
     const relaxedHand=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),root.userData.bodySkin?side*Math.PI/2:0);
     if(age<.8&&!exit.entering){
       // Withdraw the fingers behind the edge before lowering the hands. A
@@ -82,9 +83,9 @@ export function applyLoungeExit(root,exit){
   }
   const lean=Math.sin(Math.PI*smooth(age,.65,2.2))*.17,pivot=1.0;
   body.position.x=0;body.position.z=0;
-  body.position.y=(LOUNGE_SEAT.top-(.988-.134))*(1-rise);
+  body.position.y=(LOUNGE_SEAT.top/root.scale.y-(.988-.134))*(1-rise);
   chest.rotation.x=lean;chest.position.set(0,pivot*(1-Math.cos(lean)),-pivot*Math.sin(lean));
-  head.position.set(0,pivot+(1.637-pivot)*Math.cos(lean)+.009*Math.sin(lean),(1.637-pivot)*Math.sin(lean)-.009*Math.cos(lean));
+  head.position.set(0,pivot+(HEAD_AT[1]-pivot)*Math.cos(lean)+.009*Math.sin(lean),(HEAD_AT[1]-pivot)*Math.sin(lean)-.009*Math.cos(lean));
   head.rotation.x=THREE.MathUtils.lerp(head.rotation.x,-lean*.3,stow);
   for(const {leg,knee,boot,side}of legs){
     const tuck=smooth(age,side<0?.05:.4,side<0?.35:.7),ankleZ=THREE.MathUtils.lerp(.503,access.gapZ+.013,tuck);

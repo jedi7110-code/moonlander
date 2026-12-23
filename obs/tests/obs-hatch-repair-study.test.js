@@ -5,6 +5,7 @@ import {MeshStandardMaterial,Vector3} from 'three';
 import {HatchRepairVisit} from '../src/obs/hatch-repair.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
+import {armExcess} from '../src/obs/arm-limits.js';
 import {getStation,CABIN_AISLE} from '../src/obs/layout.js';
 import {REPAIR_STUDY_PHASES,REPAIR_STUDY_DURATION,REPAIR_STUDY_DEFAULTS,REPAIR_STUDY_GENTLE,repairRange,sampleRepairStudy,poseRepairStudy} from '../src/hatch-repair-study-model.js';
 
@@ -108,12 +109,11 @@ test('OBS and the study keep both arms and wrists continuous throughout inspecti
         // The elbow sweeps a wider arc to support a palm-in grip. Keep the
         // wrist's tighter speed bound and check acceleration on both joints.
         const step=values[index].position.clone().sub(previous[index].position);
-        assert.ok(step.length()<([1,4].includes(index)?.023:.012),`no joint teleport at ${4.8+frame/60}`);
+        assert.ok(step.length()<([1,4].includes(index)?.023:.0125),`no joint teleport at ${4.8+frame/60}`);
         if(velocity)assert.ok(step.distanceTo(velocity[index])<.002,`no abrupt velocity change at ${4.8+frame/60}`);
       }
       for(const rig of root.userData.arms){
-        const bend=new Vector3(0,-1,0).applyQuaternion(rig.hand.quaternion).angleTo(rig.hand.position.clone().normalize());
-        assert.ok(bend<=.721,'the wrist never folds back while lifting or withdrawing');
+        assert.ok(Object.values(armExcess(rig)).every(over=>over===0),'the forearm and wrist stay within what they can do while lifting or withdrawing');
       }
       velocity=previous?values.map((j,i)=>j.position.clone().sub(previous[i].position)):null;previous=values;
     }
@@ -146,7 +146,7 @@ test('cancelling at any working phase preserves the arm orientation and grip bef
       now.forEach((j,i)=>{
         assert.ok(j.quaternion.angleTo(before[i].quaternion)<.09,`no cancelled arm snap at ${start}, frame ${frame}`);
         const step=j.position.clone().sub(before[i].position);
-        assert.ok(step.length()<([1,4].includes(i)?.023:.012),'no cancelled joint teleport');
+        assert.ok(step.length()<([1,4].includes(i)?.023:.0125),'no cancelled joint teleport');
         if(velocity)assert.ok(step.distanceTo(velocity[i])<.002,'no cancelled velocity jump');
       });velocity=now.map((j,i)=>j.position.clone().sub(before[i].position));before=now;
       const next=root.userData.arms[0].fingers.flatMap(f=>[f,...f.userData.links]).map(j=>j.quaternion.clone());

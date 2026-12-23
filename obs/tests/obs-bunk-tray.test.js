@@ -2,13 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Box3,Group,Matrix4,Mesh,MeshStandardMaterial,Triangle,Vector3} from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {BunkVisit,BUNK_PHASE_SECONDS} from '../src/obs/bunk-visit.js';
 import {BUNK_BED,BUNK_TRAY} from '../src/obs/recline.js';
 import {createBunk,animateBunk} from '../src/obs/bunk.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
-import {headGeometry} from '../src/obs/head.js';
-import {createHair} from '../src/obs/hair.js';
+import {crewHead} from './support/head.js';
 
 const materials=()=>new Proxy({},{get:()=>new MeshStandardMaterial()});
 const advanceTo=(visit,phase)=>{for(let i=0;i<30&&visit.phase!==phase;i++)visit.update(BUNK_PHASE_SECONDS[visit.phase]);assert.equal(visit.phase,phase);};
@@ -44,10 +42,8 @@ test('bed linen and pillow move rigidly on the tray while the head hinge remains
 });
 
 test('the scanned head and hair clear the glass and rim throughout boarding and waking',async()=>{
-  const bytes=await readFile(new URL('../public/assets/obs/head/LeePerrySmith.glb',import.meta.url));
-  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-  const geometry=headGeometry(gltf.scene.getObjectByName('LeePerrySmith').geometry),head=new Group();
-  head.add(new Mesh(geometry,new MeshStandardMaterial()),createHair(geometry));
+  // (his hair and beard at their longest)
+  const head=crewHead();head.scale.setScalar(1);head.userData.setGrowth(1,1);
   // A padded head-space box conservatively covers the scan, hair and clearance to the rim.
   const headBounds=new Box3().setFromObject(head,true).expandByScalar(.05/.055);
   head.scale.setScalar(.055);

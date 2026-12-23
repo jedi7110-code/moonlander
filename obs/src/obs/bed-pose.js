@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {hingeAngles} from './gym.js';
-import {applySequentialBedEntry} from './bed-entry.js';
+import {applySequentialBedEntry,propOnHands} from './bed-entry.js';
 
 const smooth=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
 const lerp=THREE.MathUtils.lerp;
@@ -42,4 +42,5 @@ export function applyBedTransferPose(root,pose,{top,walkDepth,standingDepth,seat
     boot.rotation.set(footPitch-angle-leg.rotation.x-knee.rotation.x,0,0);
   }
   root.position.z=depth;
+  propOnHands(root,{lay},{top},smooth(seat,.45,1));
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {box,ball,cylinder,rod,pipe,label} from './materials.js';
 import {MEDICAL} from './layout.js';
 import {applyBedTransferPose} from './bed-pose.js';
+import {turnHand} from './arm-limits.js';
 import {createMedicalRig,animateMedicalRig} from './medical-rig.js';
 import {BED_ENTRY_SECONDS,bedEntryMotion} from './bed-entry.js';
 
@@ -33,12 +34,10 @@ export function applyMedicalPose(root,time,duration,startYaw=0,options){
   applyBedTransferPose(root,pose,{...MED_TRANSFER,top:MED_BED.top},startYaw);
   root.userData.body.position.y+=pose.elevation;
   const rest=pose.entry===undefined?THREE.MathUtils.smoothstep(pose.recline,.25,1):THREE.MathUtils.smootherstep(bedEntryMotion(pose.entry).lay,.25,1);
-  for(const {arm,elbow,hand,side}of root.userData.arms){
-    // Examination is palms-down beside the hips, unlike sleeping on the abdomen.
-    arm.rotation.x=THREE.MathUtils.lerp(arm.rotation.x,.07,rest);
-    arm.rotation.z=THREE.MathUtils.lerp(arm.rotation.z,side*.12,rest);
-    elbow.rotation.x=THREE.MathUtils.lerp(elbow.rotation.x,-.04,rest);
-    hand.rotation.x=THREE.MathUtils.lerp(hand.rotation.x,-.03,rest);
+  // Examination is palms-down beside the hips, unlike sleeping on the abdomen.
+  if(rest>0)for(const {arm,elbow,hand,side}of root.userData.arms){
+    const lying=(x,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,0,z));
+    arm.quaternion.slerp(lying(.07,side*.12),rest);elbow.quaternion.slerp(lying(-.04),rest);turnHand(hand.quaternion,side,hand.quaternion.clone(),lying(-.03),rest);
   }
   if(pose.phase==='departing')root.rotation.y=startYaw+Math.atan2(Math.sin(-startYaw),Math.cos(-startYaw))*pose.approach;
 }

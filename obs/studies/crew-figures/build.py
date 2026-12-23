@@ -1,0 +1,66 @@
+"""Milo and Curtis from the shoulders up, from the scan to the files the cabin loads.
+
+  Blender -b --factory-startup --python studies/crew-figures/build.py -- WORK milo|curtis [--skip-paint | --draft]
+"""
+import os
+import sys
+import time
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+import bpy
+import export
+import hair
+import heads
+import skin
+import studio
+
+args = sys.argv[sys.argv.index('--') + 1:]
+OUT, WHO = args[:2]
+T0 = time.time()
+log = lambda *a: print('>>', WHO, round(time.time() - T0, 1), *a, flush=True)
+
+
+def occlusion(head, parts, size=1024):
+    """Sky light reaching each place of the skin, under its hair, baked to the head's own texture."""
+    s = bpy.context.scene
+    s.cycles.samples = 48
+    s.world.light_settings.distance = 1.1
+    o = studio.mesh('head', head.open, head.f, head.uv, studio.clay())
+    others = [studio.mesh('part', p, f) for p, f in parts]
+    im = bpy.data.images.new('ao', size, size, is_data=True)
+    t = o.data.materials[0].node_tree
+    n = t.nodes.new('ShaderNodeTexImage')
+    n.image = im
+    t.nodes.active = n
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    s.render.bake.margin = 8
+    bpy.ops.object.bake(type='AO')
+    a = np.empty(size * size * 4, np.float32)
+    im.pixels.foreach_get(a)
+    for x in (o, *others):
+        bpy.data.objects.remove(x)
+    return a.reshape(size, size, 4)[..., 0]
+
+
+studio.fresh()
+head = heads.Head(WHO)
+log('shaped', len(head.open), len(head.f))
+if '--skip-paint' not in args:
+    known, rough, stub, _ = skin.paint(head, OUT, 1024 if '--draft' in args else 2048)
+    log('painted')
+    balls = [studio.mesh('eye', *skin.ball(e)) for e in head.eyes.values()]
+    ao = occlusion(head, [])
+    for o in balls:
+        bpy.data.objects.remove(o)
+    ao = skin.bicubic(ao[..., None], rough.shape[0])[..., 0]
+    studio.save(os.path.join(OUT, f'{WHO}-orm.png'), np.stack([ao, rough, stub], -1), False)
+    export.pictures(OUT, WHO)
+    log('pictures')
+log('exported', *export.run(head, OUT))
+for kind in ('straight', 'curly') if WHO == 'milo' else ():
+    path = os.path.join(OUT, f'hair-{kind}.png')
+    studio.save(path, hair.sheet(kind), False)
+    export.webp(path, f'hair-{kind}.webp', 80)

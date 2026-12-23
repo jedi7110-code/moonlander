@@ -21,7 +21,7 @@ export function applyThighHands(root,weight=1,handWeights=null){
     const w=THREE.MathUtils.clamp(weight*(handWeights?.[index]??1),0,1);if(w<=0)continue;
     const thigh=legs.find(leg=>leg.side===rig.side).leg;
     const normal=new THREE.Vector3(0,0,1).applyQuaternion(thigh.quaternion);
-    const rest=new THREE.Vector3(0,-.20,.154).applyQuaternion(thigh.quaternion).add(thigh.position);
+    const rest=new THREE.Vector3(0,-.20,.139).applyQuaternion(thigh.quaternion).add(thigh.position);
     const lower=rig.arm.quaternion.clone().multiply(rig.elbow.quaternion);
     const wrist=rig.hand.position.clone().applyQuaternion(lower).add(rig.elbow.position.clone().applyQuaternion(rig.arm.quaternion)).add(rig.arm.position);
     const rotation=lower.clone().multiply(rig.hand.quaternion).slerp(thigh.quaternion,w);

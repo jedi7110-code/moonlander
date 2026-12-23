@@ -1,3 +1,4 @@
+import {SHOULDER} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -38,7 +39,7 @@ test('actual Milo hands and boot soles reach their targets continuously without 
         const rig=root.userData.arms.find(r=>r.side===c.side);
         const wrist=rig.hand.getWorldPosition(new Vector3());
         assert.ok(wrist.distanceTo(c.point.clone().add(LADDER_WRIST_OFFSET))<.001);
-        assert.ok(rig.arm.position.distanceTo(new Vector3(c.side*.207,1.488,0))<.001,'shoulder must not stretch to the rung');
+        assert.ok(rig.arm.position.distanceTo(new Vector3(c.side*SHOULDER.x,SHOULDER.y,0))<.001,'shoulder must not stretch to the rung');
         points.push(wrist);
       }else{
         const rig=root.userData.legs.find(r=>r.side===c.side);
@@ -111,7 +112,8 @@ test('rear silhouette keeps knees under the hips and elbows near their own shoul
     }
     for(const {arm,elbow} of root.userData.arms){
       const shoulder=arm.getWorldPosition(new Vector3()),p=elbow.getWorldPosition(new Vector3());
-      assert.ok(Math.abs(p.x-shoulder.x)<.06,'do not fold the elbows across the chest to avoid rungs');
+      // (a little outward is where an elbow goes when the palms face the rungs)
+      const outward=(p.x-shoulder.x)*Math.sign(shoulder.x);assert.ok(outward>-.06&&outward<.07,'do not fold the elbows across the chest to avoid rungs');
     }
   }
   for(const [time,foot,rung]of [[1,'rightFoot',.56],[3,'leftFoot',.84]]){

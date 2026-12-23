@@ -20,6 +20,8 @@
 import * as THREE from 'three';
 import {animateMilo} from './characters.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
+import {updateMiloNeck} from './milo-neck.js';
+import {solveStandingLeg} from './leg-ik.js';
 import {sampleWalk,miloWalkData} from './mocap-walk.js';
 import {CREW_WALK_SPEED} from './pace.js';
 import {STAIRS,STAIR_FLIGHTS as flights,STAIR_ROUTE_LENGTH,STAIR_LANE,stairPoint,EXIT_START,HUMAN_EXIT,humanExitPoint,flightX,treadHeight} from './stair-route.js';
@@ -39,7 +41,7 @@ export const HUMAN_STAIR_GAIT=Object.freeze({
   topEdge:.035,         // down: last landing step keeps its tip behind the edge (F14: 15-55 mm)
   lead:{up:.23,down:.12,floor:.25,stop:.20}, // landing ankle ahead of the pelvis
   doubleSupport:{up:.26,down:.16,floor:.20,stand:.20}, // share of a step; stance 63% / 58% / 60% of a stride
-  hip:{floor:.94,up:.963,down:.93}, // hip joint above the supporting sole (m)
+  hip:{floor:.950,up:.963,down:.938}, // hip joint above the supporting sole (m)
   bob:.02,              // floor walking: hip lowest at each heel strike
   // The body rises over the new step during the leading foot's stance (up)
   // or is lowered before it lands and caught after (down); windows in steps
@@ -54,7 +56,7 @@ export const HUMAN_STAIR_GAIT=Object.freeze({
   contact:{up:.12,down:.35,floor:-.20,stand:0},settle:{up:.12,down:.22,floor:.12,stand:1},
   pushOff:{up:.46,down:.14,floor:.45,stand:0},heelRise:{up:.72,down:.72,floor:.55,stand:1},
   swingPitch:{up:-.10,down:.10,floor:.02},
-  lean:{up:.19,down:.04,floor:.025},leanWave:{up:.035,down:.015,floor:0}, // trunk flexion (rad)
+  lean:{up:.19,down:.067,floor:.045},leanWave:{up:.035,down:.015,floor:0}, // trunk flexion (rad)
   gaze:{up:.28,down:.34,floor:.06},  // head pitched down (rad, relative to the body)
   armSwing:{stairs:.11,floor:.27},
   stairZone:.8,         // route distance over which the stair posture blends in
@@ -473,7 +475,8 @@ export function sampleHumanPath(path,t,walk=null){
   // hips come down by what the legs lack to reach their feet. The shortfall
   // is averaged over a short stretch of the walk, because the leg trailing
   // far behind asks for it abruptly just before it leaves the floor.
-  if(walk)hipY-=REACH_BLUR.reduce((sum,[offset,share])=>sum+share*reachShortfall(path,steps,t+offset,parities),0);
+  // (Nor may the study's, whose steps on the floor are shorter; on the flights its hips are set by the treads.)
+  hipY-=(walk?1:1.5*Math.sqrt(1-w))*REACH_BLUR.reduce((sum,[offset,share])=>sum+share*reachShortfall(path,steps,t+offset,parities),0);
   const pelvis={x:frame.x,y:hipY,z:frame.z,yaw:frame.yaw};
   const hips=[-1,1].map(side=>V(pelvis.x+rx*side*.10,hipY,pelvis.z+rz*side*.10));
   // leg forwardness (+1 just landed, -1 about to lift) drives the opposite arm
@@ -492,19 +495,6 @@ export function sampleHumanStairs(agent){
 }
 
 // ---- Rig
-function solveLeg(rig,target,pole,bootWorld){
-  const {leg,knee,boot}=rig,origin=leg.position.clone(),delta=target.clone().sub(origin),distance=delta.length();
-  const upper=knee.position.length(),lower=boot.position.length();
-  const d=Math.min(distance,upper+lower-.001),axis=delta.normalize();
-  pole=pole.clone().addScaledVector(axis,-pole.dot(axis)).normalize();
-  const along=(upper*upper+d*d-lower*lower)/(2*d),height=Math.sqrt(Math.max(0,upper*upper-along*along));
-  const joint=origin.clone().addScaledVector(axis,along).addScaledVector(pole,height);
-  leg.quaternion.setFromUnitVectors(knee.position.clone().normalize(),joint.clone().sub(origin).normalize());
-  const shank=new THREE.Quaternion().setFromUnitVectors(boot.position.clone().normalize(),target.clone().sub(joint).normalize());
-  knee.quaternion.copy(leg.quaternion).invert().multiply(shank);
-  boot.quaternion.copy(shank).invert().multiply(bootWorld);
-  return distance-d;
-}
 
 export function poseHumanStairs(root,agent,time){
   return poseHumanSample(root,sampleHumanStairs(agent),time,{moving:agent.wait!==Infinity&&!agent.waiting,waiting:agent.waiting,walkDistance:agent.s});
@@ -521,15 +511,15 @@ function poseHumanSample(root,sample,time,{moving=true,waiting=false,walkDistanc
   let reach=0;
   for(const rig of legs){
     const foot=feet[rig.side<0?0:1],local=foot.ankle.clone().sub(root.position).applyAxisAngle(UP,-yaw).sub(body.position);
-    const dy=foot.yaw-yaw,pole=V(Math.sin(dy),-.1,Math.cos(dy));
+    const dy=Math.atan2(Math.sin(foot.yaw-yaw),Math.cos(foot.yaw-yaw)),out=dy*.75,pole=V(Math.sin(out),-.1,Math.cos(out)); // (the ankle takes the rest of a turned-out foot)
     const bootWorld=new THREE.Quaternion().setFromEuler(new THREE.Euler(foot.pitch,dy,0,'YXZ'));
-    reach=Math.max(reach,solveLeg(rig,local,pole,bootWorld));
+    reach=Math.max(reach,solveStandingLeg(rig,local,bootWorld,pole));
   }
   for(const {arm,elbow,side} of arms){
     const swing=sample.forward[side<0?0:1];
     arm.rotation.x=sample.armSwing*swing-.04;elbow.rotation.x=-.19-.08*(1-swing)-.06*sample.weight;
   }
-  applyLoungeSpine(root,sample.lean,0,sample.gaze);updateMiloSpine(root);
+  applyLoungeSpine(root,sample.lean,0,sample.gaze);updateMiloSpine(root);updateMiloNeck(root);
   root.userData.updateWristTwists?.();root.updateMatrixWorld(true);
   return {center:sample.center,feet:feet.map(f=>({x:f.ankle.x,y:f.ankle.y-G.foot.sole,z:f.ankle.z,planted:f.planted})),sample,maxReachError:reach};
 }
@@ -575,7 +565,7 @@ export function poseHumanTrip(root,trip,t,time,{cabinPose=null,arrival,moving=tr
     // (slerp toward a copy: slerpQuaternions overwrites its target before reading the second argument)
     for(const {joint,position,quaternion} of saved.joints){joint.position.lerpVectors(position,joint.position,w);joint.quaternion.copy(quaternion).slerp(stair.get(joint),w);}
     const curve=root.userData.spineCurve;if(curve){curve.lean*=w;curve.curl*=w;}
-    updateMiloSpine(root);root.userData.updateWristTwists?.();root.updateMatrixWorld(true);
+    updateMiloSpine(root);updateMiloNeck(root);root.userData.updateWristTwists?.();root.updateMatrixWorld(true);
   }
   return {...result,handover:w,walkDistance:distance};
 }

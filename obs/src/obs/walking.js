@@ -1,3 +1,4 @@
+import {NECK_Y} from './figure-size.js';
 import * as THREE from 'three';
 import {hingeAngles} from './gym.js';
 import {smooth} from './heading.js';
@@ -32,7 +33,7 @@ export function applyWalkingPose(root,distance){
   head.rotation.set(-.015,-.022*Math.sin(phase),-.006*Math.sin(phase));
   // Keep the base of the scanned neck attached while the chest leans and turns.
   chest.updateMatrix();
-  head.position.set(0,1.607,0).applyMatrix4(chest.matrix)
+  head.position.set(0,NECK_Y,0).applyMatrix4(chest.matrix)
     .sub(new THREE.Vector3(0,-.030,.009).applyQuaternion(head.quaternion));
   for(const {leg,knee,boot,side} of legs){
     const foot=walkingFoot(distance,side);

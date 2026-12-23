@@ -1,9 +1,29 @@
 import * as THREE from 'three';
-import {solveHingeArm} from './arm-ik.js';
+import {contactArm,moveArm} from './arm-ik.js';
 import {cloneMiloSkinGeometry} from './milo-elbow.js';
-// Open around the 39 mm guarded terminal; keep the approved wrist rotation.
-export const TABLET_GRIP={x:.178,y:.006,z:-.115,thumbZ:-.007};
-export const tabletGripContact=side=>new THREE.Vector3(side*TABLET_GRIP.x,TABLET_GRIP.y,TABLET_GRIP.z);
+// Open around the 39 mm guarded terminal. The hands hold its sides with the fingers
+// turned a little outward and down, about the pads: with fingers straight along the
+// edges a wrist has to tip far sideways to follow. Curl and thumb are fitted to the
+// real surface of the pad, so that all four fingers and the thumb touch it.
+export const TABLET_GRIP={x:.178,y:.006,z:-.115,turn:.45,tilt:-.2,out:.0206,rise:.0012,
+  // from the finger nearest the reader's side of the grip outward
+  fingers:[.831,.657,.473,.280],middle:.428,tip:.412,thumb:{x:.028,z:-.007,rotation:[.115,.034,-.162],ip:.098}};
+const gripTurn=side=>new THREE.Quaternion().setFromEuler(new THREE.Euler(TABLET_GRIP.tilt,side*TABLET_GRIP.turn,0,'YXZ'));
+export function tabletGripContact(side){
+  const g=TABLET_GRIP,pads=new THREE.Vector3(side*.165,g.y,-.02);
+  return new THREE.Vector3(side*g.x,g.y,g.z).sub(pads).applyQuaternion(gripTurn(side)).add(pads).add(new THREE.Vector3(side*g.out,g.rise,0));
+}
+// The hand closes from flat on the lap to its hold on the pad.
+export function applyTabletFingers(rig,grip=1){
+  const {side,fingers,thumb}=rig,{lerp}=THREE.MathUtils,g=TABLET_GRIP;
+  fingers.forEach((finger,i)=>{
+    finger.rotation.set(lerp(-.08,g.fingers[side<0?i:3-i],grip),0,0);
+    finger.userData.links[0].rotation.set(g.middle*grip,0,0);finger.userData.links[1].rotation.set(g.tip*grip,0,0);
+  });
+  const [x,y,z]=g.thumb.rotation;
+  thumb.position.set(-side*lerp(.029,g.thumb.x,grip),-.051,lerp(.025,g.thumb.z,grip));
+  thumb.rotation.set(x*grip,side*y*grip,side*z*grip);thumb.userData.ip.rotation.set(g.thumb.ip*grip,0,0);
+}
 
 export function createGripHandGeometry(skin,side=0,digitLabels=null){
     const geometry=cloneMiloSkinGeometry(skin);
@@ -49,34 +69,18 @@ export function setTabletHandFit(root,enabled){
   if(fit)skin.geometry=enabled?fit.geometry:fit.original;
 }
 
-function tabletGripRotation(rig){
-  if(rig.tabletGripRotation)return rig.tabletGripRotation;
-  // Keep the approved finger-pad contact in tablet space as the reading
-  // posture changes. Re-aiming the wrist from each forearm moves the pads off it.
-  const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.12,0,0));
-  const shoulder=new THREE.Vector3(rig.side*.207,1+.488*Math.cos(.32),.488*Math.sin(.32));
-  const reference={...rig,arm:{position:shoulder}};
-  const target=new THREE.Vector3(rig.side*.17,.014,-.115).applyQuaternion(rotation).add(new THREE.Vector3(0,1.32,.46));
-  const {forearm}=solveHingeArm(reference,target,new THREE.Vector3(rig.side,-1.3,.1));
-  const hy=forearm.normalize().negate(),hz=new THREE.Vector3(0,-1,0).applyQuaternion(rotation);
-  hz.addScaledVector(hy,-hz.dot(hy)).normalize();const hx=hy.clone().cross(hz).normalize();
-  rig.tabletGripRotation=rotation.invert().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx,hy,hz)));
-  return rig.tabletGripRotation;
-}
+// How the hand lies on the tablet, in the tablet's own space: the approved contact of the pads. It
+// belongs to hand and tablet alone, and stays when the arms or the reading posture change.
+const TABLET_HAND=side=>new THREE.Quaternion(.0881197,side*.7966877,side*-.5114611,.3097276);
 
+// Elbows beside the ribs, a little ahead of them.
+export const TABLET_POLE=side=>new THREE.Vector3(side*.45,-1,.1);
 export function applyTabletHands(root){
   const {tablet}=root.userData.leisure;
   for(const rig of root.userData.arms){
-    const {arm,elbow,hand,side}=rig;
-    const target=tabletGripContact(side).applyQuaternion(tablet.quaternion).add(tablet.position);
-    const rotation=tablet.quaternion.clone().multiply(tabletGripRotation(rig));
-    const alignedElbow=target.clone().add(new THREE.Vector3(0,hand.position.length(),0).applyQuaternion(rotation));
-    const pose=solveHingeArm(rig,target,alignedElbow.sub(arm.position));
-    arm.quaternion.copy(pose.upper);elbow.quaternion.copy(pose.lower);
-    // Keep the wrist straight and distribute the turn through the forearm.
-    hand.quaternion.copy(arm.quaternion).multiply(elbow.quaternion).invert().multiply(rotation);
-    for(const finger of rig.fingers){finger.rotation.set(.15,0,0);finger.userData.links[0].rotation.x=.15;finger.userData.links[1].rotation.x=.08;}
-    rig.thumb.position.set(-side*.033,-.051,TABLET_GRIP.thumbZ);
-    rig.thumb.rotation.set(.35,side*.15,-side*.15);rig.thumb.userData.ip.rotation.x=.1;
+    const {side}=rig,target=tabletGripContact(side).applyQuaternion(tablet.quaternion).add(tablet.position);
+    const at=contactArm(rig,target,tablet.quaternion.clone().multiply(TABLET_HAND(side)),TABLET_POLE(side),root.userData.chest);
+    moveArm(rig,at,at,1);
+    applyTabletFingers(rig);
   }
 }

@@ -1,3 +1,4 @@
+import {SHOULDER} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -75,7 +76,7 @@ test('tablet side grip keeps the hand aligned with the forearm instead of foldin
       // a small wrist angle accommodates it without folding toward the palm.
       assert.ok(bend<15*Math.PI/180,`wrist bends ${bend*180/Math.PI} degrees`);
       const chest=root.userData.chest;
-      const shoulder=new Vector3(side*.207,1.488,0).applyQuaternion(chest.quaternion).add(chest.position);
+      const shoulder=new Vector3(side*SHOULDER.x,SHOULDER.y,0).applyQuaternion(chest.quaternion).add(chest.position);
       assert.ok(arm.position.distanceTo(shoulder)<1e-8,'shoulders follow the torso rather than moving independently to fake reach');
       positions.push(root.userData.body.worldToLocal(wrist));
     }

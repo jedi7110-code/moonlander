@@ -91,7 +91,7 @@ function start(){
   }
   if(kind.startsWith('curtis')){
     const visitor=state.curtis=new CurtisRoutine(),from=kind==='curtisClimbUp'?0:1;
-    visitor.active=true;visitor.position={x:kind==='curtisCoffee'?CURTIS.coffeeX:kind==='curtisWalk'?-3:0,y:(870-FLOORS[from].y)*.016,z:kind==='curtisCoffee'?-.38:.78};
+    visitor.active=true;visitor.position={x:kind==='curtisCoffee'?CURTIS.coffeeX:kind==='curtisWalk'?-3:0,y:(870-FLOORS[from].y)*.016,z:kind==='curtisCoffee'?CURTIS.coffeeZ:.78};
     if(kind==='curtisCoffee')visitor.hold('coffee',CURTIS_COFFEE.duration);
     else if(kind==='curtisWalk')visitor.walk(3,visitor.position.y,.78);else visitor.climbTo(1-from);
     visitor.hold('relax',1);driver.update(1/60,state);

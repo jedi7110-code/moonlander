@@ -98,7 +98,7 @@ export async function materials() {
     evaVisor:new THREE.MeshPhysicalMaterial({color:0x0b1217,roughness:.13,metalness:.58,clearcoat:1,clearcoatRoughness:.10}),
     evaWindow:new THREE.MeshBasicMaterial({color:0x020406}),
     cushion:standard(0x4b5957,.9,.01,{bumpMap:maps[2],bumpScale:.014}),
-    skin:standard(0xb8896e,.75,0),
+    skin:standard(0xbd8f76,.75,0),
     hair:standard(0x332e28,.98,0),
     fur,
     furBody,

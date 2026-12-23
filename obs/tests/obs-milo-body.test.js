@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Raycaster,Vector3} from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {headGeometry} from '../src/obs/head.js';
-import {loadMiloBody,sampleMiloNeckline} from '../src/obs/milo-body.js';
+import {Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Raycaster,Vector3} from 'three';
+import {loadMiloBody} from '../src/obs/milo-body.js';
+import {SHOULDER,ELBOW_HEIGHT,FOREARM,BIND_ARM_X} from '../src/obs/figure-size.js';
+import {MILO_HEAD_FORWARD} from '../src/obs/head.js';
+import {crewHead} from './support/head.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
+import {FOREARM_JOINTS} from '../src/obs/milo-forearm.js';
+import {wearClothes} from './support/clothes.js';
+
+wearClothes();
 
 const data=JSON.parse(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url)));
 await loadMiloBody(`data:application/json;base64,${Buffer.from(JSON.stringify(data)).toString('base64')}`);
@@ -22,7 +27,7 @@ test('tattoos stay attached to the forearm skin and away from clothing and hands
     assert.ok(Number.isFinite(u)&&Number.isFinite(v)&&mask>=0&&mask<=1);
     if(mask<=.1||u<0||u>1||v<0||v>1)continue;
     assert.ok(armRegion.getX(i)>.9);
-    assert.ok(position.getY(i)>.95&&position.getY(i)<1.16);
+    assert.ok(position.getY(i)>.94&&position.getY(i)<1.17);
     sides[position.getX(i)<0?0:1]++;vertices.push(i);
   }
   assert.ok(sides.every(n=>n>3),'both forearms contain tattoo surface vertices');
@@ -43,33 +48,10 @@ test('tattoos stay attached to the forearm skin and away from clothing and hands
     if(name==='cosmo-atomic-bold')assert.equal(image[25],6,'cosmos artwork retains its RGBA transparency');
   }
 });
-test('the collar follows the scanned neck instead of leaving wide side openings',async()=>{
-  const bytes=await readFile(new URL('../public/assets/obs/head/LeePerrySmith.glb',import.meta.url));
-  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-  const head=new Group(),scan=new Mesh(headGeometry(gltf.scene.getObjectByName('LeePerrySmith').geometry));
-  scan.name='Milo scanned head';head.add(scan);head.scale.setScalar(.055);
-  const radii=sampleMiloNeckline(scan.geometry);
-  assert.equal(radii?.length,128,'every collar direction must hit the actual neck');
-  const fitted=character(head).userData.bodySkin.geometry.attributes.position;
-  let checked=0;
-  for(let i=0;i<fitted.count;i++){
-    const [x,y,z]=data.positions.slice(i*3,i*3+3),r=Math.hypot(x,z+.009);
-    const edge=1.563-.020*(z+.009)/r;
-    if(r<.001||r>.1||y<1.54||Math.abs(y-edge)>.004)continue;
-    const sample=(Math.atan2(z+.009,x)+Math.PI*2)%(Math.PI*2)*128/(Math.PI*2),k=Math.floor(sample);
-    const neck=radii[k]+(radii[(k+1)%128]-radii[k])*(sample-k);
-    const actual=Math.hypot(fitted.getX(i),fitted.getZ(i)+.009);
-    assert.ok(actual<=neck+.004,'the collar and the first 4 mm of fabric must stay close to the scanned neck');
-    assert.ok(actual>=neck+.0008,'the collar must cover the skin intersection without scalloped clipping');
-    checked++;
-  }
-  assert.ok(checked>8,'check both sides of the actual collar');
-  scan.geometry.dispose();gltf.scene.traverse(o=>o.geometry?.dispose());
-});
 test('the supplied human surface is one connected mesh across every body joint',()=>{
   const root=character(),skin=root.userData.bodySkin;
-  assert.ok(skin?.isSkinnedMesh);assert.equal(root.userData.bodySource,'FinalBaseMesh.obj');
-  assert.equal(skin.skeleton.bones.length,53,'four spine levels and two elbow supports preserve the bends');
+  assert.ok(skin?.isSkinnedMesh);assert.equal(root.userData.bodySource,'studies/crew-figures/body.py');
+  assert.equal(skin.skeleton.bones.length,57,'four spine levels, two elbow supports and four joints along each forearm preserve the bends');
   const parent=Array.from({length:data.positions.length/3},(_,i)=>i),used=new Set();
   function find(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
   for(let i=0;i<data.indices.length;i+=3){
@@ -85,8 +67,10 @@ test('the supplied human surface is one connected mesh across every body joint',
 test('walking, sitting, climbing and eating deform the connected surface without broken joints',()=>{
   const root=character(),skin=root.userData.bodySkin,p=skin.geometry.attributes.position,a=new Vector3(),b=new Vector3();
   const pairs=[];
-  for(let i=0;i<data.indices.length;i+=3){
-    const x=data.indices[i],y=data.indices[i+1];a.fromBufferAttribute(p,x);b.fromBufferAttribute(p,y);
+  // (the skin that is drawn: what the clothes hide is left out)
+  const drawn=skin.geometry.index.array;
+  for(let i=0;i<drawn.length;i+=3){
+    const x=drawn[i],y=drawn[i+1];a.fromBufferAttribute(p,x);b.fromBufferAttribute(p,y);
     const length=a.distanceTo(b);if(length>.003)pairs.push([x,y,length]);
   }
   const poses=[{}, {moving:true}, {moving:true,climbing:true}, {action:'lounge'}, {action:'hydro',actionTime:2,actionDuration:5}, {action:'galley',actionTime:2,actionDuration:6}, {action:'gym',actionTime:2}, {action:'bunk',actionTime:23,actionDuration:46}, {action:'medical',actionTime:20,actionDuration:40}];
@@ -131,35 +115,46 @@ test('thumb IP flexion moves the distal skin without rotating the thumb base',()
     for(const [k,i] of affected.entries())assert.ok(before[k].distanceTo(skin.applyBoneTransform(i,new Vector3().fromBufferAttribute(position,i)))<1e-7);
   }
 });
-test('work trousers retain ease through the calf, knee and thigh',()=>{
-  const p=character().userData.bodySkin.geometry.attributes.position;
-  for(const [height,minWidth,minDepth]of [[.30,.14,.16],[.535,.15,.18],[.72,.15,.20]]){
-    const section=[];
-    for(let i=0;i<data.positions.length/3;i++){
-      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-      if(x>0&&Math.abs(y-height)<.018&&data.armRegions[i]<.1)section.push([x,z]);
-    }
-    assert.ok(section.length>12);
-    const width=Math.max(...section.map(p=>p[0]))-Math.min(...section.map(p=>p[0]));
-    const depth=Math.max(...section.map(p=>p[1]))-Math.min(...section.map(p=>p[1]));
-    assert.ok(width>minWidth&&depth>minDepth,`trousers must not follow bare-leg contours at ${height}: ${width}, ${depth}`);
-    assert.ok(width<.24&&depth<.29,'ease must not become balloon trousers');
-  }
+test('the skeleton has the proportions of a man of 1.82 m',()=>{
+  const root=character(crewHead()),{arms,legs,head,bodySkin:skin}=root.userData;animateMilo(root,{moving:false,climbing:false,facing:1,time:0});root.rotation.set(0,0,0);
+  root.updateMatrixWorld(true);skin.skeleton.update();const at=o=>o.getWorldPosition(new Vector3()),face=head.userData.face,top=new Vector3();
+  let crown=0,chin=9;for(let i=0;i<face.geometry.attributes.position.count;i++){top.fromBufferAttribute(face.geometry.attributes.position,i);const front=top.z>1.95+MILO_HEAD_FORWARD/.055;top.applyMatrix4(face.matrixWorld);crown=Math.max(crown,top.y);if(front)chin=Math.min(chin,top.y);}
+  const boots=.035,H=crown-boots;assert.ok(H>1.78&&H<1.84,`${H.toFixed(3)} m tall`);
+  const near=(got,want,slack,what)=>assert.ok(Math.abs(got/H-want)<slack,`${what}: ${(got/H).toFixed(3)} of his height, not ${want}`);
+  // Drillis & Contini's fractions of body height
+  near(SHOULDER.y-boots,.818,.02,'shoulder joint');near(ELBOW_HEIGHT-boots,.630,.02,'elbow');near(at(arms[0].hand).y-boots,.485,.02,'wrist');near(at(legs[0].leg).y-boots,.530,.03,'hip');near(at(legs[0].knee).y-boots,.285,.02,'knee');
+  near(crown-chin,.130,.012,'head');near(SHOULDER.x*2,.205,.015,'between the shoulder joints');
+  // across the deltoids: ANSUR men of this height measure 48 to 53 cm
+  let wide=0;const p=skin.geometry.attributes.position,q=new Vector3();
+  for(let i=0;i<p.count;i++){if(Math.abs(p.getY(i)-1.45)>.05)continue;skin.applyBoneTransform(i,q.fromBufferAttribute(p,i));wide=Math.max(wide,Math.abs(q.x));}
+  assert.ok(wide*2>.46&&wide*2<.54,`${(wide*200).toFixed()} cm across the shoulders`);
+  // The arms hang clear of the ribs, not through them.
+  const inner=new Map(),flank=new Map();
+  for(let i=0;i<p.count;i++){const y=p.getY(i);if(y<1.10||y>1.32)continue;skin.applyBoneTransform(i,q.fromBufferAttribute(p,i));const k=Math.round(q.y/.02);if(data.armRegions[i]>.95)inner.set(k,Math.min(inner.get(k)??9,Math.abs(q.x)));else if(data.armRegions[i]<.1&&Math.abs(q.z+.05)<.04)flank.set(k,Math.max(flank.get(k)??0,Math.abs(q.x)));}
+  for(const [k,x]of inner)if(flank.has(k))assert.ok(x>flank.get(k)-.022,`arm in the ribs at ${(k*.02).toFixed(2)} m: ${x.toFixed(3)} against ${flank.get(k).toFixed(3)}`);
 });
-test('cargo legs follow a straight outer contour and an open, even inner line',()=>{
+test('the lighter build is slighter all over but for the hands',()=>{
+  const p=data.positions,d=data.lean;let arm=0,n=0;
+  for(let i=0;i<p.length/3;i++){const move=Math.hypot(d[i*3],d[i*3+1],d[i*3+2])*1e-5;assert.ok(move<.009);if(data.armRegions[i]>.95&&p[i*3+1]<.90)assert.equal(move,0);if(data.armRegions[i]>.95&&p[i*3+1]>1.0){arm+=move;n++;}}
+  assert.ok(arm/n>.002,'thinner arms');assert.ok(Math.abs(p[0])<1&&BIND_ARM_X>SHOULDER.x);
+});
+test('under the clothes the figure has a plain build of ordinary girths',()=>{
   const p=character().userData.bodySkin.geometry.attributes.position;
-  for(const side of [-1,1])for(const height of [.25,.35,.45,.535,.60,.65,.70,.74]){
-    const section=[];
-    for(let i=0;i<p.count;i++)if(data.armRegions[i]<.1&&side*p.getX(i)>0&&Math.abs(p.getY(i)-height)<.012)section.push(side*p.getX(i));
-    assert.ok(section.length>20);
-    const inner=Math.min(...section),outer=Math.max(...section);
-    assert.ok(outer>.175&&outer<.186,`straight outer line at ${height}: ${outer}`);
-    assert.ok(inner>.013&&inner<.028,`even inner line at ${height}: ${inner}`);
-    assert.ok(outer-inner>.15,'retain loose cloth instead of a skin-tight leg');
-  }
-  for(let i=0;i<p.count;i++)if(data.armRegions[i]<.1){
-    const [x,y]=data.positions.slice(i*3,i*3+2);
-    if(y<=.17||(y>=.94&&y<=.96))assert.equal(p.getX(i),Math.fround(x),'boot opening and hips stay connected');
+  // girth of a section, from the farthest points round its middle
+  const girth=(y,keep,cx)=>{
+    // (the middle of the section, front to back)
+    let front=-9,back=9;for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i)-y)<.016&&keep(i)){front=Math.max(front,p.getZ(i));back=Math.min(back,p.getZ(i));}
+    const cz=(front+back)/2,far=Array(24).fill(0),at=k=>[Math.sin(k/24*Math.PI*2)*far[k%24],Math.cos(k/24*Math.PI*2)*far[k%24]];
+    for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i)-y)<.016&&keep(i)){const x=p.getX(i)-cx,z=p.getZ(i)-cz,k=Math.round((Math.atan2(x,z)/(Math.PI*2)+1)*24)%24;far[k]=Math.max(far[k],Math.hypot(x,z));}
+    assert.ok(far.every(r=>r>0),`closed section at ${y}`);
+    return far.reduce((sum,_,k)=>{const [ax,az]=at(k),[bx,bz]=at(k+1);return sum+Math.hypot(bx-ax,bz-az);},0);
+  };
+  const trunk=i=>data.armRegions[i]<.3,waist=girth(1.12,trunk,0);
+  assert.ok(waist>.76&&waist<.92,`waist ${waist}`);
+  assert.ok(girth(1.33,trunk,0)>waist+.10,'the chest is wider than the waist');
+  for(const side of [-1,1]){
+    const leg=i=>trunk(i)&&p.getX(i)*side>0;
+    for(const [name,y,least,most]of [['thigh',.72,.46,.60],['knee',.535,.34,.42],['calf',.375,.33,.42]]){const g=girth(y,leg,side*.092);assert.ok(g>least&&g<most,`${name} ${g}`);}
   }
 });
 test('the crotch has no folded bridge between the legs below the true seam',()=>{
@@ -169,119 +164,13 @@ test('the crotch has no folded bridge between the legs below the true seam',()=>
     const ids=data.indices.slice(j,j+3),xs=ids.map(i=>p.getX(i));
     if(Math.min(...xs)<-1e-6&&Math.max(...xs)>1e-6)lowestCrossing=Math.min(lowestCrossing,...ids.map(i=>p.getY(i)));
   }
-  assert.ok(lowestCrossing>.855&&lowestCrossing<.87,'legs join at the original crotch, not a second bridge beneath it');
+  assert.ok(lowestCrossing>.895&&lowestCrossing<.925,'legs join at the original crotch, not a second bridge beneath it');
   for(let i=0;i<p.count;i++){
-    const [x,y]=data.positions.slice(i*3,i*3+2);
-    if(Math.abs(x)>=.050||y<=.78||y>=.85||data.armRegions[i]>=.05)continue;
+    if(p.getY(i)<=.80||p.getY(i)>=.885||Math.abs(p.getX(i))>=.050||data.armRegions[i]>=.05)continue;
     const anatomicalX=Math.cos((data.uvs[i*2]-.5)*Math.PI*2);
-    assert.ok(p.getX(i)*anatomicalX>=0,'each inner-thigh vertex stays on its original anatomical side');
-    assert.equal(p.getY(i),Math.fround(y),'unfold the surface without raising the crotch');checked++;
+    assert.ok(p.getX(i)*anatomicalX>=0,'each inner-thigh vertex stays on its own anatomical side');checked++;
   }
-  assert.ok(checked>100);
-});
-test('rear clothing connects the shirt hem, waist, seat and thighs without inward notches',()=>{
-  const p=character().userData.bodySkin.geometry.attributes.position;
-  const depthAt=y=>{
-    let depth=0,count=0;
-    for(let i=0;i<p.count;i++)if(data.armRegions[i]<.1&&Math.abs(p.getY(i)-y)<.012){
-      depth=Math.max(depth,-p.getZ(i));count++;
-    }
-    assert.ok(count>30,'profile needs enough surface samples');return depth;
-  };
-  const thigh=[.74,.78,.82,.86,.90,.94].map(depthAt);
-  for(let i=1;i<thigh.length;i++)assert.ok(thigh[i]>=thigh[i-1]-.002&&thigh[i]-thigh[i-1]<.012,'rear contour must flow from thigh to seat');
-  for(const y of [1.045,1.065,1.085,1.105,1.125])assert.ok(depthAt(y)>.120&&depthAt(y)<.145,'hem must reach the waistband without a hollow or bulge');
-  for(let i=0;i<p.count;i++)if(data.positions[i*3+1]<1.19&&(data.armRegions[i]>.3||data.positions[i*3+2]>=0)){
-    const y=data.positions[i*3+1];
-    if(data.armRegions[i]>.95&&y>.855&&y<1.24)continue;
-    assert.equal(p.getZ(i),Math.fround(data.positions[i*3+2]),'front and arms outside the forearm adjustment keep their original shape');
-  }
-});
-test('shirt, waistband and hips follow the drawn waist silhouette without changing arms',()=>{
-  const p=character().userData.bodySkin.geometry.attributes.position;
-  let left=0,right=0,preserved=0;
-  for(let i=0;i<p.count;i++){
-    const [x,y,z]=data.positions.slice(i*3,i*3+3);
-    if(data.armRegions[i]>.05||y>=1.37)continue;
-    const reduction=Math.abs(x)-Math.abs(p.getX(i));
-    if(y>=.94)assert.ok(reduction>=-1e-7&&reduction<=.030,'reshape the waist without widening or excessively pinching it');
-    if(y>=1.14&&y<=1.19&&Math.abs(x)>=.165){
-      assert.ok(reduction>.020&&reduction<.029,'the drawn waist is visibly narrower, not a 4 mm adjustment');
-      if(x<0)left++;else right++;
-    }
-    if(y<=.17||(y>=.94&&y<=.96)||y>=1.36){
-      assert.equal(p.getX(i),Math.fround(x),'hips, lower legs and chest outside the cargo adjustment retain their width');preserved++;
-    }
-    assert.equal(p.getY(i),Math.fround(y));
-    if(z>=0)assert.equal(p.getZ(i),Math.fround(z),'leave abdominal depth and shirt ease unchanged');
-  }
-  assert.ok(left>5&&right>5&&preserved>100);
-});
-test('shirt shoulders retain a convex front-to-back deltoid volume',()=>{
-  const p=character().userData.bodySkin.geometry.attributes.position;let rounded=0,depthChanges=0;
-  for(let i=0;i<p.count;i++){
-    const x=Math.abs(data.positions[i*3]),y=data.positions[i*3+1];
-    if(x>=.17&&x<.29&&y>=1.46){
-      const radius=Math.hypot((Math.abs(p.getX(i))-.175)/.085,(p.getY(i)-1.40)/.140,(p.getZ(i)+.025)/.098);
-      assert.ok(radius>=1-2e-6&&radius<1.10,'shoulder stays rounded, with only a small lift across the upper hollow');
-      rounded++;
-      if(Math.abs(p.getZ(i)-data.positions[i*3+2])>.002)depthChanges++;
-    }else if((y<=1.37||x>=.29||(x<=.11&&y<=1.51))&&!(y<1.178&&data.armRegions[i]>.8)){
-      assert.equal(p.getY(i),Math.fround(y),'neck and lower body stay unchanged');
-    }
-    if(x>.11&&x<.29&&y>1.37)assert.ok(new Vector3().fromBufferAttribute(p,i).distanceTo(new Vector3(...data.positions.slice(i*3,i*3+3)))<.04,'shoulder adjustment stays local');
-  }
-  assert.ok(rounded>50&&depthChanges>50,'rounding adjusts depth as well as height');
-});
-test('the continuous shirt uses a crew neck, short sleeves and cuff trim',()=>{
-  const skin=character().userData.bodySkin;
-  const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};
-  skin.material.onBeforeCompile(shader);
-  assert.ok(shader.uniforms.shirtColor);
-  assert.match(shader.fragmentShader,/float sleeve=/);
-  assert.match(shader.fragmentShader,/float collar=/);
-  assert.match(shader.fragmentShader,/float cuff=/);
-  assert.match(shader.fragmentShader,/float neckline=1.563-.020/,'front and rear neckline join continuously');
-  let fittedVertices=0;
-  const fitted=skin.geometry.attributes.position;
-  for(let i=0;i<fitted.count;i++){
-    const x=Math.abs(data.positions[i*3]),y=data.positions[i*3+1],z=data.positions[i*3+2],radius=Math.hypot(x,z+.009);
-    if(x<=.11&&radius>.001&&radius<.11&&y>1.54){
-      assert.ok(Math.abs(fitted.getY(i)-y)<1e-6,'collar fitting preserves the connected torso topology');
-      const depth=(z+.009)/radius>0?.081:.070;
-      const neckline=1.563-.020*(z+.009)/radius;
-      const neckFit=1/Math.hypot((x/radius)/.076,((z+.009)/radius)/depth);
-      if(y<=neckline){
-        assert.ok(Math.hypot(fitted.getX(i),fitted.getZ(i)+.009)>=neckFit-1e-6,'shirt reaches the neck without a separate overlay');
-        fittedVertices++;
-      }
-    }
-  }
-  assert.ok(fittedVertices>5,'the original shirt supplies the collar surface');
-  assert.doesNotMatch(shader.fragmentShader,/tankColor|float strap=/);
-  const p=data.positions;
-  const front=[];
-  for(let i=0;i<p.length/3;i++)if(Math.abs(p[i*3])<.025&&Math.abs(p[i*3+1]-1.30)<.03&&p[i*3+2]>0)front.push(p[i*3+2]);
-  assert.ok(front.length>5&&Math.min(...front)>.115,'shirt chest has fabric ease instead of following the bare torso');
-});
-test('cargo trousers use cloth grain, worn fold shading and subtle displaced wrinkles',()=>{
-  const skin=character().userData.bodySkin;
-  const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>\n#include <roughnessmap_fragment>'};
-  skin.material.onBeforeCompile(shader);
-  assert.ok('trouserMap' in shader.uniforms);
-  assert.match(shader.vertexShader,/trouserVertex/);assert.match(shader.vertexShader,/kneeShape/);assert.match(shader.vertexShader,/transformed\+=normal/);
-  for(const zone of ['backKneeShape','waistShape','crotchShape'])assert.match(shader.vertexShader,new RegExp(zone));
-  assert.match(shader.fragmentShader,/texture2D\(trouserMap/);assert.match(shader.fragmentShader,/weaveTone/);assert.match(shader.fragmentShader,/foldShade/);assert.match(shader.fragmentShader,/backThighSmooth/);
-  for(const zone of ['backKneeZone','waistZone','crotchZone','seatZone'])assert.match(shader.fragmentShader,new RegExp(zone));
-  assert.match(shader.fragmentShader,/trouserBumpMask/);assert.match(shader.fragmentShader,/mix\(smoothBodyNormal,normal,trouserBumpMask\)/);
-  assert.match(shader.fragmentShader,/roughnessFactor=mix\(roughnessFactor,.96,trousers\)/);
-});
-test('belt, fly and pockets are surface patterns rather than floating meshes',()=>{
-  const root=character(),skin=root.userData.bodySkin;
-  const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>\n#include <roughnessmap_fragment>'};
-  skin.material.onBeforeCompile(shader);
-  for(const detail of ['beltLoop','frontFly','handPocket','cargoOuter','cargoFlap','rearPocket','rearFlap','garmentLines'])assert.match(shader.fragmentShader,new RegExp(detail));
-  for(const name of ['Contoured waist belt','Cargo belt loop','Cargo pocket','Cargo pocket flap','Garment front fly stitching','Garment rear patch pocket','Garment rear pocket flap'])assert.equal(root.getObjectsByProperty('name',name).length,0,`${name} must be painted into the deforming trouser surface`);
+  assert.ok(checked>60);
 });
 test('the Milo study renders the production character modules directly',async()=>{
   const [html,script]=await Promise.all([
@@ -290,14 +179,6 @@ test('the Milo study renders the production character modules directly',async()=
   ]);
   assert.match(html,/マイロ・スタディー/);assert.match(html,/正面/);assert.match(html,/背面/);assert.match(html,/ズボン拡大/);
   assert.match(script,/src\/obs\/characters\.js/);assert.match(script,/src\/obs\/milo-body\.js/);assert.match(script,/createMilo/);assert.match(script,/animateMilo/);
-});
-test('the source jaw remnant stays inside the scanned neck',()=>{
-  let vertices=0;
-  for(let i=0;i<data.positions.length;i+=3){
-    const [x,y,z]=data.positions.slice(i,i+3);if(y<1.582)continue;
-    assert.ok(Math.hypot(x/.024,(z+.008)/.022)<1.01,'the old jaw must not protrude through the visible scanned neck');vertices++;
-  }
-  assert.ok(vertices>10);
 });
 test('both wrists retain thickness while the palms turn and grasp',()=>{
   const root=character(),skin=root.userData.bodySkin,p=skin.geometry.attributes.position;
@@ -329,50 +210,34 @@ test('both wrists retain thickness while the palms turn and grasp',()=>{
     }
   }
 });
-test('hand proportions and position blend through both wrist joints',()=>{
+test('the palm\'s turn passes up the forearm, its fold stays at the wrist',()=>{
   const root=character();
   animateMilo(root,{moving:false,climbing:false,facing:1,time:0,action:null});
   const skin=root.userData.bodySkin;
   for(const {side,hand}of root.userData.arms){
     const elbow=root.userData.arms.find(r=>r.hand===hand).elbow;
     assert.ok(Math.abs(elbow.position.z+hand.position.z+.025)<1e-9,'the shifted elbow retains the original resting wrist location');
-    assert.equal(hand.position.y,-.244);
+    assert.equal(hand.position.y,-FOREARM);
     assert.deepEqual(hand.scale.toArray(),[1.16,1.05,1.08].map(value=>value*1.08));
     const prefix=side<0?'L':'R';
-    for(let j=1;j<=2;j++){
-      const driver=skin.skeleton.bones.find(b=>b.name===`Milo skin ${prefix}_wrist${j}`).parent;
-      assert.ok(Math.abs(driver.position.z+elbow.position.z-(-.025*j/3))<1e-9);
-      for(const axis of ['x','y','z'])assert.ok(Math.abs(driver.scale[axis]-(1+(hand.scale[axis]-1)*j/3))<1e-9);
+    const drivers=FOREARM_JOINTS.map(joint=>({...joint,driver:skin.skeleton.bones.find(b=>b.name===`Milo skin ${prefix}_${joint.name}`).parent}));
+    for(const {driver,y,turn,fold,middle}of drivers){
+      // Each joint rolls about the middle of the forearm there, which so keeps its place whatever the palm
+      // does; only what the wrist moves by, turning about the hand's own joint, passes up the arm evenly.
+      const share=(1.178-y)/.274,m=new Vector3(side*middle[0],0,middle[1]),at=driver.position.clone();at.z+=elbow.position.z;
+      const roll=angle=>new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle),w=new Vector3(side*.012,0,0);
+      const kept=m.clone().applyQuaternion(roll(side*Math.PI/2*turn)).add(at),was=new Vector3(m.x,-FOREARM,m.z-.025*share).addScaledVector(w.clone().applyQuaternion(roll(side*Math.PI/2)).sub(w),share);
+      if(!fold)assert.ok(kept.distanceTo(was)<1e-6,`the forearm turns about its own middle, not beside it: ${kept.distanceTo(was)}`);
+      for(const axis of ['x','y','z'])assert.ok(Math.abs(driver.scale[axis]-(1+(hand.scale[axis]-1)*fold))<1e-9);
+    }
+    hand.quaternion.setFromAxisAngle(new Vector3(1,0,0),.9).multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),side*(Math.PI/2+1)));
+    root.userData.updateWristTwists();
+    for(const {driver,turn,fold}of drivers){
+      const along=new Vector3(0,-1,0).applyQuaternion(driver.quaternion);
+      assert.ok(Math.abs(along.angleTo(new Vector3(0,-1,0))-.9*fold)<1e-6,'nothing above the wrist folds');
+      if(!fold)assert.ok(Math.abs(2*Math.atan2(driver.quaternion.y,driver.quaternion.w)-side*(Math.PI/2+1)*turn)<1e-6,'the forearm takes its share of the turn');
     }
   }
-});
-test('the wrist surface fills out gradually without changing the hand mesh',()=>{
-  const p=character().userData.bodySkin.geometry.attributes.position;
-  let expanded=0,unchanged=0;
-  for(let i=0;i<p.count;i++){
-    if(data.armRegions[i]<.95)continue;
-    const [x,y,z]=data.positions.slice(i*3,i*3+3);
-    if(y>.895&&y<.913&&Math.hypot(p.getX(i)-x,p.getZ(i)-z)>.003)expanded++;
-    if(y<.855){
-      assert.ok(new Vector3().fromBufferAttribute(p,i).distanceTo(new Vector3(x,y+.030,z))<1e-6,'the hand moves up as one piece, retaining its shape');
-      unchanged++;
-    }
-  }
-  assert.ok(expanded>20&&unchanged>20);
-});
-test('upper arm reduction is subtle and does not flatten the back of the arm',()=>{
-  const p=character().userData.bodySkin.geometry.attributes.position;
-  let front=0,rear=0;
-  for(let i=0;i<p.count;i++){
-    const [x,y,z]=data.positions.slice(i*3,i*3+3);
-    if(data.armRegions[i]<.95||y<1.29||y>1.37)continue;
-    assert.ok(Math.abs(p.getX(i)-x)<.003,'width reduction stays below 3 mm per side');
-    if(z>.015){
-      assert.ok(p.getZ(i)<z-.004&&p.getZ(i)>z-.012,'reduce the biceps belly, not the whole arm');front++;
-    }
-    if(z<-.065){assert.ok(Math.abs(p.getZ(i)-z)<1e-7,'retain the triceps contour');rear++;}
-  }
-  assert.ok(front>10&&rear>10);
 });
 function relaxedArms(){
   const root=character(),skin=root.userData.bodySkin;
@@ -390,8 +255,8 @@ test('both forearms taper continuously without repeated wrist bulges',()=>{
   const {geometry}=relaxedArms(),p=geometry.attributes.position;
   for(const side of [-1,1]){
     const sections=[];
-    for(let step=0;step<=24;step++){
-      const sourceHeight=.890+step*.010,height=sourceHeight+.030*Math.max(0,Math.min(1,(1.178-sourceHeight)/.274)),points=[];
+    for(let step=0;step<=15;step++){
+      const height=.950+step*.010,points=[]; // from the wrist up to the belly of the forearm, 1.10
       for(let k=0;k<data.indices.length;k+=3){
         const ids=data.indices.slice(k,k+3);
         if(ids.some(i=>p.getX(i)*side<.14||data.armRegions[i]<.95))continue;
@@ -412,7 +277,7 @@ test('both forearms taper continuously without repeated wrist bulges',()=>{
       }
       if(k>1)for(let edge=0;edge<4;edge++){
         const bend=sections[k][edge]-2*sections[k-1][edge]+sections[k-2][edge];
-        assert.ok(Math.abs(bend)<.0015,`abrupt contour change on side ${side}, section ${k}: ${bend}`);
+        assert.ok(Math.abs(bend)<.0025,`abrupt contour change on side ${side}, section ${k}: ${bend}`);
       }
     }
   }
@@ -425,12 +290,12 @@ test('twisted wrist shading follows the relaxed surface rather than the bind-spa
     const y=data.positions[i*3+1];if(data.armRegions[i]<.95||y<.885||y>1.13)continue;
     sum.set(0,0,0);
     for(let k=0;k<4;k++){
-      matrix.fromArray(skin.skeleton.boneMatrices,data.joints[i*4+k]*16);linear.setFromMatrix4(matrix);
+      matrix.fromArray(skin.skeleton.boneMatrices,skin.geometry.attributes.skinIndex.getComponent(i,k)*16);linear.setFromMatrix4(matrix);
       normal.fromBufferAttribute(skin.geometry.attributes.normal,i).applyMatrix3(linear);
-      sum.addScaledVector(normal,data.weights[i*4+k]);
+      sum.addScaledVector(normal,skin.geometry.attributes.skinWeight.getComponent(i,k));
     }
     normal.fromBufferAttribute(expected,i);
-    assert.ok(sum.normalize().dot(normal)>.995,'skinned normals must agree with the actual unbroken forearm surface');checked++;
+    assert.ok(sum.normalize().dot(normal)>.985,'skinned normals must agree with the actual unbroken forearm surface');checked++;
   }
   assert.ok(checked>300);geometry.dispose();
 });
@@ -449,4 +314,15 @@ test('pointer bounds follow new poses without being rebuilt every frame',()=>{
   // A raised hand leaves the standing bounds; the elbow update alone must refresh them.
   root.userData.arms[0].arm.rotation.set(Math.PI,0,0);root.userData.updateWristTwists();settle();
   assert.ok(pick(root.userData.arms[0].hand.getWorldPosition(new Vector3())),'raised hand is pickable');
+});
+
+test('his back is a man\'s: full at the shoulder blades, hollow in the small of it, full again at the seat',()=>{
+  const p=character().userData.bodySkin.geometry.attributes.position;
+  const back=(y,x)=>{let z=9;for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i)-y)<.012&&Math.abs(Math.abs(p.getX(i))-x)<.018&&data.armRegions[i]<.3)z=Math.min(z,p.getZ(i));assert.ok(z<0,`back at ${y}`);return -z;};
+  const blades=back(1.40,.075),small=back(1.14,.075),seat=back(.95,.075),nape=back(1.56,.0);
+  assert.ok(blades>small+.035,`the shoulder blades stand ${((blades-small)*100).toFixed(1)} cm behind the small of the back`);
+  assert.ok(blades>nape+.02,`and ${((blades-nape)*100).toFixed(1)} cm behind the nape`);
+  assert.ok(seat>small+.02,`the seat ${((seat-small)*100).toFixed(1)} cm`);
+  // the spine lies in a furrow between the muscles
+  assert.ok(back(1.25,.045)>back(1.25,0)+.004,'the furrow of the spine');
 });

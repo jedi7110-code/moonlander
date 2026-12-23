@@ -58,12 +58,14 @@ for(const data of ['assets/obs/milo/body.bin','assets/obs/lucy/lucy-approved.bin
   JSON.parse(fs.readFileSync(path.join(built,data),'utf8'));
   if(data.startsWith('assets/obs/')&&!entry.includes('/moon/obs/'+data))throw new Error('Missing PAX preload: '+data);
 }
+for(const who of ['milo','curtis'])if(fs.readFileSync(path.join(built,`assets/obs/crew/${who}.bin`)).toString('latin1',0,4)!=='CREW')throw new Error('Not a crew head: '+who);
+if(fs.readFileSync(path.join(built,'assets/obs/milo/clothes.bin')).toString('latin1',0,4)!=='CLTH')throw new Error('Not a clothes file: clothes.bin');
 if(fs.readFileSync(path.join(built,'assets/obs/droid/droid.bin')).toString('latin1',0,4)!=='DR17')throw new Error('Not a droid file: droid.bin');
 for(const file of walk(built)){
   const relative=path.relative(built,file);
   if(/\.(md|txt)$/i.test(file)&&!LICENCE.test(file))continue;
-  // Unused authoring data for the hair studies is also in public/.
-  if(relative.startsWith('assets/obs/head/supplied-hair/')&&relative.endsWith('.json'))continue;
+  // The scan and the earlier hair, from which the crew's heads are made, are also in public/.
+  if(relative.startsWith('assets/obs/head/')&&!/tattoo-naval-barcode|ATTRIBUTION|License/.test(relative))continue;
   if(relative.endsWith('.json'))throw new Error('PAX cannot serve '+relative);
   copy(file,path.join(out,'obs',relative));
 }

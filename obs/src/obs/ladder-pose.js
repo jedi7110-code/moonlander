@@ -1,6 +1,9 @@
+import {solveStandingLeg} from './leg-ik.js';
+import {SHOULDER} from './figure-size.js';
 import * as THREE from 'three';
 import {setLadderHandFit,fitLadderGripContact,fitLadderWatch} from './ladder-hand-fit.js';
 import {solveHingeArm} from './arm-ik.js';
+import {measureArm} from './arm-limits.js';
 import {invalidateMiloSkinBounds} from './milo-body.js';
 
 // Shared by the cabin and the reproducible Milo study.
@@ -17,7 +20,12 @@ const limbs=[
 
 // Locate the bar inside the finger curl, then derive the wrist from that grip.
 const GRIP_ROTATION=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-2.8);
-export const LADDER_WRIST_OFFSET=new THREE.Vector3(0,-.0675,-.0355).applyQuaternion(GRIP_ROTATION).negate();
+const RUNG_IN_FIST=new THREE.Vector3(0,-.0675,-.0355);
+export const LADDER_WRIST_OFFSET=RUNG_IN_FIST.clone().applyQuaternion(GRIP_ROTATION).negate();
+// The middle of the rung inside a closed fist, in the cabin.
+export const ladderGripPoint=hand=>RUNG_IN_FIST.clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())).add(hand.getWorldPosition(new THREE.Vector3()));
+// How far back the wrist folds before the fist rolls, in degrees.
+const LADDER_WRIST_FOLD=55;
 const FINGER_GRIP=[[.675,.05,.535],[.89,.335,.445],[.99,.055,.26],[.575,.05,.05]];
 export function poseGrip(rig,grip){
   for(const [i,finger]of rig.fingers.entries()){
@@ -34,10 +42,19 @@ export function placeLadderHand(rig,target,inverseBody){
   // A target-derived yaw flips by 180 degrees as the wrist crosses the shoulder.
   const tuck=.10;
   const pole=new THREE.Vector3(-rig.side*tuck,-1,-.25).applyQuaternion(inverseBody);
-  const pose=solveHingeArm(rig,target,pole);
-  arm.quaternion.copy(pose.upper);elbow.rotation.set(2*Math.atan2(pose.lower.x,pose.lower.w),0,0);
-  const palm=GRIP_ROTATION.clone().premultiply(inverseBody);
-  hand.quaternion.copy(arm.quaternion).multiply(elbow.quaternion).invert().multiply(palm);
+  const along=new THREE.Vector3(1,0,0).applyQuaternion(inverseBody),palm=GRIP_ROTATION.clone().premultiply(inverseBody);
+  const rung=target.clone().sub(LADDER_WRIST_OFFSET.clone().applyQuaternion(inverseBody)),wrist=target.clone();
+  // On a rung at the height of the chest or below, as when he steps on and off,
+  // the fist rolls round it: held as overhead, the wrist would fold right back.
+  for(let i=0;;i++){
+    const pose=solveHingeArm(rig,wrist,pole);
+    arm.quaternion.copy(pose.upper);elbow.rotation.set(2*Math.atan2(pose.lower.x,pose.lower.w),0,0);
+    hand.quaternion.copy(arm.quaternion).multiply(elbow.quaternion).invert().multiply(palm);
+    const fold=(-measureArm(rig).palmar-LADDER_WRIST_FOLD)*Math.PI/180;
+    if(fold<1e-4||i===12)break;
+    const roll=new THREE.Quaternion().setFromAxisAngle(along,fold);
+    palm.premultiply(roll);wrist.sub(rung).applyQuaternion(roll).add(rung);
+  }
 }
 
 export function sampleLadder(time,{easing=true}={}){
@@ -69,7 +86,7 @@ export function ladderBodyPosition(sample,{easing=true}={}){
   // extension reserve. Height follows the intersection of their reach spheres.
   // This is evaluated from time, not previous frames, so scrubbing/reverse agree.
   const reaches=sample.contacts.map(c=>({
-    joint:new THREE.Vector3(c.side*(c.hand?.207:.1),c.hand?1.488:.970,0).applyQuaternion(rotation),
+    joint:new THREE.Vector3(c.side*(c.hand?SHOULDER.x:.1),c.hand?SHOULDER.y:.970,0).applyQuaternion(rotation),
     target:c.point.clone().add(c.hand?LADDER_WRIST_OFFSET:new THREE.Vector3(0,LADDER.radius+.107,-.12)),
     length:c.hand?.545:.845,
   }));
@@ -111,18 +128,10 @@ export function applyLadderPose(root,time,options={}){
       // Fingers hook over the rung; thumbs oppose them below it.
       poseGrip(rig,contact.grip);
     }else{
-      const {leg,knee,boot}=legs.find(a=>a.side===contact.side);
       const ankle=contact.point.clone().add(new THREE.Vector3(0,LADDER.radius+.107,-.12)).sub(body.position).applyQuaternion(inverse);
-      const delta=ankle.clone().sub(leg.position),distance=delta.length(),axis=delta.clone().normalize();
-      const upper=.435,lower=Math.hypot(.425,.013),along=(upper*upper-lower*lower+distance*distance)/(2*distance);
       // Knees bend forward with a small outward bias, not sideways around a rail.
       const pole=new THREE.Vector3(contact.side*.12,0,1).applyQuaternion(inverse);
-      pole.addScaledVector(axis,-pole.dot(axis)).normalize();
-      const thigh=axis.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-along*along)));
-      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),thigh.clone().normalize());
-      const shin=delta.sub(thigh).normalize().applyQuaternion(leg.quaternion.clone().invert());
-      knee.quaternion.setFromUnitVectors(boot.position.clone().normalize(),shin);
-      boot.quaternion.copy(body.quaternion).multiply(leg.quaternion).multiply(knee.quaternion).invert();
+      solveStandingLeg(legs.find(a=>a.side===contact.side),ankle,inverse,pole,{rung:1});
     }
   }
   root.userData.updateWristTwists?.();

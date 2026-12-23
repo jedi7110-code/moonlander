@@ -1,30 +1,33 @@
-import {MathUtils,Quaternion,Vector3} from 'three';
+import {MathUtils,Matrix4,Quaternion,Vector3} from 'three';
+import {hingeAngles} from './gym.js';
+import {armPose,contactArm,moveArm} from './arm-ik.js';
+import {ALLOWED,limitHand} from './arm-limits.js';
 
 export const BED_ENTRY_SECONDS=5.4;
+// Until then the second foot stands on the floor.
+export const BED_FOLLOW=.32;
 const smooth=MathUtils.smootherstep,lerp=MathUtils.lerp;
 const X=new Vector3(1,0,0),Y=new Vector3(0,1,0);
 
-// Shared by the visit timeline, the body pose and the comparison study.
+// Shared by the visit timeline, the body pose and the comparison study. u: 0 sitting on the edge, 1 lying.
+// He leans back a little on his hands to bring a leg up, and pivots on his seat as the legs go round.
 export function bedEntryMotion(u){
-  return {lay:smooth(u,.43,1),turn:.42*smooth(u,.08,.43)+.58*smooth(u,.46,.86),depth:smooth(u,.60,.88)};
+  return {lay:.24*smooth(u,.02,.24)+.76*smooth(u,.46,1),turn:.52*smooth(u,.04,.44)+.48*smooth(u,.36,.84),depth:smooth(u,.46,.86)};
 }
 
-function legIK({leg,knee,boot},target,pole){
-  const offset=target.clone().sub(leg.position),distance=offset.length(),axis=offset.clone().normalize();
-  const a=knee.position.length(),b=boot.position.length(),reach=MathUtils.clamp(distance,Math.abs(a-b)+1e-6,a+b-1e-6);
-  const along=(a*a+reach*reach-b*b)/(2*reach),height=Math.sqrt(Math.max(0,a*a-along*along));
-  const bend=pole.clone().addScaledVector(axis,-pole.dot(axis)).normalize();
-  const joint=axis.clone().multiplyScalar(along).addScaledVector(bend,height);
-  leg.quaternion.setFromUnitVectors(knee.position.clone().normalize(),joint.clone().normalize());
-  const lower=new Quaternion().setFromUnitVectors(boot.position.clone().normalize(),offset.sub(joint).normalize());
-  knee.quaternion.copy(leg.quaternion).invert().multiply(lower);
-  return Math.max(0,distance-(a+b));
-}
+// Each foot in its turn, by the side of the body it is on (anatomical left is +X; the imported bone labels use the
+// opposite naming). lift: off the floor and over the edge; settle: down on the mattress; rest: out to where it lies.
+// ahead: how far the leg points to his left of the way the pelvis faces, while it is up.
+const LEGS={
+  [1]:{lift:[0,.25],round:[.04,.40],settle:[.23,.41],rest:[.50,1],ahead:.52},
+  [-1]:{lift:[BED_FOLLOW,.57],round:[BED_FOLLOW+.03,.68],settle:[.54,.74],rest:[.62,1],ahead:-.30},
+};
+const UP={reach:.735,high:.200,low:.155};
 
 export function applySequentialBedEntry(root,{entry:u,depth,bedDepth},{top,standingDepth}){
   const {body,head,arms,legs}=root.userData,{lay,turn}=bedEntryMotion(u);
-  const angle=-Math.PI/2*lay,c=Math.cos(angle),s=Math.sin(angle);
-  root.rotation.set(0,Math.PI/2*turn,0);root.position.z=depth;
+  const angle=-Math.PI/2*lay,c=Math.cos(angle),s=Math.sin(angle),yaw=Math.PI/2*turn;
+  root.rotation.set(0,yaw,0);root.position.z=depth;
   body.rotation.set(angle,0,0);
   body.position.set(0,top+Math.hypot(.134*c,.119*s)-c*.988,-s*.988);
   head.rotation.set(-.05*(1-lay),0,0);
@@ -32,32 +35,51 @@ export function applySequentialBedEntry(root,{entry:u,depth,bedDepth},{top,stand
     arm.rotation.set(lerp(.08,-.10,lay),0,side*.07*(1-lay));
     elbow.rotation.set(lerp(-.12,-.18,lay),0,0);hand.rotation.set(0,0,0);
   }
-  root.updateWorldMatrix(true,true);
-  const bodyRotation=body.getWorldQuaternion(new Quaternion());
-  const cabinRotation=root.parent?.getWorldQuaternion(new Quaternion())??new Quaternion();
-  // Sweep the knees toward the aisle while lifting, rather than drawing them
-  // into the chest. Ease back to the original support at both endpoints.
-  const outward=1.5*smooth(u,0,.20)*(1-smooth(u,.84,1));
-  const pole=new Vector3(0,1,outward).applyQuaternion(cabinRotation).applyQuaternion(bodyRotation.clone().invert());
-  const finalFoot=cabinRotation.clone().multiply(new Quaternion().setFromAxisAngle(Y,Math.PI/2)).multiply(new Quaternion().setFromAxisAngle(X,-Math.PI/2));
+  propOnHands(root,{lay,entry:u},{top});
+  // Everything below is in the cabin's directions, measured from the hip joint: which way the leg points
+  // (0 out to the aisle, a quarter turn along the bed), how far out the ankle is and how high.
+  const {x,y,z}=root.position,facing=new Quaternion().setFromAxisAngle(Y,yaw),pelvis=facing.clone().multiply(body.quaternion),into=pelvis.clone().invert();
+  const hip=new Vector3(),polar=(px,py,pz)=>({way:Math.atan2(px-hip.x,pz-hip.z),out:Math.hypot(px-hip.x,pz-hip.z),high:py-hip.y});
+  const lying=new Quaternion().setFromAxisAngle(Y,Math.PI/2).multiply(new Quaternion().setFromAxisAngle(X,-Math.PI/2)),flat=new Quaternion();
   let reachError=0;
   for(const rig of legs){
-    // Anatomical left is +X; the imported bone labels use the opposite naming.
-    const left=rig.side===1;
-    const lift=smooth(u,left?0:.42,left?.28:.67),swing=smooth(u,left?.20:.63,left?.43:.84);
-    const lateral=smooth(u,left?.07:.46,left?.30:.73),extend=smooth(u,left?.45:.82,1);
-    const settle=smooth(u,left?.32:.78,left?.43:.91);
-    const target=new Vector3(
-      lerp(lerp(rig.side*.100,.64,lateral),.878,extend)+root.position.x,
-      lerp(lerp(.110,top+.185,lift),top+.132,settle)+root.position.y,
-      lerp(standingDepth+.013,bedDepth-rig.side*.100,swing)
-    );
-    // Keep the following foot planted while the pelvis turns. The medical
-    // platform's vertical offset is applied to the complete pose afterwards.
-    root.parent?.localToWorld(target);
-    body.worldToLocal(target);reachError=Math.max(reachError,legIK(rig,target,pole));
-    const foot=cabinRotation.clone().slerp(finalFoot,smooth(u,left?.16:.54,left?.47:.89));
-    rig.boot.quaternion.copy(bodyRotation).multiply(rig.leg.quaternion).multiply(rig.knee.quaternion).invert().multiply(foot);
+    const {leg,knee,boot,side}=rig,t=LEGS[side],lift=smooth(u,...t.lift),round=smooth(u,...t.round),settle=smooth(u,...t.settle),rest=smooth(u,...t.rest);
+    hip.copy(leg.position).applyQuaternion(body.quaternion).add(body.position).applyQuaternion(facing).add(root.position);
+    // The foot stands on the floor until its turn comes, whatever the pelvis does meanwhile.
+    const floor=polar(x+side*.100,y+.110,standingDepth+.013),bed=polar(x+.878,y+top+.132,bedDepth-side*.100);
+    const up=y+top+lerp(UP.high,UP.low,settle)-hip.y;
+    const way=lerp(lerp(floor.way,yaw+t.ahead,round),bed.way,rest),out=lerp(lerp(floor.out,UP.reach,lift),bed.out,rest),high=lerp(lerp(floor.high,up,lift),bed.high,rest);
+    // The knee is a hinge: thigh and shin stay in the upright plane the leg points along, the kneecap up.
+    const a=knee.position.length(),b=Math.hypot(boot.position.y,boot.position.z),bent=hingeAngles(high,out,a,b);
+    reachError=Math.max(reachError,Math.hypot(high,out)-(a+b));
+    const along=new Quaternion().setFromAxisAngle(Y,way);
+    leg.quaternion.copy(into).multiply(along).multiply(new Quaternion().setFromAxisAngle(X,bent.upper));
+    knee.rotation.set(bent.lower+Math.atan2(boot.position.z,-boot.position.y),0,0);
+    // The foot hangs a little from the ankle while it is up; it stands flat before and points up after.
+    const shin=pelvis.clone().multiply(leg.quaternion).multiply(knee.quaternion),hanging=shin.clone().multiply(new Quaternion().setFromAxisAngle(X,.16));
+    boot.quaternion.copy(shin).invert().multiply(flat.clone().slerp(hanging,smooth(lift,0,.55)).slerp(lying,rest));
   }
-  root.userData.bedEntryReachError=reachError;
+  root.userData.bedEntryReachError=Math.max(0,reachError);
 }
+
+// His hands on the mattress beside and behind him, where they carry the trunk while the legs go round: fingers out
+// and back, the wrist off the bed. They lift a little to move on with him as he turns.
+const LOOSE={...ALLOWED,sideways:16};
+const palm=new Quaternion(),point=new Vector3(),elbowBack=new Vector3(),fingers=new Vector3(),across=new Vector3(),up=new Vector3();
+export function propOnHands(root,{lay,entry=0},{top},weight=1){
+  const {body,chest,arms}=root.userData,w=weight*(1-smooth(lay,.42,.86));if(!(w>0))return;
+  const into=body.quaternion.clone().invert(),back=Math.min(1,lay/.24);
+  for(const rig of arms){
+    const {side}=rig;
+    const step=side>0?bump(entry,.10,.30)+bump(entry,.50,.68):bump(entry,.18,.38)+bump(entry,.60,.78);
+    point.set(side*lerp(.225,.275,back),top+.078+.035*step,lerp(-.035,-.235,back)).sub(body.position).applyQuaternion(into);
+    // the palm faces the bed, tipped towards the finger ends; it comes off the bed as he goes down
+    fingers.set(side*.60,-.74-.9*smooth(lay,.24,.62),-.40).normalize();up.set(0,1,0).addScaledVector(fingers,-fingers.y).normalize();fingers.negate();across.crossVectors(fingers,up);
+    palm.setFromRotationMatrix(new Matrix4().makeBasis(across,fingers,up)).premultiply(into);
+    elbowBack.set(side*.45,-.1,-1).applyQuaternion(into);
+    // (the hand holds nothing: where the wrist would fold too far the palm gives way)
+    const pose=contactArm(rig,point,palm,elbowBack,chest);limitHand({hand:{quaternion:pose.hand},side},LOOSE);pose.forced=0;
+    moveArm(rig,armPose(rig),pose,w);
+  }
+}
+const bump=(u,a,b)=>u<=a||u>=b?0:Math.sin(Math.PI*(u-a)/(b-a))**2;

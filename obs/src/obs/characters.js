@@ -1,3 +1,4 @@
+import {SHOULDER,ARM_HANG,UPPER_ARM,FOREARM,HEAD_AT} from './figure-size.js';
 import {finishPreparationSteps} from './background-preparation.js';
 import * as THREE from 'three';
 import {angleDelta} from './heading.js';
@@ -27,8 +28,11 @@ import {applySeatedLegSpread,applyThighHands} from './seated-pose.js';
 import {attachMiloSpine,updateMiloSpine} from './milo-spine.js';
 import {attachMiloNeck,setMiloNeckProtraction,updateMiloNeck} from './milo-neck.js';
 import {LOUNGE_SEAT} from './layout.js';
-import {attachMiloBodySteps,invalidateMiloSkinBounds} from './milo-body.js';
+import {attachMiloBodySteps,invalidateMiloSkinBounds,miloBackPrint} from './milo-body.js';
+import {dressMilo} from './milo-clothes.js';
 import {attachMiloElbow} from './milo-elbow.js';
+import {bedEntryMotion} from './bed-entry.js';
+import {updateCrewFace} from './crew-face.js';
 import {attachMiloWatch,updateMiloWatch} from './milo-watch.js';
 import {attachMiloBioSensor,updateMiloBioSensor} from './milo-bio-sensor.js';
 import {attachMiloBandage,updateMiloBandage} from './milo-bandage.js';
@@ -133,6 +137,21 @@ export function createMiloBoot(parent,m,side){
   return boot;
 }
 
+// Worn, a boot bends at the ankle: its shaft with the upper laces goes with the shin, what lies below with
+// the foot. (Held as one stiff piece, the shaft would come out through the trouser leg at every step.)
+function flexBoot(boot,shin){
+  const skeleton=new THREE.Skeleton([shin,boot],[new THREE.Matrix4().makeTranslation(boot.position.x,boot.position.y,boot.position.z),new THREE.Matrix4()]);
+  for(const mesh of [...boot.children]){
+    if(!mesh.isMesh||mesh.name==='Anatomical combat boot sole'||mesh.name==='Foot-shaped stitched boot welt')continue;
+    mesh.updateMatrix();const geometry=mesh.geometry.applyMatrix4(mesh.matrix),{position}=geometry.attributes,joints=new Uint16Array(position.count*4),weights=new Float32Array(position.count*4);
+    for(let i=0;i<position.count;i++){const up=THREE.MathUtils.smoothstep(position.getY(i),-.014,.044);joints[i*4+1]=1;weights[i*4]=up;weights[i*4+1]=1-up;}
+    geometry.setAttribute('skinIndex',new THREE.BufferAttribute(joints,4));geometry.setAttribute('skinWeight',new THREE.BufferAttribute(weights,4));
+    const worn=new THREE.SkinnedMesh(geometry,mesh.material);worn.name=mesh.name;worn.castShadow=mesh.castShadow;worn.receiveShadow=mesh.receiveShadow;
+    worn.bind(skeleton,new THREE.Matrix4());geometry.computeBoundingSphere();worn.boundingSphere=geometry.boundingSphere.clone();worn.boundingSphere.radius+=.06;
+    boot.add(worn);mesh.removeFromParent();
+  }
+}
+
 const torsoProfile=[[1.025,.165,.105],[1.09,.159,.107],[1.18,.170,.117],[1.28,.190,.128],[1.36,.197,.126],[1.43,.198,.112],[1.48,.200,.093],[1.51,.180,.081],[1.535,.140,.069],[1.555,.082,.061],[1.575,.061,.060],[1.625,.050,.057]];
 function torsoRadius(y,axis){
   let i=0;while(i<torsoProfile.length-2&&y>torsoProfile[i+1][0])i++;
@@ -161,23 +180,23 @@ function torso(parent,m){
 }
 
 export function createMilo(m,headModel,options){return finishPreparationSteps(createMiloSteps(m,headModel,options));}
-export function* createMiloSteps(m,headModel=new THREE.Group(),{elbowStyle='supported'}={}) {
+export function* createMiloSteps(m,headModel=new THREE.Group(),{elbowStyle='supported',wear={},build={}}={}) {
   const root=new THREE.Group(),body=joint(root,0,0,0);
   const pants=m.olive.clone();pants.userData.fabricMap=pants.map;pants.map=null;pants.bumpScale=.004;pants.color.setHex(0x4a5338);pants.roughness=.96;
   const hips=ball(body,pants,0,.988,0,.177,.134,.119);
   const chest=joint(body,0,0,0),neck=torso(chest,m);
-  const head=headModel;head.position.set(0,1.637,-.009);body.add(head);
+  const head=headModel;head.position.fromArray(HEAD_AT);body.add(head);
   yield;
   const arms=[],legs=[];
   for(const side of [-1,1]){
     yield;
-    const arm=joint(body,side*.207,1.488,0);arm.rotation.z=side*.025;
+    const arm=joint(body,side*SHOULDER.x,SHOULDER.y,0);arm.rotation.z=side*ARM_HANG;
     const upper=limb(arm,m.skin,.365,[[0,0],[.025,.028],[.09,.048],[.19,.060],[.35,.059],[.55,.051],[.8,.043],[1,.035]],.92);upper.position.y=.055;
     const sleeve=limb(arm,m.cloth,.215,[[0,.033],[.12,.056],[.35,.072],[.7,.068],[1,.062]],.96);sleeve.position.y=.025;sleeve.name='T-shirt short sleeve';
-    const elbow=joint(arm,0,-.310,0);
+    const elbow=joint(arm,0,-UPPER_ARM,0);
     ball(elbow,m.skin,0,0,0,.035,.039,.032);
     limb(elbow,m.skin,.246,[[0,.034],[.17,.045],[.37,.047],[.62,.037],[.87,.027],[1,.025]],.89);
-    const hand=joint(elbow,0,-.244,0);
+    const hand=joint(elbow,0,-FOREARM,0);
     ball(hand,m.skin,0,-.045,.007,.034,.054,.022);
     const fingers=[];
     for(let i=0;i<4;i++){
@@ -195,20 +214,21 @@ export function* createMiloSteps(m,headModel=new THREE.Group(),{elbowStyle='supp
     ball(knee,pants,0,0,0,.064,.065,.064);
     limb(knee,pants,.425,[[0,.064],[.15,.072],[.36,.071],[.64,.060],[.90,.054],[1,.061]],.98);
     for(let i=0;i<2;i++)ball(knee,pants,0,-.359-i*.019,0,.062,.010,.063);
-    const boot=createMiloBoot(knee,m,side);
+    const boot=createMiloBoot(knee,m,side);flexBoot(boot,knee);
     arms.push({arm,elbow,hand,fingers,thumb,side});legs.push({leg,knee,boot,side});
   }
   const headParts=new Set();head.traverse(o=>headParts.add(o));
   const legacy=[];body.traverse(o=>{if(o.isMesh&&!headParts.has(o)&&[m.skin,m.cloth,pants].includes(o.material))legacy.push(o);});
   const dining=createDiningProps(body,m),{mug}=dining;
   const leisure=createLeisureProps(body,m);
-  root.userData={body,chest,head,arms,legs,mug,dining,hips,neck,leisure};root.name='Milo Jarvis';yield* attachMiloBodySteps(root,m,pants,legacy);
+  root.userData={body,chest,head,arms,legs,mug,dining,hips,neck,leisure};root.name='Milo Jarvis';yield* attachMiloBodySteps(root,m,pants,legacy,build);
   yield;
   attachMiloSpine(root);
   yield;
   attachMiloNeck(root);
   yield;
   if(elbowStyle==='supported')attachMiloElbow(root);
+  dressMilo(root,{map:pants.userData.fabricMap,trousers:pants.color,backPrint:miloBackPrint(),...wear});
   attachMiloBandage(root,m);
   for(const {hand} of arms)hand.scale.multiplyScalar(1.08);
   root.userData.updateWristTwists?.();attachMiloWatch(root);attachMiloBioSensor(root);attachSmokingProps(root);attachHatchRepairTool(root);return root;
@@ -252,10 +272,10 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   const breath=Math.sin(time*1.5)*.003;
   body.position.y=walking?0:breath;
   body.position.x=0;body.position.z=0;body.rotation.set(0,0,0);chest.scale.x=1+Math.sin(time*1.6)*.006;
-  chest.rotation.set(0,0,0);chest.position.set(0,0,0);head.position.set(0,1.637,-.009);
+  chest.rotation.set(0,0,0);chest.position.set(0,0,0);head.position.fromArray(HEAD_AT);
   // (a planned walker looks about whenever it stands, and the walk takes the look away gradually)
   head.rotation.set(0,(planned?!climbing:!moving)?Math.sin(time*.32)*.12:0,0);
-  for(const {arm,elbow,hand,fingers,thumb,side} of arms){arm.position.set(side*.207,1.488,0);hand.rotation.set(0,root.userData.bodySkin?side*Math.PI/2:0,0);arm.rotation.set(climbing?-2+Math.sin(stride+side*Math.PI/2)*.35:-.05,0,side*.025,'XYZ');
+  for(const {arm,elbow,hand,fingers,thumb,side} of arms){arm.position.set(side*SHOULDER.x,SHOULDER.y,0);hand.rotation.set(0,root.userData.bodySkin?side*Math.PI/2:0,0);arm.rotation.set(climbing?-2+Math.sin(stride+side*Math.PI/2)*.35:-.05,0,side*ARM_HANG,'XYZ');
     elbow.rotation.set(climbing?-.70:-.08,0,0);
     fingers.forEach(finger=>{finger.rotation.set(0,0,0);finger.userData.links.forEach(link=>link.rotation.set(0,0,0));});thumb.position.set(-side*.029,-.051,.025);thumb.rotation.set(0,0,0);thumb.userData.ip.rotation.set(0,0,0);
     if(!climbing&&(moving||!action||action==='gym'))relaxMiloHand({fingers,thumb,side});
@@ -265,7 +285,7 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
     knee.rotation.set(climbing?.9+Math.sin(stride-side*Math.PI/2)*.4:0,0,0);
     if(seated){
       if(action==='lounge'){
-        body.position.y=LOUNGE_SEAT.top-(.988-.134);
+        body.position.y=LOUNGE_SEAT.top/root.scale.y-(.988-.134);
         // Set the hip on the cushion and solve the thigh slope for a grounded, vertical shin.
         leg.rotation.x=-Math.acos((leg.position.y+body.position.y-.425-.107-.006)/.435);
         knee.rotation.x=-leg.rotation.x;
@@ -374,6 +394,10 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   updateMiloBandage(root);
   updateMiloWatch(root,shipHour);
   updateMiloBioSensor(root,health);
+  // He shuts his eyes once he lies in his bunk.
+  const lying=bunkVisit?(bunkVisit.pose.entry===undefined?bunkVisit.pose.recline:bedEntryMotion(bunkVisit.pose.entry).lay)
+    :action==='bunk'&&!moving?(reclineExit?reclineExitProgress(reclineExit):reclineProgress(actionTime,actionDuration??BUNK_BED.duration,BUNK_BED.transition)):0;
+  updateCrewFace(root,time,THREE.MathUtils.smoothstep(lying,.80,1));
   // Raycast bounds must follow the current pose, not the first observed pose.
   invalidateMiloSkinBounds(root.userData.bodySkin);
 }

@@ -1,0 +1,105 @@
+import {BufferAttribute,BufferGeometry,Color,DoubleSide,MathUtils,Mesh,MeshStandardMaterial,Vector2,Vector3} from 'three';
+
+// Ribbons of strands from studies/crew-figures/hair.py. Each carries two shapes, fresh from the
+// clippers and fifteen days on; `grow` sets how far it has got between them.
+const TONE={milo:{root:0x130b06,strand:0x2d2019,tip:0x5c4635},curtis:{root:0x050403,strand:0x120d0a,tip:0x2a201a}};
+function hairMaterial(who,sheet,{tiles,cut=.32}){
+  const tone=TONE[who],curly=tiles===4,material=new MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:0,envMapIntensity:.3,side:DoubleSide,alphaMap:sheet??null,alphaTest:cut,alphaToCoverage:true});
+  const colours=Object.fromEntries(Object.entries(tone).map(([k,v])=>[k,{value:new Color(v)}]));
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{hairRoot:colours.root,hairStrand:colours.strand,hairTip:colours.tip});
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+      attribute float shade;attribute vec3 strand;varying float vShade;varying vec3 vStrand;varying vec2 vHair;`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      vShade=shade*2.;vStrand=normalize(normalMatrix*strand);vHair=uv;`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+      uniform vec3 hairRoot,hairStrand,hairTip;varying float vShade;varying vec3 vStrand;varying vec2 vHair;`)
+      .replace('#include <alphamap_fragment>',`
+      vec2 sheet=vec2(${sheet?`textureSize(alphaMap,0)`:'vec2(1.)'});
+      vec2 across=dFdx(vHair)*sheet,down=dFdy(vHair)*sheet;
+      float level=max(0.,.5*log2(max(dot(across,across),dot(down,down))));
+      vec4 drawn=texture2D(alphaMap,vHair);
+      // Far away the strands blur together; cover grows to keep the hair as full as it is near by.
+      diffuseColor.a=clamp(drawn.g*(1.+${curly?'.10':'.14'}*level),0.,1.);
+      ${curly?`// A curl seen edge-on is a line, not a stick.
+      vec3 flatOf=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.10,.45,abs(dot(flatOf,normalize(vViewPosition))));`:''}
+      vec3 tone=mix(hairRoot,mix(hairStrand,hairTip,drawn.r*smoothstep(.25,1.,vHair.y)),smoothstep(.0,.55,vHair.y));
+      diffuseColor.rgb=tone*(.62+.76*drawn.r)*vShade;`)
+      // The shading normal is the head's own, softened lock by lock: it has no back.
+      .replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;float faceDirection=1.;')
+      .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      reflectedLight.directSpecular*=.18;reflectedLight.indirectSpecular*=.35;
+      // The band of light that runs across combed hair.
+      vec3 T=normalize(vStrand);
+      #if NUM_DIR_LIGHTS>0
+      { vec3 H=normalize(directionalLights[0].direction+geometryViewDir);float along=dot(T,H),sheen=pow(max(0.,sqrt(max(0.,1.-along*along))),46.);
+        reflectedLight.directSpecular+=directionalLights[0].color*sheen*smoothstep(-.2,.5,dot(normal,directionalLights[0].direction))*(.012+.10*tone)*(.4+.9*drawn.r); }
+      #endif`);
+  };
+  material.customProgramCacheKey=()=>`crew-hair-${who}-${tiles}-${sheet?1:0}-v2`;
+  return material;
+}
+const {smoothstep,lerp}=MathUtils;
+// The file holds only the middle line of each ribbon; its two edges are laid out here.
+export function ribbonGeometry({path,grown,facing,normal,width,shade,tile},{tiles,taper}){
+  const n=shade.length,m=path.length/3/n,count=n*m*2,g=new BufferGeometry();
+  const position=new Float32Array(count*3),uv=new Float32Array(count*2),light=new Float32Array(count*3),strand=new Float32Array(count*3),tone=new Float32Array(count),index=new Uint32Array(n*(m-1)*6);
+  const narrow=Array.from({length:m},(_,k)=>{const s=k/(m-1);return lerp(1,taper,smoothstep(s,.25,1))*(.75+.25*smoothstep(s,0,.15));});
+  const edges=(line,size,out,ways)=>{
+    for(let i=0;i<n;i++)for(let k=0;k<m;k++){
+      const a=(i*m+Math.max(0,k-1))*3,b=(i*m+Math.min(m-1,k+1))*3,c=(i*m+k)*3;
+      let tx=line[b]-line[a],ty=line[b+1]-line[a+1],tz=line[b+2]-line[a+2],l=Math.hypot(tx,ty,tz)||1;tx/=l;ty/=l;tz/=l;
+      const fx=facing[i*3],fy=facing[i*3+1],fz=facing[i*3+2];
+      let x=fy*tz-fz*ty,y=fz*tx-fx*tz,z=fx*ty-fy*tx;l=Math.hypot(x,y,z)||1;const w=size(i)*narrow[k]/2/l;x*=w;y*=w;z*=w;
+      for(let e=0;e<2;e++){
+        const v=((i*m+k)*2+e)*3,s=e?1:-1;out[v]=line[c]+x*s;out[v+1]=line[c+1]+y*s;out[v+2]=line[c+2]+z*s;
+        if(ways){ways[v]=tx;ways[v+1]=ty;ways[v+2]=tz;}
+      }
+    }
+  };
+  edges(path,i=>width[i*2],position,strand);
+  for(let i=0,q=0;i<n;i++)for(let k=0;k<m;k++)for(let e=0;e<2;e++){
+    const v=(i*m+k)*2+e;uv[v*2]=(tile[i]+.03+.94*Math.abs(i%2-e))/tiles;uv[v*2+1]=k/(m-1);tone[v]=shade[i];
+    for(let j=0;j<3;j++)light[v*3+j]=normal[i*3+j];
+    if(!e&&k<m-1){index[q++]=v;index[q++]=v+1;index[q++]=v+3;index[q++]=v;index[q++]=v+3;index[q++]=v+2;}
+  }
+  const set=(name,a,k)=>g.setAttribute(name,new BufferAttribute(a,k));
+  set('position',position,3);set('normal',light,3);set('uv',uv,2);set('strand',strand,3);set('shade',tone,1);g.setIndex(new BufferAttribute(index,1));
+  if(grown){
+    const far=new Float32Array(count*3);edges(grown,i=>width[i*2+1],far);for(let i=0;i<far.length;i++)far[i]-=position[i];
+    g.morphAttributes.position=[new BufferAttribute(far,3)];g.morphTargetsRelative=true;
+  }
+  g.computeBoundingBox();g.computeBoundingSphere();return g;
+}
+// Seen small, a third of the locks fill the same outline. They lie in the file in random order.
+const at=new Vector3(),FULL=230,LEAST=.34;
+function thinByDistance(mesh){
+  const whole=mesh.geometry.index.count;
+  mesh.onBeforeRender=(renderer,scene,camera)=>{
+    const height=renderer.getDrawingBufferSize(size).y*(renderer.getRenderTarget()?.height??0?renderer.getRenderTarget().height/size.y:1);
+    const depth=camera.isPerspectiveCamera?-at.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z:1;
+    const pixels=.24*camera.projectionMatrix.elements[5]*height/2/Math.max(.1,depth);
+    mesh.geometry.setDrawRange(0,Math.round(whole*MathUtils.clamp(pixels/FULL,LEAST,1)/6)*6);
+  };
+  mesh.onAfterRender=()=>mesh.geometry.setDrawRange(0,Infinity);
+}
+const size=new Vector2();
+export function createCrewHair(who,parts,sheets){
+  const add=(name,geometry,material)=>{const mesh=new Mesh(geometry,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;return mesh;};
+  const out={},curly=Boolean(parts.core),tiles=curly?4:8;
+  if(curly){
+    const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(parts.core.position,3));g.setAttribute('normal',new BufferAttribute(parts.core.normal,3));g.setIndex(new BufferAttribute(parts.core.index,1));
+    g.setAttribute('edge',new BufferAttribute(parts.core.edge,1));
+    const material=new MeshStandardMaterial({color:TONE[who].root,roughness:.95});
+    // It ends along the hairline itself, not along the triangles there.
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float edge;varying float vEdge;').replace('#include <begin_vertex>','#include <begin_vertex>\nvEdge=edge;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vEdge;').replace('#include <color_fragment>','#include <color_fragment>\nif(vEdge<.12)discard;');
+    };
+    material.customProgramCacheKey=()=>'crew-hair-mass-v1';out.core=add('Crew hair mass',g,material);
+  }
+  out.hair=add('Crew hair',ribbonGeometry(parts.hair,{tiles,taper:curly?1:.5}),hairMaterial(who,curly?sheets.curly:sheets.straight,{tiles,cut:curly?.42:.36}));
+  out.beard=add('Crew beard',ribbonGeometry(parts.beard,{tiles:8,taper:.5}),hairMaterial(who,sheets.straight,{tiles:8,cut:.34}));
+  out.beard.castShadow=false;thinByDistance(out.hair);thinByDistance(out.beard);
+  return out;
+}

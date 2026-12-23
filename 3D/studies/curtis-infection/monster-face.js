@@ -9,7 +9,7 @@ export function createMonsterFace(root){
   const geometry=face.geometry=face.geometry.clone(),p=geometry.attributes.position,n=geometry.attributes.normal;
   const delta=new Float32Array(p.count*3),normalDelta=new Float32Array(p.count*3);
   function deform(x,y,z){
-    const cx=x+.11,depth=z-forward,front=smooth(.55,1.7,depth);
+    const cx=x,depth=z-forward,front=smooth(.55,1.7,depth);
     const jaw=(1-smooth(.65,1.25,y))*smooth(-1.25,-.25,y)*front;
     const chin=(1-smooth(.05,.55,y))*smooth(-1.20,-.45,y)*front;
     const cheek=Math.exp(-Math.pow((y-1.03)/.50,2))*smooth(.55,1.18,Math.abs(cx))*front;
@@ -39,7 +39,7 @@ export function createMonsterFace(root){
   geometry.morphAttributes.position.push(new THREE.Float32BufferAttribute(delta,3));
   geometry.morphAttributes.normal.push(new THREE.Float32BufferAttribute(normalDelta,3));
   geometry.morphTargetsRelative=true;face.updateMorphTargets();
-  face.morphTargetInfluences[0]=root.userData.neckProtraction?.weight??0;
+  const neck=root.userData.neckProtraction;if(neck)face.morphTargetInfluences[neck.shape]=neck.weight;
   const colorAmount={value:0},formAmount={value:0},material=face.material,previous=material.onBeforeCompile;
   const oldKey=material.customProgramCacheKey();
   material.onBeforeCompile=function(shader,...args){
@@ -52,10 +52,10 @@ export function createMonsterFace(root){
         float grooves=pow(.5+.5*sin(vCreatureFace.x*13.+vCreatureFace.y*9.+sin(vCreatureFace.y*14.+vCreatureFace.z*5.)*2.),8.);
         vec3 hide=mix(vec3(.12,.15,.075),vec3(.045,.062,.035),grooves*.65+mottling*.20);
         diffuseColor.rgb=mix(diffuseColor.rgb,hide,monsterFaceColor*.96);
-        vec2 eyeOffset=vec2((abs(vCreatureFace.x+.11)-.66)/.46,(vCreatureFace.y-1.58)/.19);
+        vec2 eyeOffset=vec2((abs(vCreatureFace.x)-.66)/.46,(vCreatureFace.y-1.58)/.19);
         float socketMask=(1.-smoothstep(.65,1.,length(eyeOffset)))*smoothstep(1.6,2.1,vCreatureFace.z);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.008,.014,.006),socketMask*monsterFaceForm);
-        float mouth=1.-smoothstep(.72,1.,length(vec2((vCreatureFace.x+.11)/.90,(vCreatureFace.y-.42)/.19)));
+        float mouth=1.-smoothstep(.72,1.,length(vec2((vCreatureFace.x)/.90,(vCreatureFace.y-.42)/.19)));
         mouth*=smoothstep(2.0,2.4,vCreatureFace.z);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.009,.013,.008),mouth*monsterFaceForm);
       `);
@@ -74,16 +74,16 @@ export function createMonsterFace(root){
     ridges.add(mesh);parts.push({mesh,rest:new THREE.Vector3(...rest),scale:new THREE.Vector3(...scale)});return mesh;
   }
   for(const side of [-1,1]){
-    addPart('Broad brow ridge',[side*.78-.11,2.02,forward+2.04],[.70,.12,.10],hide,side*.12);
-    addPart('Cheek carapace',[side*1.29-.11,.94,forward+1.47],[.24,.42,.08],hide,-side*.20);
-    addPart('Sunken eye socket',[side*.66-.11,1.58,forward+2.13],[.43,.17,.10],socket,side*.10);
-    addPart('Narrow creature eye',[side*.66-.11,1.57,forward+2.24],[.24,.067,.035],eyeMat,side*.10);
-    addPart('Split chin plate',[side*.43-.11,-.16,forward+1.96],[.51,.25,.14],hide,side*.20);
+    addPart('Broad brow ridge',[side*.78,2.02,forward+2.04],[.70,.12,.10],hide,side*.12);
+    addPart('Cheek carapace',[side*1.29,.94,forward+1.47],[.24,.42,.08],hide,-side*.20);
+    addPart('Sunken eye socket',[side*.66,1.58,forward+2.13],[.43,.17,.10],socket,side*.10);
+    addPart('Narrow creature eye',[side*.66,1.57,forward+2.24],[.24,.067,.035],eyeMat,side*.10);
+    addPart('Split chin plate',[side*.43,-.16,forward+1.96],[.51,.25,.14],hide,side*.20);
   }
-  addPart('Flattened nasal bridge',[-.11,1.30,forward+2.37],[.33,.48,.12],hide);
+  addPart('Flattened nasal bridge',[0,1.30,forward+2.37],[.33,.48,.12],hide);
   // Broad, worn dental plates emphasize the widened mouth without long fangs.
   for(let i=0;i<6;i++){
-    const x=-.73+i*.245;
+    const x=-.62+i*.245;
     addPart('Blunt upper tooth',[x,.53,forward+2.40],[.115,.12,.09],toothMat);
     addPart('Blunt lower tooth',[x,.32,forward+2.40],[.12,.13,.09],toothMat);
   }
@@ -109,7 +109,7 @@ export function createMonsterFace(root){
   }
   startGeometry.dispose();endGeometry.dispose();probeMaterial.dispose();
   const humanEyes=[];head.traverse(o=>{if(o.name==='Fitted Milo eye surface')humanEyes.push(o);});
-  const afro=head.getObjectByName('Visitor afro');
+  const afro=head.getObjectByName('Crew hair mass');
   return {update(amount,surfaceEnabled){
     face.morphTargetInfluences[morphIndex]=amount;colorAmount.value=surfaceEnabled?amount:0;formAmount.value=amount;
     const armor=smooth(.20,.92,amount);ridges.visible=armor>.002;

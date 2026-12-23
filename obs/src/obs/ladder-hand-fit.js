@@ -13,25 +13,6 @@ export function setLadderHandFit(root,enabled){
     const {position,skinIndex,skinWeight,armRegion}=geometry.attributes;
     const bones=skin.skeleton.bones.map(b=>b.name.replace('Milo skin ',''));
     const smooth=THREE.MathUtils.smoothstep;
-    // The general-purpose mesh is pre-shaped for palms-in (90-degree twist).
-    // That off-axis taper becomes a paddle when the hand grips straight ahead.
-    // Recenter this study's forearm sections on their bone before bending.
-    const sections=Array.from({length:2},()=>Array.from({length:28},()=>({x:0,z:0,n:0})));
-    for(let i=0;i<position.count;i++){
-      const y=position.getY(i);if(armRegion.getX(i)<.95||y<.90||y>=1.236)continue;
-      const ring=sections[position.getX(i)<0?0:1][Math.floor((y-.90)/.012)];
-      ring.x+=Math.abs(position.getX(i));ring.z+=position.getZ(i);ring.n++;
-    }
-    for(const side of sections)for(const ring of side)if(ring.n){ring.x/=ring.n;ring.z/=ring.n;}
-    for(let i=0;i<position.count;i++){
-      const y=position.getY(i),x=position.getX(i),z=position.getZ(i);
-      if(armRegion.getX(i)<.95||y<.90||y>=1.22)continue;
-      const ring=sections[x<0?0:1][Math.floor((y-.90)/.012)];
-      const angle=Math.atan2(z-ring.z,Math.abs(x)-ring.x),t=smooth(y,.934,1.12);
-      const blend=smooth(y,.900,.928)*(1-smooth(y,1.14,1.22));
-      position.setX(i,THREE.MathUtils.lerp(x,Math.sign(x)*(.207+(.025+.020*t)*Math.cos(angle)),blend));
-      position.setZ(i,THREE.MathUtils.lerp(z,(.022+.020*t)*Math.sin(angle),blend));
-    }
     const sourceX=[.160,.185,.212,.234,.256],targetX=[.172,.186,.200,.214,.228];
     const mapX=x=>{
       let j=0;while(j<sourceX.length-2&&x>sourceX[j+1])j++;
@@ -64,33 +45,37 @@ export function setLadderHandFit(root,enabled){
   }
   if(fit){
     skin.geometry=enabled?fit.geometry:fit.original;
-    if(!enabled&&fit.watch){
-      const w=fit.watch;w.group.position.copy(w.position);w.group.quaternion.copy(w.rotation);w.strap.geometry=w.original;w.caseGroup.position.z=w.caseZ;
-    }
+    if(!enabled)for(const w of fit.worn??[]){w.group.position.copy(w.position);w.group.quaternion.copy(w.rotation);w.strap.geometry=w.original;w.caseGroup.position.z=w.caseZ;}
   }
 }
 
+// What he wears on his wrists follows the recentred forearms: the watch on the right,
+// the bio sensor on the left.
+const WORN=[
+  {key:'watch',strap:'Fitted graphite watch strap',caseGroup:'GMT case 42 mm',y:.951,thickness:.0022,gap:.001},
+  {key:'bioSensor',strap:'Fitted bio sensor band',caseGroup:'Bio sensor 34 mm monitor',y:.914,thickness:.0018,gap:.0033},
+];
 export function fitLadderWatch(root){
-  const fit=root.userData.ladderHandFit,watch=root.userData.watch,skin=root.userData.bodySkin;if(!fit||!watch)return;
-  if(!fit.watch){
-    const group=watch.group,strap=group.getObjectByName('Fitted graphite watch strap'),caseGroup=group.getObjectByName('GMT case 42 mm');
-    const original=strap.geometry,ring=[];
-    const {position,armRegion}=fit.geometry.attributes;
-    for(let i=0;i<position.count;i++)if(position.getX(i)<-.14&&Math.abs(position.getY(i)-.951)<.007&&armRegion.getX(i)>.95)ring.push(i);
-    fit.watch={group,strap,caseGroup,original,geometry:original.clone(),position:group.position.clone(),rotation:group.quaternion.clone(),caseZ:caseGroup.position.z,ring};
+  const fit=root.userData.ladderHandFit,skin=root.userData.bodySkin;if(!fit||!root.userData.watch)return;
+  const geometry=fit.geometry.attributes;
+  fit.worn??=WORN.filter(({key})=>root.userData[key]).map(({key,strap:band,caseGroup:held,y,thickness,gap})=>{
+    const {group,parent,side,radii}=root.userData[key],strap=group.getObjectByName(band),caseGroup=group.getObjectByName(held),original=strap.geometry,ring=[];
+    for(let i=0;i<geometry.position.count;i++)if(geometry.position.getX(i)*side>.14&&Math.abs(geometry.position.getY(i)-y)<.007&&geometry.armRegion.getX(i)>.95)ring.push(i);
+    return{group,parent,strap,caseGroup,original,geometry:original.clone(),position:group.position.clone(),rotation:group.quaternion.clone(),caseZ:caseGroup.position.z,ring,segments:radii[0].length,thickness,gap};
+  });
+  root.updateMatrixWorld(true);skin.skeleton.update();
+  for(const w of fit.worn){
+    const points=w.ring.map(i=>w.parent.worldToLocal(skin.applyBoneTransform(i,new THREE.Vector3().fromBufferAttribute(geometry.position,i)).applyMatrix4(skin.matrixWorld)));
+    const box=new THREE.Box3().setFromPoints(points),centre=box.getCenter(new THREE.Vector3()),rx=(box.max.x-box.min.x)/2,rz=(box.max.z-box.min.z)/2;
+    w.group.position.copy(centre);w.group.quaternion.identity();w.strap.geometry=w.geometry;
+    const p=w.geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const angle=(i%w.segments)/w.segments*Math.PI*2,extra=.0005+(i>=w.segments*2?w.thickness:0);
+      const radius=1/Math.hypot(Math.cos(angle)/rx,Math.sin(angle)/rz)+extra;
+      p.setX(i,Math.cos(angle)*radius);p.setZ(i,Math.sin(angle)*radius);
+    }
+    p.needsUpdate=true;w.geometry.computeVertexNormals();w.caseGroup.position.z=rz+w.gap;
   }
-  const w=fit.watch;root.updateMatrixWorld(true);skin.skeleton.update();
-  const points=w.ring.map(i=>watch.parent.worldToLocal(skin.applyBoneTransform(i,new THREE.Vector3().fromBufferAttribute(fit.geometry.attributes.position,i)).applyMatrix4(skin.matrixWorld)));
-  const centre=points.reduce((s,p)=>s.add(p),new THREE.Vector3()).divideScalar(points.length);
-  const rx=Math.max(...points.map(p=>Math.abs(p.x-centre.x))),rz=Math.max(...points.map(p=>Math.abs(p.z-centre.z)));
-  w.group.position.copy(centre);w.group.quaternion.identity();w.strap.geometry=w.geometry;
-  const p=w.geometry.attributes.position;
-  for(let i=0;i<p.count;i++){
-    const angle=(i%64)/64*Math.PI*2,extra=.0005+(i>=128?.0022:0);
-    const radius=1/Math.hypot(Math.cos(angle)/rx,Math.sin(angle)/rz)+extra;
-    p.setX(i,Math.cos(angle)*radius);p.setZ(i,Math.sin(angle)*radius);
-  }
-  p.needsUpdate=true;w.geometry.computeVertexNormals();w.caseGroup.position.z=rz+.001;
 }
 
 // A small pose-space contact correction keeps the imported palm/webbing and

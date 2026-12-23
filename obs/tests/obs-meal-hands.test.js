@@ -7,8 +7,10 @@ import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {cloneMiloSkinGeometry} from '../src/obs/milo-elbow.js';
 import {createDiningStudy,applyDiningStudy} from '../studies/milo/dining-study.js';
 import {diningPhase} from '../src/obs/dining.js';
+import {wearClothes,posedPoints,trianglesOf} from './support/clothes.js';
 import {MEAL_CONTACTS,MEAL_HAND_CONTACTS} from '../src/obs/meal-pose.js';
 
+wearClothes();
 await loadMiloBody(`data:application/json;base64,${(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64')}`);
 const materials=()=>new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()});
 const character=()=>createMilo(materials());
@@ -80,32 +82,32 @@ test('meal and cup hand fits restore cleanly when switching poses in either orde
 });
 
 test('the right upper arm and sleeve do not fold inside out while lifting or returning the bowl',()=>{
-  const root=character(),study=kitchen(),skin=root.userData.bodySkin,a=skin.geometry.attributes,index=skin.geometry.index;
-  const faces=[];
-  for(let i=0;i<index.count;i+=3){
-    const ids=[index.getX(i),index.getX(i+1),index.getX(i+2)];
-    // Anatomical right is -X; include the sleeve-to-armpit transition.
-    if(ids.every(j=>a.position.getX(j)<-.11&&a.position.getY(j)>1.25&&a.position.getY(j)<1.44&&a.armRegion.getX(j)>.5))faces.push(ids);
-  }
-  assert.ok(faces.length>100);
-  const vertices=[...new Set(faces.flat())],p=[],normals=[];
-  const normal=new Vector3(),edge=new Vector3(),outward=new Vector3();
-  for(let frame=0;frame<=300;frame++){
-    const time=frame/30;applyDiningStudy(study,root,'galley',time);root.updateMatrixWorld(true);skin.skeleton.update();
-    const attrs=skin.geometry.attributes,matrices=skin.skeleton.bones.map((bone,j)=>new Matrix4().multiplyMatrices(bone.matrixWorld,skin.skeleton.boneInverses[j]));
-    for(const i of vertices){
-      p[i]=skin.applyBoneTransform(i,new Vector3().fromBufferAttribute(attrs.position,i)).applyMatrix4(skin.matrixWorld);
-      const source=new Vector3().fromBufferAttribute(attrs.normal,i),sum=new Vector3();
-      for(let k=0;k<4;k++){
-        const weight=attrs.skinWeight.array[i*4+k];
-        if(weight)sum.addScaledVector(source.clone().transformDirection(matrices[attrs.skinIndex.array[i*4+k]]),weight);
+  const root=character(),study=kitchen(),skin=root.userData.bodySkin,{tee}=root.userData.clothes;
+  // Anatomical right is -X: the arm as far as it is seen, and the outside of the sleeve over it.
+  const body=skin.geometry.attributes,cloth=tee.geometry.attributes;
+  const parts=[
+    {mesh:skin,most:0,faces:trianglesOf(skin,j=>body.position.getX(j)<-.11&&body.position.getY(j)>1.20&&body.position.getY(j)<1.44&&body.armRegion.getX(j)>.95)},
+    // (cloth may turn under in the deepest crease of the armpit)
+    {mesh:tee,most:.03,faces:trianglesOf(tee,j=>cloth.part.getX(j)===0&&cloth.pattern.getX(j)<0&&cloth.region.getX(j)>.6)},
+  ];
+  for(const {faces}of parts)assert.ok(faces.length>100);
+  const normal=new Vector3(),edge=new Vector3(),outward=new Vector3(),shift=new Vector3();
+  for(let frame=0;frame<=300;frame+=2){
+    const time=frame/30;applyDiningStudy(study,root,'galley',time);root.updateMatrixWorld(true);
+    for(const {mesh,most,faces}of parts){
+      const p=posedPoints(mesh),{geometry,skeleton}=mesh,{normal:source,skinIndex,skinWeight}=geometry.attributes,normals=[];
+      const matrices=skeleton.bones.map((bone,j)=>new Matrix4().multiplyMatrices(bone.matrixWorld,skeleton.boneInverses[j]));
+      for(const i of new Set(faces.flat())){
+        const own=new Vector3().fromBufferAttribute(source,i),sum=normals[i]=new Vector3();
+        geometry.morphAttributes.normal?.forEach((m,k)=>own.addScaledVector(shift.fromBufferAttribute(m,i),mesh.morphTargetInfluences[k]));
+        for(let k=0;k<4;k++){const w=skinWeight.getComponent(i,k);if(w)sum.addScaledVector(own.clone().transformDirection(matrices[skinIndex.getComponent(i,k)]),w);}
       }
-      normals[i]=sum;
-    }
-    for(const [a,b,c]of faces){
-      normal.subVectors(p[b],p[a]).cross(edge.subVectors(p[c],p[a]));
-      outward.copy(normals[a]).add(normals[b]).add(normals[c]);
-      assert.ok(normal.dot(outward)>0,`right sleeve folds inside out at ${time}s`);
+      let turned=0;
+      for(const [a,b,c]of faces){
+        normal.subVectors(p[b],p[a]).cross(edge.subVectors(p[c],p[a]));outward.copy(normals[a]).add(normals[b]).add(normals[c]);
+        if(normal.dot(outward)<=0)turned++;
+      }
+      assert.ok(turned/faces.length<=most,`${mesh.name}: ${turned} of ${faces.length} faces are inside out at ${time}s`);
     }
   }
 });

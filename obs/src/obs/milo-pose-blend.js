@@ -1,6 +1,7 @@
 import {updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {headingEase} from './heading.js';
+import {armExcess,turnHand,markSettled} from './arm-limits.js';
 
 // A safety net for hand-overs between two authored motions. Where one motion
 // ends in another pose than the next one starts in, the figure would change
@@ -20,11 +21,14 @@ export const MILO_POSE_BLEND=Object.freeze({
   frame:{shift:3.5,turn:14},
 });
 
+const within=({side},elbow,hand)=>Object.values(armExcess({side,elbow:{quaternion:elbow},hand:{quaternion:hand}})).every(past=>past<1);
+
 export class MiloPoseBlend{
   constructor(root){
     const {body,chest,head,arms,legs}=root.userData,T=MILO_POSE_BLEND.turn;
     this.root=root;
     this.joints=[[body,T.trunk],[chest,T.trunk],[head,T.trunk],...arms.flatMap(a=>[[a.arm,T.arm],[a.elbow,T.arm],[a.hand,T.arm]]),...legs.flatMap(l=>[[l.leg,T.leg],[l.knee,T.leg],[l.boot,T.leg]])];
+    this.hands=arms.map(a=>this.joints.findIndex(([joint])=>joint===a.hand));
     this.raw=null;this.shown=null;this.from=null;this.age=0;
   }
   snapshot(){return this.joints.map(([joint])=>({q:joint.quaternion.clone(),p:joint.position.clone()}));}
@@ -66,6 +70,13 @@ export class MiloPoseBlend{
       if(w>=1)this.from=null;
       else{
         this.joints.forEach(([joint],i)=>{joint.quaternion.copy(this.from[i].q.clone().slerp(raw[i].q,w));joint.position.lerpVectors(this.from[i].p,raw[i].p,w);});
+        // Both ends are poses an arm can hold, and so are the ones between if forearm and wrist
+        // go each by its own angle; settling them would add a second movement.
+        this.root.userData.arms.forEach((rig,k)=>{
+          const at=this.hands[k],from=this.from[at].q,to=raw[at].q;
+          if(within(rig,this.from[at-1].q,from)&&within(rig,raw[at-1].q,to))turnHand(rig.hand.quaternion,rig.side,from,to,w);
+          markSettled(rig);
+        });
         this.root.userData.updateWristTwists?.();updateMiloSpine(this.root);updateMiloNeck(this.root);
       }
     }

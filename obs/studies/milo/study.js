@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {materials} from '../../src/obs/materials.js';
-import {loadMiloHead,MILO_BEARD_STYLES} from '../../src/obs/head.js';
-import {MILO_HAIR_STYLES} from '../../src/obs/hair.js';
+import {loadMiloHead,MILO_BEARD_STYLES,MILO_HAIR_STYLES} from '../../src/obs/head.js';
 import {loadMiloBody} from '../../src/obs/milo-body.js';
 import {createMilo,animateMilo} from '../../src/obs/characters.js';
 import {miloWalkData as walkData} from '../../src/obs/mocap-walk.js';

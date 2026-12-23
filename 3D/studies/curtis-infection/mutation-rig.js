@@ -1,3 +1,4 @@
+import {SHOULDER} from '../../../obs/src/obs/figure-size.js';
 import * as THREE from 'three';
 import {createMonsterArm} from './monster-arm.js';
 import {updateMiloNeck} from '../../../obs/src/obs/milo-neck.js';
@@ -51,7 +52,7 @@ function leanWithArmWeight(character,angle,forward=0,hipBend=0){
   spine.drivers.forEach((bone,i)=>{
     const {q,translation}=frame(spine.levels[i]);bone.quaternion.copy(q);bone.position.copy(translation);
   });
-  const torso=frame(1.488);chest.quaternion.copy(torso.q);chest.position.copy(torso.translation);
+  const torso=frame(SHOULDER.y);chest.quaternion.copy(torso.q);chest.position.copy(torso.translation);
   for(const {arm:shoulder} of arms){
     const {q,translation}=frame(shoulder.position.y);
     shoulder.position.applyQuaternion(q).add(translation);shoulder.quaternion.premultiply(q);

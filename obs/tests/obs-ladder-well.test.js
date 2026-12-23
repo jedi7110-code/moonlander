@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {MeshStandardMaterial,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {applyCabinLadder,CABIN_LADDER} from '../src/obs/cabin-ladder.js';
-import {LADDER,LADDER_WRIST_OFFSET} from '../src/obs/ladder-pose.js';
+import {LADDER,ladderGripPoint} from '../src/obs/ladder-pose.js';
 import {positionY,FLOOR_Y} from '../src/obs/ship.js';
 import {CrewMotion} from '../src/obs/state.js';
 import {crewWalkway} from '../src/obs/cabin-walkway.js';
@@ -15,7 +15,7 @@ const material=new MeshStandardMaterial(),create=()=>createMilo(new Proxy({},{ge
 const EYE=(()=>{const root=create();animateMilo(root,{time:0,moving:false,dt:0});root.updateMatrixWorld(true);return root.userData.head.worldToLocal(new Vector3(0,1.73,.12));})();
 // The top and middle decks have an open ladder well up to the bridge at z=.94.
 // Drive their transfers the way the cabin does and sample every rendered frame.
-const BOOT_OUTLINE=[[0,-.098],[.04,-.08],[.06,.02],[.068,.05],[.05,.13],[.01,.177],[-.03,.165],[-.063,.105],[-.065,.03],[-.048,-.047],[-.02,-.094]];
+const BOOT_OUTLINE=[[0,.183],[0,-.098],[.04,-.08],[.06,.02],[.068,.05],[.05,.13],[.01,.177],[-.03,.165],[-.063,.105],[-.065,.03],[-.048,-.047],[-.02,-.094]];
 const RUNG_HEIGHTS=Array.from({length:47},(_,k)=>CABIN_LADDER.rungBase+k*LADDER.spacing);
 const solidDeck=(level,x,z)=>level===2||Math.abs(x)>=.545||z>=ACCESS_LADDER.wellEdge;
 function hullDistance(points,x,z){
@@ -44,7 +44,7 @@ function wellDeckFrame(root,deck,transfer){
   }
   const onRung=feet.some(f=>Math.abs(f.sole.z-CABIN_LADDER.depth)<.02&&RUNG_HEIGHTS.some(y=>Math.abs(f.sole.y-y-LADDER.radius)<.012));
   const held=root.userData.arms.some(a=>{
-    const grip=root.localToWorld(root.worldToLocal(a.hand.getWorldPosition(new Vector3())).sub(LADDER_WRIST_OFFSET));
+    const grip=ladderGripPoint(a.hand);
     return Math.abs(grip.x)<.38&&RUNG_HEIGHTS.some(y=>Math.hypot(grip.y-y,grip.z-CABIN_LADDER.depth)<.02)&&a.fingers[1].rotation.x>.45;
   });
   const planted=feet.filter(f=>f.low>deck-.002&&f.low<deck+.005);
@@ -58,7 +58,7 @@ function wellDeckFrame(root,deck,transfer){
     if(inWell.some(p=>p.z<ACCESS_LADDER.wellEdge)&&inWell.some(p=>p.z>=ACCESS_LADDER.wellEdge))edgeClearance=Math.min(edgeClearance,low-deck);
   }
   const hands=transfer.contacts.filter(c=>c.hand).map(c=>({grip:c.grip,
-    miss:arms.find(a=>a.side===c.side).hand.getWorldPosition(new Vector3()).distanceTo(root.localToWorld(c.point.clone().add(LADDER_WRIST_OFFSET)))}));
+    miss:ladderGripPoint(arms.find(a=>a.side===c.side).hand).distanceTo(root.localToWorld(c.point.clone()))}));
   const eye=head.localToWorld(EYE.clone()),face=new Vector3(0,0,1).applyQuaternion(head.getWorldQuaternion(head.quaternion.clone()));
   const toHands=arms.map(a=>a.hand.getWorldPosition(new Vector3())).reduce((a,b)=>a.add(b).multiplyScalar(.5)).sub(eye).normalize();
   return {penetration,free:!onRung&&!held,planted:planted.length,overhang:planted.length?hullDistance(planted.flatMap(f=>f.outline),pelvis.x,pelvis.z):Infinity,joints,pelvis,

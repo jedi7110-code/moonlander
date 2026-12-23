@@ -1,5 +1,7 @@
 import {plannedPassage} from './station-step.js';
 import {poseMiloGait} from './milo-gait.js';
+import {updateMiloSpine} from './milo-spine.js';
+import {updateMiloNeck} from './milo-neck.js';
 import * as THREE from 'three';
 import {box,cylinder,pipe} from './materials.js';
 import {animateMilo} from './characters.js';
@@ -148,12 +150,12 @@ export function prepareGroomingMotion(milo,station,tools,{origin=new THREE.Vecto
   });
   let arrivalPose=null;
   const surface=new THREE.Mesh(face.geometry,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
-  const ray=new THREE.Raycaster(),center=v(-.11,1.6,head.userData.faceForward/head.scale.x);
+  const ray=new THREE.Raycaster(),center=v(0,1.6,head.userData.faceForward/head.scale.x);
   function sampleContact(paths,elapsed,duration,hair){
     const phase=THREE.MathUtils.clamp(elapsed/duration,0,1)*paths.length,index=Math.min(paths.length-1,Math.floor(phase)),u=Math.min(1,phase-index);
     const stroke=s(u,.10,.56),point=paths[index][0].clone().lerp(paths[index][1],stroke);
     if(u>.64)point.lerp(paths[Math.min(index+1,paths.length-1)][index===paths.length-1?1:0],s(u,.64,1));
-    point.z+=head.userData.faceForward/head.scale.x;
+    point.x+=.11;point.z+=head.userData.faceForward/head.scale.x; // (the strokes were laid out on the scan itself)
     const direction=point.clone().sub(center).normalize();ray.set(center.clone().addScaledVector(direction,8),direction.clone().negate());
     const hit=ray.intersectObject(surface)[0];
     // The wide cutting head follows the skull/jaw envelope, not individual
@@ -221,6 +223,7 @@ export function prepareGroomingMotion(milo,station,tools,{origin=new THREE.Vecto
     else if(t>=4&&t<=5.5)applyAuthoredMiloTurn(milo,Math.PI+headingOffset,Math.PI*1.5+headingOffset,(t-4)/1.5,{upperBody:false});
     else if(t>=46&&t<=48)applyAuthoredMiloTurn(milo,Math.PI*1.5+headingOffset,Math.PI*2+headingOffset,(t-46)/2,{upperBody:false});
     if(arrivalPose&&arrivalWeight>0)blendPose(arrivalPose,arrivalWeight);
+    updateMiloSpine(milo);updateMiloNeck(milo);
     milo.updateWorldMatrix(true,true);
     for(const name of ['clipper','shaver']){const pose=dockPose(name);tools[name].position.copy(pose.position);tools[name].quaternion.copy(pose.rotation);}
     const [right,left]=milo.userData.arms;

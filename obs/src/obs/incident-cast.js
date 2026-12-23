@@ -14,6 +14,8 @@ import {CONTROL_AT,DECK_Y,ease,CREATURE,GUARD} from './curtis-incident.js';
 import {loadCreature} from './creature-model.js';
 import {CreatureActor} from './creature-motion.js';
 import {createCurtisChange} from './creature-change.js';
+import {createMiloToonSteps} from './milo-toon.js';
+import {runPreparationSteps} from './background-preparation.js';
 import {pursuitGait} from './incident-gait.js';
 import {fallShift} from './incident-path.js';
 
@@ -68,6 +70,8 @@ export async function createIncidentCast(view){
   const carrier=new THREE.Group(),actor=new CreatureActor(creature);
   carrier.name='Curtis / infection';carrier.add(root,actor.group);
   const change=createCurtisChange(root,actor);
+  // The same light and outline as the visitor he takes over from (curtis-view.js).
+  const toon=await runPreparationSteps(createMiloToonSteps(root));
   // Keep the same floor anchors through growth and every combat pose.
   const castShadow=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,
@@ -196,12 +200,12 @@ export async function createIncidentCast(view){
     },
     patrol(frame,fallen,p){
       const t=CONTROL_AT+p.time;
-      collapse(p);guard(t,p);carrier.visible=true;
+      collapse(p);guard(t,p);carrier.visible=true;toon.update(view.width,view.height);
       if(p.feeding){milo.visible=true;player(frame,CONTROL_AT+fallen.time,fallen);}
       else milo.visible=false;
       curtis(frame,t,p);
     },
     render(frame,t,fight){
-    collapse(fight);guard(t,fight);carrier.visible=true;curtis(frame,t,fight);player(frame,t,fight);
+    collapse(fight);guard(t,fight);carrier.visible=true;curtis(frame,t,fight);player(frame,t,fight);toon.update(view.width,view.height);
   }};
 }

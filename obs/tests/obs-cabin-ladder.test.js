@@ -5,12 +5,15 @@ import {MeshStandardMaterial,Quaternion,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {applyCabinLadder,CABIN_LADDER,ladderStanceDepth} from '../src/obs/cabin-ladder.js';
-import {LADDER,LADDER_WRIST_OFFSET} from '../src/obs/ladder-pose.js';
+import {LADDER,ladderGripPoint} from '../src/obs/ladder-pose.js';
 import {createAccessLadder,positionY} from '../src/obs/ship.js';
 import {CrewMotion} from '../src/obs/state.js';
 import {LADDER_PACE,LADDER_ENTRY,LADDER_LANDING} from '../src/obs/pace.js';
 import {FLOORS,LADDER_X,ladderApproachDepth} from '../src/obs/layout.js';
 await loadMiloBody(`data:application/json;base64,${(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64')}`);
+// Where the ball of a foot stands when its sole is flat. On his haunches the heel is up and only the toe
+// (or, on a rung, the ball) keeps its place: that is the point measured. (He faces the ladder, -z.)
+const flatSole=(rig,holds)=>{const p=rig.boot.localToWorld(new Vector3(0,-.107,holds));p.z+=holds-.12;return p;};
 const create=()=>createMilo(new Proxy({},{get:()=>new MeshStandardMaterial()}));
 test('ascent and descent run twenty percent faster without speeding up walking',()=>{
   assert.equal(LADDER_PACE,1.2);
@@ -35,7 +38,7 @@ test('mounting keeps soles on the deck until both hands grip, then transfers one
       const {entry}=applyCabinLadder(root,{height,startHeight:start,endHeight:end,startYaw:Math.PI,endYaw:Math.PI,startDepth:depth});root.updateMatrixWorld(true);
       assert.ok(entry.reachError<1e-6,`legs retain their lengths at ${start}->${end}, ${u}`);
       for(const rig of root.userData.legs){
-        const sole=rig.boot.localToWorld(new Vector3(0,-.107,.12)),target=entry.feet.find(f=>f.side===rig.side);
+        const target=entry.feet.find(f=>f.side===rig.side),sole=flatSole(rig,target.holds);
         assert.ok(sole.distanceTo(target.point)<1e-5,'actual sole meets its support');
         if(u<=.4||rig.side===1&&u<=.62){
           // Over a well, without a turn, the right sole steps (lifted) from the aisle
@@ -54,17 +57,16 @@ test('mounting keeps soles on the deck until both hands grip, then transfers one
         }
       }
       if(u>=.38)for(const c of entry.contacts){
-        const wrist=root.userData.arms.find(a=>a.side===c.side).hand.getWorldPosition(new Vector3());
-        const target=root.localToWorld(c.point.clone().add(LADDER_WRIST_OFFSET));
+        const wrist=ladderGripPoint(root.userData.arms.find(a=>a.side===c.side).hand),target=root.localToWorld(c.point.clone());
         assert.ok(wrist.distanceTo(target)<.001,`hand remains on its intended rung at ${start}->${end}, ${u}: ${wrist.distanceTo(target)}`);
       }
     }
   }
 });
-const SOLE_SUPPORT=[[-.04,-.107,-.09],[.04,-.107,-.09],[-.055,-.107,.105],[.055,-.107,.105],[-.02,-.107,.175],[.02,-.107,.175]];
+const SOLE_SUPPORT=[[-.04,-.107,-.09],[.04,-.107,-.09],[-.055,-.107,.105],[.055,-.107,.105],[-.02,-.107,.175],[.02,-.107,.175],[0,-.107,.183]];
 function mountFeet(root,deck){
   root.updateMatrixWorld(true);
-  return root.userData.legs.map(rig=>({side:rig.side,ankle:rig.boot.getWorldPosition(new Vector3()),rotation:rig.boot.getWorldQuaternion(new Quaternion()),
+  return root.userData.legs.map(rig=>({side:rig.side,toe:rig.boot.localToWorld(new Vector3(0,-.107,.183)),way:new Vector3(0,0,1).applyQuaternion(rig.boot.getWorldQuaternion(new Quaternion())).setY(0).normalize(),
     clearance:Math.min(...SOLE_SUPPORT.map(p=>rig.boot.localToWorld(new Vector3(...p)).y))-deck-.003}));
 }
 test('turning from the aisle to face the ladder steps around planted soles instead of skating',()=>{
@@ -84,8 +86,8 @@ test('turning from the aisle to face the ladder steps around planted soles inste
         if(foot.clearance>.008)lifted.add(foot.side);
         const prior=previous?.find(f=>f.side===foot.side);
         if(prior&&prior.clearance<loaded&&foot.clearance<loaded){
-          drift[foot.side]+=Math.hypot(foot.ankle.x-prior.ankle.x,foot.ankle.z-prior.ankle.z);
-          spin[foot.side]+=foot.rotation.angleTo(prior.rotation);
+          drift[foot.side]+=Math.hypot(foot.toe.x-prior.toe.x,foot.toe.z-prior.toe.z);
+          spin[foot.side]+=foot.way.angleTo(prior.way);
         }
       }
       previous=feet;
@@ -99,7 +101,7 @@ test('turning from the aisle to face the ladder steps around planted soles inste
     // Over a well the right foot ends at the edge stance, and the left foot too
     // when the turn's last step carried it there; otherwise it waits at the aisle.
     for(const rig of root.userData.legs){
-      const sole=rig.boot.localToWorld(new Vector3(0,-.107,.12)),edge=ladderStanceDepth(depth)-.133;
+      const sole=flatSole(rig,.183),edge=ladderStanceDepth(depth)-.133;
       const expected=rig.side===1||startYaw<0?edge:depth-.133;
       assert.ok(Math.abs(sole.x+rig.side*.1)<1e-5&&Math.abs(sole.z-expected)<1e-5,`${label}: ends in the mounting stance`);
     }
@@ -129,8 +131,7 @@ test('shared ladder motion grips the actual cabin rung plane and spacing in both
         if(!c.moving){assert.ok(Math.abs(target.z-first.z)<1e-8);assert.ok(Math.abs((target.y-first.y)/LADDER.spacing-Math.round((target.y-first.y)/LADDER.spacing))<1e-8);}
         if(c.hand){
           const hand=root.userData.arms.find(a=>a.side===c.side).hand;
-          const wrist=root.localToWorld(c.point.clone().add(LADDER_WRIST_OFFSET));
-          assert.ok(hand.getWorldPosition(new Vector3()).distanceTo(wrist)<.001);
+          assert.ok(ladderGripPoint(hand).distanceTo(target)<.001);
         }else{
           const boot=root.userData.legs.find(a=>a.side===c.side).boot;
           target.y+=LADDER.radius;
@@ -179,7 +180,7 @@ test('descending onto either deck steps straight backwards with planted feet and
     root.position.set(0,height,.78);animateMilo(root,{time:0,moving:false});
     const {landing}=applyCabinLadder(root,{height,startHeight:6.784,endHeight:end,startYaw:Math.PI,endYaw:-Math.PI/2,endDepth:depth});root.updateMatrixWorld(true);
     assert.ok(landing&&landing.reachError<1e-6,'both legs can reach without stretching');
-    const soles=root.userData.legs.map(r=>({side:r.side,p:r.boot.localToWorld(new Vector3(0,-.107,.12))}));
+    const soles=root.userData.legs.map(r=>({side:r.side,p:flatSole(r,landing.feet.find(f=>f.side===r.side).holds)}));
     const first=soles.find(f=>f.side===1).p,second=soles.find(f=>f.side===-1).p;
     const aisle=depth-.133,edge=ladderStanceDepth(depth)-.133;
     for(const {side,p}of soles){
@@ -200,8 +201,8 @@ test('descending onto either deck steps straight backwards with planted feet and
     if(secondAt===null&&second.y<end+.00301)secondAt=u;
     if(u>=.21&&u<=.62)for(const c of landing.contacts){
       const hand=root.userData.arms.find(a=>a.side===c.side).hand;
-      const target=root.localToWorld(c.point.clone().add(LADDER_WRIST_OFFSET));
-      assert.ok(hand.getWorldPosition(new Vector3()).distanceTo(target)<.001,'hold the ladder until both feet have landed');
+      const target=root.localToWorld(c.point.clone());
+      assert.ok(ladderGripPoint(hand).distanceTo(target)<.001,'hold the ladder until both feet have landed');
       const grip=root.localToWorld(c.point.clone());
       assert.ok(Math.abs(grip.z-CABIN_LADDER.depth)<1e-6,'body movement does not drag the hands off the ladder');
     }

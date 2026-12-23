@@ -2,7 +2,7 @@ import {poseMiloGait} from './milo-gait.js';
 import * as THREE from 'three';
 import {ASHTRAY} from './layout.js';
 import {CIGARETTE,LIGHTER_TIP} from './smoking-props.js';
-import {mouthPosition,placeHand} from './dining.js';
+import {mouthPosition} from './dining.js';
 import {relaxMiloHand} from './milo-hands.js';
 import {applyAuthoredMiloTurn} from './milo-turn.js';
 import {applyMocapWalk,miloWalkData} from './mocap-walk.js';
@@ -10,36 +10,12 @@ import {setSmokingHandFit,fitSmokingLighterContact,poseSmokingLighterGrip} from 
 import {applyLoungeSpine} from './milo-spine.js';
 import {applyDeskHands} from './leisure.js';
 import {LOUNGE_ASHTRAY} from './layout.js';
-import {solveHingeArm} from './arm-ik.js';
+import {armPose,contactArm,moveArm} from './arm-ik.js';
 
 const v=(x,y,z)=>new THREE.Vector3(x,y,z),q=(x=0,y=0,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z));
 
-function easeWrist(rig){
-  const forearm=rig.hand.position.clone().normalize(),fingers=v(0,-1,0).applyQuaternion(rig.hand.quaternion),angle=forearm.angleTo(fingers),limit=.78;
-  if(angle<=limit)return;
-  const swing=new THREE.Quaternion().setFromUnitVectors(forearm,fingers);
-  swing.slerp(new THREE.Quaternion(),1-limit/angle);
-  rig.hand.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(fingers,forearm.applyQuaternion(swing)));
-}
-
-function placeSmokingHand(rig,target,rotation,seated,ashWeight=0,blend=1){
-  if(!seated){placeHand(rig,target,rotation,0);return;}
-  if(blend<=0)return;
-  // Keep each elbow outside the ribs. The generic forward reach folds both
-  // elbows inward at mouth height, crossing the forearms through the chest.
-  const alignedElbow=target.clone().sub(v(0,-1,0).applyQuaternion(rotation).multiplyScalar(rig.hand.position.length()));
-  const pole=v(rig.side*.65,-.65,.8).lerp(alignedElbow.sub(rig.arm.position),ashWeight);
-  rig.arm.parent.updateWorldMatrix(true,true);
-  const idlePole=rig.arm.parent.worldToLocal(rig.elbow.getWorldPosition(v(0,0,0))).sub(rig.arm.position);
-  pole.lerpVectors(idlePole,pole.clone(),blend);
-  const delta=target.clone().sub(rig.arm.position),max=rig.elbow.position.length()+rig.hand.position.length()-.001;
-  if(delta.length()>max)target=rig.arm.position.clone().add(delta.setLength(max));
-  const axis=target.clone().sub(rig.arm.position).normalize();
-  if(pole.clone().addScaledVector(axis,-pole.dot(axis)).length()<.005)pole.add(v(rig.side*.1,0,0));
-  const pose=solveHingeArm(rig,target,pole);
-  rig.arm.quaternion.copy(pose.upper);rig.elbow.quaternion.copy(pose.lower);
-  rig.hand.quaternion.copy(rig.arm.quaternion).multiply(rig.elbow.quaternion).invert().multiply(rotation);
-}
+// Elbows low and outside the ribs; from there each swings to where its wrist is at ease.
+const smokingPole=side=>v(side*.65,-.65,.8);
 
 function cigaretteGrip(rig,props,weight,tap,extinguish,reach){
   relaxMiloHand(rig);
@@ -111,44 +87,44 @@ export function applyLoungeSmokingPose(root,visit,docks){
 }
 
 function applySmokingHands(root,gesture,ashWorld,seated=false){
-  const {body,head,arms,smokingProps:props}=root.userData;
+  const {body,chest,head,arms,smokingProps:props}=root.userData;
   root.userData.smokingSignal=gesture;
   if(!gesture)return;
   setSmokingHandFit(root,gesture.reach);
   head.rotation.x=.12*gesture.hand[3];head.rotation.y=-.10*gesture.hand[1];
   root.updateWorldMatrix(true,true);
   const mouth=mouthPosition(head),right=arms[0],left=arms[1],scale=right.hand.scale;
-  const ashWeight=seated?gesture.hand[3]*gesture.reach:0,extinguish=gesture.extinguish??0;
+  const ashWeight=gesture.hand[3]*gesture.reach,extinguish=gesture.extinguish??0;
   const handGrip=cigaretteGrip(right,props,ashWeight,gesture.tap/.012,extinguish,gesture.reach);
   const ash=body.worldToLocal(ashWorld);
-  const ashRotation=seated?q(0,.10,0).multiply(q(-Math.PI/2)):q(Math.PI/2,0,3.0);
-  const ashGrip=seated?ash.clone().add(v(0,.035*(1-extinguish)+gesture.tap*.15,0))
-    .sub(v(0,0,(CIGARETTE.length-CIGARETTE.heldAt)*scale.z).applyQuaternion(q(THREE.MathUtils.lerp(Math.PI*.75,Math.PI,extinguish))).applyQuaternion(ashRotation)):
-    ash.clone().add(v(0,(CIGARETTE.length-CIGARETTE.heldAt)*scale.z+gesture.tap,0));
+  // The palm faces the bowl and the paper slopes down out of the bent fingers.
+  const ashRotation=q(0,.10,0).multiply(q(-Math.PI/2));
+  const ashGrip=ash.clone().add(v(0,.035*(1-extinguish)+gesture.tap*.15,0))
+    .sub(v(0,0,(CIGARETTE.length-CIGARETTE.heldAt)*scale.z).applyQuaternion(q(THREE.MathUtils.lerp(Math.PI*.75,Math.PI,extinguish))).applyQuaternion(ashRotation));
   const positions=[v(-.20,1.025,.13),v(-.28,seated?1.32:1.23,seated?.38:.25),mouth.clone().add(v(0,0,CIGARETTE.heldAt*scale.z)),ashGrip];
-  const rotations=[q(2.1,0,3.0),q(-1.64,0,-.34),q(0,0,seated?2.3:3.13),ashRotation];
-  const grip=v(0,0,0),rotation=new THREE.Quaternion();let weight=0;
+  // At the pocket the palm lies against the thigh; at the lips the fingers point
+  // up and across the face, the way the raised forearm does.
+  const rotations=[q(seated?-1.1:-.45).multiply(q(0,-Math.PI/2)),q(-1.64,0,-.34),q(0,0,2.3),ashRotation];
+  // Pose the arm for each of the gesture's places and carry it from one to the next.
+  const idle=armPose(right),pole=smokingPole(right.side);let weight=0;
   gesture.hand.forEach((w,i)=>{
-    grip.addScaledVector(positions[i],w);if(!w)return;
-    if(!weight)rotation.copy(rotations[i]);else rotation.slerp(rotations[i],w/(weight+w));weight+=w;
+    if(!w)return;
+    const at=contactArm(right,positions[i].sub(handGrip.clone().multiply(scale).applyQuaternion(rotations[i])),rotations[i],pole,chest);
+    if(weight)moveArm(right,armPose(right),at,w/(weight+w));else moveArm(right,at,at,1);weight+=w;
   });
-  const wrist=grip.sub(handGrip.clone().multiply(scale).applyQuaternion(rotation));
-  const idle=body.worldToLocal(right.hand.getWorldPosition(v(0,0,0))),idleQ=right.hand.getWorldQuaternion(new THREE.Quaternion()).premultiply(body.getWorldQuaternion(new THREE.Quaternion()).invert());
-  placeSmokingHand(right,idle.lerp(wrist,gesture.reach),idleQ.slerp(rotation,gesture.reach),seated,gesture.hand[3]*gesture.reach,gesture.reach);
-  easeWrist(right);
-  if(seated)levelRestingCigarette(root,gesture.hand[1]*gesture.reach);
+  moveArm(right,idle,armPose(right),gesture.reach);
+  levelRestingCigarette(root,gesture.hand[1]*gesture.reach);
   props.cigarette.visible=gesture.cigarette;props.lighter.visible=gesture.lighter>.04;props.flame.visible=gesture.flame;
   props.lid.rotation.z=-Math.PI*.85*(gesture.lid??0);props.wheel.rotation.x=-Math.PI*2*(gesture.strike??0);
   props.ember.material.emissiveIntensity=gesture.lit?(gesture.inhale?2.5:.65):0;
   if(gesture.lighter>0){
-    root.updateWorldMatrix(true,true);
-    const tip=body.worldToLocal(props.cigarette.localToWorld(v(0,0,CIGARETTE.length)));
+    // The lighter goes to where the cigarette is lit, between the lips, not after
+    // the paper on its way up there.
+    const tip=mouth.clone().add(v(0,0,CIGARETTE.length*scale.z));
     // Keep the fingers pointing up while turning the palm inward toward the
     // chest. Rolling around the finger axis preserves the flame/ember contact.
-    const palm=seated?q(0,0,Math.PI+.55):q(Math.PI),target=tip.sub(LIGHTER_TIP.clone().multiply(left.hand.scale).applyQuaternion(palm));
-    const from=body.worldToLocal(left.hand.getWorldPosition(v(0,0,0))),fromQ=left.hand.getWorldQuaternion(new THREE.Quaternion()).premultiply(body.getWorldQuaternion(new THREE.Quaternion()).invert());
-    placeSmokingHand(left,from.lerp(target,gesture.lighter),fromQ.slerp(palm,gesture.lighter),seated,0,gesture.lighter);
-    easeWrist(left);
+    const palm=q(0,0,Math.PI+.55).multiply(q(0,-.25,0)),target=tip.sub(LIGHTER_TIP.clone().multiply(left.hand.scale).applyQuaternion(palm));
+    moveArm(left,armPose(left),contactArm(left,target,palm,smokingPole(left.side),chest),gesture.lighter);
     // Rotate at the anatomical CMC/MCP/IP joints. Translating the thumb base
     // pulls its connected webbing through the fingers and tears the silhouette.
     poseSmokingLighterGrip(left,gesture.lighter,gesture.strike??0);

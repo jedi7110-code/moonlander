@@ -1,3 +1,5 @@
+import {updateMiloNeck} from './milo-neck.js';
+import {solveStandingLeg,standingPoint} from './leg-ik.js';
 import * as THREE from 'three';
 import {LADDER,applyLadderPose,LADDER_WRIST_OFFSET,placeLadderHand,poseGrip} from './ladder-pose.js';
 import {fitLadderGripContact,fitLadderWatch} from './ladder-hand-fit.js';
@@ -58,24 +60,16 @@ function ladderTurn(u,span,startYaw,angle,deck){
 // Solve in the torso's coordinates while the sole targets stay in the cabin.
 // Interpolating leg rotations lets both feet float down and drags a planted foot.
 function placeLandingFoot({leg,knee,boot},ankle,bodyRotation,cabinRotation,footYaw,entry){
-  const offset=ankle.clone().sub(leg.position),distance=offset.length(),axis=offset.clone().normalize();
-  const a=knee.position.length(),b=boot.position.length(),reach=THREE.MathUtils.clamp(distance,Math.abs(a-b)+1e-6,a+b-1e-6);
-  const along=(a*a+reach*reach-b*b)/(2*reach);
+  const axis=ankle.clone().sub(leg.position).normalize();
   const pole=new THREE.Vector3(-entry.side*.12*entry.blend,0,-1).applyQuaternion(cabinRotation).applyQuaternion(bodyRotation.clone().invert());
   const cabinAxis=axis.clone().applyQuaternion(bodyRotation).applyQuaternion(cabinRotation.clone().invert());
   const bend=new THREE.Vector3(0,-cabinAxis.z,cabinAxis.y).normalize().applyQuaternion(cabinRotation).applyQuaternion(bodyRotation.clone().invert());
   pole.lerpVectors(bend,pole,entry.blend);
-  pole.addScaledVector(axis,-pole.dot(axis)).normalize();
-  const joint=axis.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
-  leg.quaternion.setFromUnitVectors(knee.position.clone().normalize(),joint.clone().normalize());
-  const lower=new THREE.Quaternion().setFromUnitVectors(boot.position.clone().normalize(),offset.sub(joint).normalize());
-  knee.quaternion.copy(leg.quaternion).invert().multiply(lower);
   const foot=cabinRotation.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),footYaw));
-  boot.quaternion.copy(bodyRotation).multiply(leg.quaternion).multiply(knee.quaternion).invert().multiply(foot);
-  return Math.max(0,distance-a-b);
+  return solveStandingLeg({leg,knee,boot},ankle,bodyRotation.clone().invert().multiply(foot),pole,{rung:entry.rung});
 }
 
-function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,poseHeight,reverse=false},rest,nodes,ladderBody){
+function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,poseHeight,reverse=false,upward=false},rest,nodes,ladderBody){
   const {body,head,arms,legs}=root.userData,ease=THREE.MathUtils.smootherstep,mix=THREE.MathUtils.lerp;
   const u=Math.abs(height-startHeight)/CABIN_LADDER.transfer,reach=ease(u,.16,.38),transfer=ease(u,.4,.96);
   nodes.forEach((node,i)=>{node.position.copy(rest[i].position);node.quaternion.copy(rest[i].rotation);});
@@ -109,9 +103,10 @@ function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,po
   const wrists=arms.map(a=>standing(a.hand));
   const soles=legs.map(l=>root.worldToLocal(l.boot.localToWorld(SOLE.clone())).applyQuaternion(yaw).add(new THREE.Vector3(root.position.x,startHeight,footDepth(l.side))));
   soles.forEach((sole,i)=>sole.y=startHeight+.003+(legs[i].side===follower?.025*Math.sin(Math.PI*followT)**2:0));
-  // Over a well, reach the rung in a crouch: bent knees, a moderate hip hinge and
+  // Over a well, reach the rung in a crouch (less of one when the first foot goes
+  // up to a rung, not down to one): bent knees, a moderate hip hinge and
   // the pelvis above the edge. It moves out over the opening once both hands hold.
-  const lean=upper?.8:.18,hipY=upper?.74:.94,hipZ=upper?stance-.17:.62+ACCESS_LADDER.offset;
+  const lean=upper?upward?.66:.8:.18,hipY=upper?upward?.80:.74:.94,hipZ=upper?stance-.17:.62+ACCESS_LADDER.offset;
   const standingBody=rest[0].position.clone().applyQuaternion(yaw).add(new THREE.Vector3(root.position.x,startHeight,startDepth));
   if(stepping){standingBody.add(miloTurnSway(stepping.plan,stepping.state));standingBody.y-=.010*stepping.state.envelope;}
   let shiftX=0;
@@ -135,8 +130,8 @@ function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,po
     // The torso bends early and the hips move forward late, once both feet are down.
     // Once both hands hold, lean out over the well before the first foot leaves
     // the deck, so the stepping leg does not drag the pelvis after it.
-    const out=ease(u,.38,.5);bend=mix(lean,.6,out)*ease(u,.1,.38);
-    const hip=standingBody.clone().add(new THREE.Vector3(0,.970,0)),target=new THREE.Vector3(root.position.x,startHeight+mix(hipY,.70,out),mix(hipZ,.78+ACCESS_LADDER.offset,out));
+    const out=ease(u,.38,.5);bend=mix(lean,upward?.36:.6,out)*ease(u,.1,.38);
+    const hip=standingBody.clone().add(new THREE.Vector3(0,.970,0)),target=new THREE.Vector3(root.position.x,startHeight+mix(hipY,upward?.86:.70,out),mix(hipZ,.78+ACCESS_LADDER.offset,out));
     hip.x=mix(hip.x,target.x,reach)+shiftX;hip.y=mix(hip.y,target.y,reach);hip.z=mix(hip.z,target.z,ease(u,.24,.38));
     reachBody=hip.sub(new THREE.Vector3(0,.970*Math.cos(bend),.970*Math.sin(bend)).applyQuaternion(yaw));
   }
@@ -163,9 +158,9 @@ function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,po
     const sole=planned?planned.position.clone().add(SOLE.clone().applyQuaternion(footRotation)):upper?wellStep(soles[i],foothold,phase(u,window)):soles[i].lerp(foothold,step);
     const ankle=planned?planned.position.clone():sole.clone().sub(SOLE.clone().applyQuaternion(footRotation));
     root.parent?.localToWorld(ankle);root.worldToLocal(ankle);
-    footTargets.push({rig,ankle,footYaw,planned});
+    footTargets.push({rig,ankle,footYaw,planned,rung:step});
     supports.push({target:ankle,offset:rig.leg.position.clone().applyQuaternion(body.quaternion),length:rig.knee.position.length()+rig.boot.position.length()-.002});
-    feet.push({side:rig.side,point:sole,grounded:planned?planned.planted:step===0&&shuffle(rig.side)%1===0});
+    feet.push({side:rig.side,point:sole,holds:standingPoint(step),grounded:planned?planned.planted:step===0&&shuffle(rig.side)%1===0});
   }
   for(const [i,rig]of arms.entries()){
     const c=sample.contacts.find(c=>c.hand&&c.side===rig.side),shift=ease(u,rig.side===-1?.79:.90,rig.side===-1?.90:1);
@@ -187,13 +182,13 @@ function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,po
     contacts.push({...c,point:grip,grip:closure,moving:u<.38||shift>0&&shift<1});
   }
   body.position.copy(fitLadderEntryBody(body.position,supports));root.updateWorldMatrix(true,true);
-  for(const {rig,ankle,footYaw}of footTargets){
+  for(const {rig,ankle,footYaw,rung}of footTargets){
     const target=ankle.clone().sub(body.position).applyQuaternion(body.quaternion.clone().invert());
     if(stepping)reachError=Math.max(reachError,target.distanceTo(rig.leg.position)-rig.knee.position.length()-rig.boot.position.length());
-    else reachError=Math.max(reachError,placeLandingFoot(rig,target,bodyRotation,cabinRotation,footYaw,{side:rig.side,blend:ease(u,.86,1)}));
+    else reachError=Math.max(reachError,placeLandingFoot(rig,target,bodyRotation,cabinRotation,footYaw,{side:rig.side,blend:ease(u,.86,1),rung}));
   }
   // Share the turn's hip and knee twist instead of turning each boot at the ankle.
-  if(stepping)placeMiloTurnLegs(root,footTargets.map(({rig,ankle,planned})=>({side:rig.side,position:root.localToWorld(ankle.clone()),quaternion:cabinRotation.clone().multiply(planned.quaternion)})));
+  if(stepping)placeMiloTurnLegs(root,footTargets.map(({rig,ankle,planned})=>({side:rig.side,position:root.localToWorld(ankle.clone()),quaternion:cabinRotation.clone().multiply(planned.quaternion)})),{squat:true});
   for(const {rig,wrist}of handTargets){
     const target=wrist.clone().sub(body.position).applyQuaternion(body.quaternion.clone().invert());
     const joints=[rig.arm,rig.elbow,rig.hand],before=joints.map(j=>j.quaternion.clone());
@@ -216,7 +211,12 @@ function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,po
 
 // Absolute height locks held hands/feet to the physical rungs in either direction,
 // including pause and mid-shaft retargeting. Only the deck transfers blend out.
-export function applyCabinLadder(root,{height,startHeight,endHeight,startYaw,endYaw,startDepth=ladderApproachDepth(startHeight===0?2:1),endDepth=ladderApproachDepth(endHeight===0?2:1),arrivalYaw}){
+export function applyCabinLadder(root,options){
+  const pose=poseCabinLadder(root,options);
+  updateMiloNeck(root); // he looks to his hands and down past his feet
+  return pose;
+}
+function poseCabinLadder(root,{height,startHeight,endHeight,startYaw,endYaw,startDepth=ladderApproachDepth(startHeight===0?2:1),endDepth=ladderApproachDepth(endHeight===0?2:1),arrivalYaw}){
   const from=Math.abs(height-startHeight),to=Math.abs(endHeight-height);
   const weight=THREE.MathUtils.smoothstep(Math.min(from,to),0,CABIN_LADDER.transfer);
   const descendingLanding=startHeight>endHeight&&to<=CABIN_LADDER.transfer&&from>=CABIN_LADDER.transfer;
@@ -232,7 +232,7 @@ export function applyCabinLadder(root,{height,startHeight,endHeight,startYaw,end
   const sample=applyLadderPose(root,ladderTimeAtHeight(poseHeight));
   const ladderBody=body.position.clone();
   if(from<CABIN_LADDER.transfer&&from<to){
-    const entry=applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,poseHeight},rest,nodes,ladderBody);
+    const entry=applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,poseHeight,upward:endHeight>startHeight},rest,nodes,ladderBody);
     return {...sample,weight,entry,landing:null};
   }
   if(startHeight<endHeight&&endHeight>0&&to<=CABIN_LADDER.transfer&&from>=CABIN_LADDER.transfer){
@@ -247,11 +247,19 @@ export function applyCabinLadder(root,{height,startHeight,endHeight,startYaw,end
     // Reverse the supported mount: step straight back onto the destination
     // deck one foot at a time, then release the hands. Fit the body to those
     // contacts rather than blending it through the opening or turning early.
-    const landing=applyLadderEntry(root,sample,{height,startHeight:endHeight,startYaw:arrivalYaw??Math.PI,startDepth:endDepth,poseHeight},rest,nodes,ladderBody);
+    const landing=applyLadderEntry(root,sample,{height,startHeight:endHeight,startYaw:arrivalYaw??Math.PI,startDepth:endDepth,poseHeight,upward:true},rest,nodes,ladderBody);
     landing.progress=1-landing.progress;
     return {...sample,weight,landing};
   }
   nodes.forEach((node,i)=>{node.position.lerpVectors(rest[i].position,node.position.clone(),weight);node.quaternion.slerpQuaternions(rest[i].rotation,node.quaternion.clone(),weight);});
   root.userData.updateWristTwists?.();
   return {...sample,weight,landing:null};
+}
+
+// How far a climber hangs on the ladder rather than stands on a deck, and how firmly each hand holds:
+// what growPose (figure-scale.js) needs to carry the climb over to a taller man.
+export function climbingHold(climbed,{height,startHeight,endHeight}){
+  const {contacts=[]}=climbed.entry??climbed.arrival??climbed.landing??climbed;
+  return{ladder:THREE.MathUtils.smoothstep(Math.min(Math.abs(height-startHeight),Math.abs(endHeight-height)),0,CABIN_LADDER.transfer),
+    grips:Object.fromEntries(contacts.filter(c=>c.hand).map(c=>[c.side,THREE.MathUtils.smoothstep(c.grip??0,0,.6)]))};
 }

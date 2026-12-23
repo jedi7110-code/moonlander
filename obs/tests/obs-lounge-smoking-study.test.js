@@ -70,8 +70,9 @@ test('resting between puffs holds the cigarette horizontally without slipping fr
   }
   let before;
   for(let time=13.9;time<18;time+=1/60){
-    applyLoungeSmokingStudy(actors,time);const q=actors.milo.userData.smokingProps.cigarette.getWorldQuaternion(new Quaternion());
-    if(before)assert.ok(q.normalize().angleTo(before)<.09,`lowering to rest and lifting for a puff stay continuous at ${time}: ${q.angleTo(before)}`);before=q;
+    // (the way the paper points: a rotation read back off its matrix is not exact, as the hand's scale shears it)
+    applyLoungeSmokingStudy(actors,time);const paper=actors.milo.userData.smokingProps.cigarette,way=paper.localToWorld(new Vector3(0,0,1)).sub(paper.getWorldPosition(new Vector3())).normalize();
+    if(before)assert.ok(way.angleTo(before)<.09,`lowering to rest and lifting for a puff stay continuous at ${time}: ${way.angleTo(before)}`);before=way;
   }
 });
 

@@ -5,7 +5,7 @@ import {Group,Matrix3,MathUtils,MeshStandardMaterial,Vector3} from 'three';
 import {createMilo,createMiloBoot} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {finishCurtisBoots} from '../src/obs/curtis-model.js';
-import {batchCurtisBootDetails,createCurtisShirtGeometry} from '../src/obs/curtis-rendering.js';
+import {batchCurtisBootDetails} from '../src/obs/curtis-rendering.js';
 import {limitShadowCasters} from '../src/obs/lighting.js';
 import {setLadderHandFit} from '../src/obs/ladder-hand-fit.js';
 import {createLocalNormalUpdater} from '../src/obs/local-vertex-normals.js';
@@ -45,35 +45,6 @@ test('Curtis boot batches preserve every triangle, UV, normal and shadow flag on
     assert.ok(boot.children.every(mesh=>mesh.parent===boot),'batches still move with their own foot');
   });
   for(const original of originals)assert.deepEqual(original.geometry.attributes.position.array,original.position,'shared Milo geometry stays untouched');
-});
-
-// Evaluate the actual garment shader's rest-space cutouts, independently of
-// the conservative triangle bounds used by the geometry builder.
-function shirtVisible(position,region){
-  const {x,y,z}=position;
-  const neckline=1.563-.020*(z+.009)/Math.max(Math.hypot(x,z+.009),.001);
-  const sleeve=MathUtils.lerp(1,MathUtils.smoothstep(y,1.203,1.207),MathUtils.smoothstep(region,.20,.50));
-  const shirt=(1-MathUtils.smoothstep(y,neckline-.001,neckline+.001))*sleeve;
-  return y<=neckline&&shirt>=.5&&y>=1.135&&!(z>.025&&Math.abs(x)<.039);
-}
-test('the aloha shader keeps its entire visible surface while skipping the hidden legs, hands and open-front triangles',()=>{
-  const root=createMilo(materials()),source=root.userData.bodySkin.geometry,geometry=createCurtisShirtGeometry(source);
-  try{
-    assert.ok(geometry.index.count<source.index.count*.5,'less than half of the full body is submitted again as a shirt');
-    for(const [name,attribute]of Object.entries(source.attributes))assert.equal(geometry.attributes[name],attribute,'live skin attributes remain shared');
-    const faces=new Set();for(let i=0;i<geometry.index.count;i+=3)faces.add([0,1,2].map(k=>geometry.index.getX(i+k)).join(','));
-    const {position,armRegion}=source.attributes,point=new Vector3(),vertices=[new Vector3(),new Vector3(),new Vector3()];
-    const samples=[[1,0,0],[0,1,0],[0,0,1],[.5,.5,0],[0,.5,.5],[.5,0,.5],[1/3,1/3,1/3]];
-    for(let i=0;i<source.index.count;i+=3){
-      const ids=[0,1,2].map(k=>source.index.getX(i+k));if(faces.has(ids.join(',')))continue;
-      ids.forEach((id,k)=>vertices[k].fromBufferAttribute(position,id));
-      for(const weights of samples){
-        point.set(0,0,0);let region=0;
-        weights.forEach((w,k)=>{point.addScaledVector(vertices[k],w);region+=armRegion.getX(ids[k])*w;});
-        assert.equal(shirtVisible(point,region),false,'discarded triangles cannot contain visible fabric');
-      }
-    }
-  }finally{geometry.dispose();root.userData.bodySkin.skeleton.dispose();}
 });
 
 test('local hand normal updates match a full normal rebuild across grip changes without visiting the rest of the body',()=>{

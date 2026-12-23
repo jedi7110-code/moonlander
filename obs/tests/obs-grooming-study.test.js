@@ -1,23 +1,20 @@
+import {SHOULDER} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {GroomingVisit,GROOMING_TURN_SECONDS} from '../src/obs/grooming-visit.js';
-import {headGeometry,MILO_HEAD_FORWARD} from '../src/obs/head.js';
+import {crewHead} from './support/head.js';
 import {createVanity,createGroomingTools,prepareGroomingMotion,sampleGrooming,TOOL_GRIP,VANITY,GROOMING_DURATION} from '../studies/milo/grooming-model.js';
 import {GROOMING_WALK} from '../src/obs/grooming.js';
 import {growthCycleAtDay,studyDate} from '../studies/milo/growth-model.js';
 
 await loadMiloBody(`data:application/json;base64,${(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64')}`);
-const bytes=await readFile(new URL('../public/assets/obs/head/LeePerrySmith.glb',import.meta.url));
-const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
 const makeMaterials=()=>new Proxy({},{get:(o,k)=>o[k]??=new THREE.MeshStandardMaterial()});
 function fixture(origin=new THREE.Vector3()){
-  const m=makeMaterials(),metals={shell:m.dark,alloy:m.metal},head=new THREE.Group();head.scale.setScalar(.055);head.userData.faceForward=MILO_HEAD_FORWARD;
-  const face=new THREE.Mesh(headGeometry(gltf.scene.getObjectByName('LeePerrySmith').geometry,MILO_HEAD_FORWARD/.055),m.skin);face.name='Milo scanned head';head.add(face);
+  const m=makeMaterials(),metals={shell:m.dark,alloy:m.metal},head=crewHead();
   const root=createMilo(m,head),station=createVanity(m,metals);station.root.position.add(origin);
   const tools=createGroomingTools(root.userData.body,m,metals),motion=prepareGroomingMotion(root,station,tools,{origin});
   return{root,station,tools,motion};
@@ -88,7 +85,7 @@ test('tools stay in the palm throughout use and return to their charging docks',
       assert.ok(bend<.06,`wrist folds backwards at ${t.toFixed(2)}s: ${bend}`);
     }
     for(const rig of root.userData.arms){
-      if(!state.moving)assert.ok(rig.arm.position.distanceTo(new THREE.Vector3(rig.side*.207,1.488,0))<1e-8,`shoulder remains attached at ${t}: ${rig.arm.position.toArray()}`);
+      if(!state.moving)assert.ok(rig.arm.position.distanceTo(new THREE.Vector3(rig.side*SHOULDER.x,SHOULDER.y,0))<1e-8,`shoulder remains attached at ${t}: ${rig.arm.position.toArray()}`);
       for(const joint of [rig.arm,rig.elbow,rig.hand])assert.ok(joint.quaternion.toArray().every(Number.isFinite));
     }
     if(state.phase==='leave')for(const id of ['clipper','shaver']){

@@ -1,5 +1,7 @@
 # 連続した人物メッシュ
 
+> 2026-12-23：顔、体、髪、ヒゲを作り直しました。作り方と今の決まりは [studies/crew-figures](../crew-figures/README.md) にあります。下の記録のうち、旧頭部（`hair.js`、`hair-groom.js`、`crop-hairline.js`、提供モデルの髪、髪型A〜D）についての部分は、当時の記録です。
+
 ## マイロ・スタディー
 
 ### 歩き方（2026-11-13・本編に組み込み済み）
@@ -83,7 +85,7 @@ DAY 15の髪は以前採用した「提供モデル」の元の形・長さで�
 
 ストロークの参考: [Wahlの上向きの刈り方](https://wahlusa.com/how-to/haircutting/haircuts-101/upward-rocking-motion)、[Braunのシェーバーの当て方](https://us.braun.com/en-us/male-grooming-tips/face-shaving/get-close-shave)。動作は手付けのスタディで、モーションキャプチャーではありません。
 
-検証: `node --test tests/obs-grooming-study.test.js tests/obs-growth-study.test.js tests/obs-hair.test.js studies/milo/toon-style.test.js`。
+検証: `node --test tests/obs-grooming-study.test.js tests/obs-growth-study.test.js studies/milo/toon-style.test.js`。
 
 ### 奥部屋の作業スタディ（2026-09-24）
 
@@ -188,7 +190,9 @@ node --test tests/obs-mocap-study.test.js
 
 この書き出しスクリプトは、このBVHの骨名・Z上方向・直進区間専用です。別クリップ用の汎用変換ではありません。ユーザーの承認によりOBSへ採用していますが、参照ファイルの利用・再配布条件の確認は別途必要です。
 
-### 人体メッシュ
+### 人体メッシュ（2026-12-23より前の作り方）
+
+今の体は `studies/crew-figures/body.py` が書き出します。下のコマンドを実行すると、今の `body.json` を昔の体で上書きしてしまいます。記録として残しています。
 
 ```sh
 node studies/milo/build-body.mjs /path/to/FinalBaseMesh.obj public/assets/obs/milo/body.json
@@ -204,7 +208,7 @@ node studies/milo/build-body.mjs /path/to/FinalBaseMesh.obj public/assets/obs/mi
 
 手首は手の向きを90度合わせる際の線形スキニングで断面が潰れないよう、実際の「手のひらを内向きにした姿勢」で厚みを成形してから逆変換しています。左右それぞれ2個の補助関節で手の回転を段階的に伝え、大きく返したときの潰れも抑えます。前腕から手の付け根へ滑らかに太さをつなぎ、静止・歩行・梯子・着席・飲食時にも断面が薄い帯にならないことを検証します。
 
-顔、髪、ブーツ、小物、既存の動作制御は維持。上着は半袖・丸首のTシャツです。胸の凹凸をならして胴にゆとりを持たせ、袖も腕から少し浮かせた輪郭にしています。襟と袖口には細い縁を描画します。服とズボンの色は連続した表面に描画し、動作中も同じウェイトで変形します。ズボンは人体への単純な膨張ではなく、腰・太腿・膝・ふくらはぎのゆとりを定義した断面へ成形します。股まわりの人体の凹凸をならし、膝を絞らない作業ズボンに変更。広げた股まわりはウェイトも隣接頂点へならし、片脚を上げた際の引きつりを抑えます。ポケットは広げた太腿に合わせて外側へ移動しています。
+顔、髪、ブーツ、小物、既存の動作制御は維持。服は体に描いた模様ではなく、裸の体の上に着せた別の布です。作り方と注意は [studies/clothes/README.md](../clothes/README.md) にあります。
 
 `loadMiloBody()` が表示データを読み込み、`attachMiloBody()` が従来の関節グループに骨を接続します。独立した旧人体パーツは非表示です。非ブラウザの既存動作テストは、アセットを読み込まない場合に従来の形状を使います。実アセットを使う検証を別途必ず実行してください。
 

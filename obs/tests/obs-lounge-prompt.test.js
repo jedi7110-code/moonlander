@@ -46,7 +46,7 @@ test('the invitation follows the head and stays above it at desktop and mobile s
 
 test('projection tracks the actual seated head through pan, zoom and aspect changes',()=>{
   const view=Object.create(ObservationView.prototype),milo=new Group(),body=new Group(),head=new Group();
-  milo.add(body);body.add(head);milo.userData.head=head;head.position.set(0,1.637,-.009);head.scale.setScalar(.055);
+  milo.add(body);body.add(head);milo.userData.head=head;head.position.set(0,1.649,-.009);head.scale.setScalar(.055);
   body.position.y=-.45;milo.position.set(5,4,.8);
   view.milo=milo;view.camera=new PerspectiveCamera(24,2,.1,150);
   for(const [width,height]of [[1440,720],[390,524]])for(const fov of [8,24])for(const pan of [-3,0,3]){

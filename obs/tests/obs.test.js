@@ -3,70 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {CrewMotion,Supplies,CatRoutine,FLOORS,currentAction} from '../src/obs/state.js';
 import {Brain} from '../../js/obs/brain.js?v=15';
-import {MeshStandardMaterial,Mesh,Raycaster,Box3,Vector3} from 'three';
+import {MeshStandardMaterial,Raycaster,Box3,Vector3} from 'three';
 import {CAT_BOWL,CAT_PORT,LOUNGE_SEAT,getStation} from '../src/obs/layout.js';
 import {positionX,createAccessLadder,createLoungeTable,HABITAT_VIEW} from '../src/obs/ship.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {StationFeedback,SIGNAL_COLORS} from '../src/obs/feedback.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {headGeometry,createMiloEye,MILO_EYE_OPENINGS,MILO_HEAD_FORWARD} from '../src/obs/head.js';
-
-test('Milo head advances without moving the collar or changing facial proportions',async()=>{
-  const bytes=await readFile(new URL('../public/assets/obs/head/LeePerrySmith.glb',import.meta.url));
-  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-  const source=gltf.scene.getObjectByName('LeePerrySmith').geometry;
-  const before=headGeometry(source),after=headGeometry(source,MILO_HEAD_FORWARD/.055);
-  const a=before.attributes.position,b=after.attributes.position;
-  for(let i=0;i<a.count;i++){
-    assert.equal(b.getX(i),a.getX(i));assert.equal(b.getY(i),a.getY(i));
-    const dz=b.getZ(i)-a.getZ(i);
-    if(a.getY(i)<=-1.25)assert.equal(dz,0,'collar remains anchored');
-    if(a.getY(i)>=.55||(a.getY(i)>=-.55&&a.getZ(i)>=1.6))assert.ok(Math.abs(dz*.055-.025)<1e-7,'skull and face move forward 2.5 cm');
-    assert.ok(dz>=-1e-7&&dz<=MILO_HEAD_FORWARD/.055+1e-6,'neck transitions without overshoot');
-  }
-  assert.ok(after.attributes.normal.array.every(Number.isFinite));
-  before.dispose();after.dispose();
-});
-
-test('Milo eye openings follow the marked inner corners and relaxed lids',()=>{
-  const [left,right]=MILO_EYE_OPENINGS;
-  assert.ok(left.x>-.77&&left.x<-.70&&right.x>.48&&right.x<.55,'both eyes move towards the nose');
-  assert.ok(Math.abs((left.x+right.x)/2+.11)<1e-6,'eyes stay centered around the scanned face midline');
-  assert.ok(left.x+left.halfWidth>-.49&&right.x-right.halfWidth<.27,'inner corners reach the original lid corners');
-  for(const eye of MILO_EYE_OPENINGS)assert.ok(eye.halfHeight<.095&&eye.halfWidth<.28,'lids no longer expose a wide round eyeball');
-});
-
-test('Milo eye surfaces meet the scanned eyelids without holes from oblique views',async()=>{
-  const bytes=await readFile(new URL('../public/assets/obs/head/LeePerrySmith.glb',import.meta.url));
-  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-  const source=gltf.scene.getObjectByName('LeePerrySmith').geometry,scan=new Mesh(source,new MeshStandardMaterial());
-  const ray=new Raycaster(),point=new Vector3();
-  const openings=MILO_EYE_OPENINGS,eyes=openings.map(opening=>createMiloEye(source,opening));
-  for(const [index,eye]of eyes.entries()){
-    const {x,y}=openings[index],p=eye.geometry.attributes.position;
-    assert.ok(eye.material.isMeshPhysicalMaterial&&eye.material.clearcoat===1,'eyes retain a wet corneal layer');
-    assert.equal(eye.material.envMap,eyes[0].material.envMap,'both eyes share the same studio reflection');
-    const reflection=eye.material.envMap.image.data;
-    assert.ok(reflection.every(Number.isFinite),'HDR corneal reflection is finite');
-    assert.ok(reflection.some(value=>value>1),'studio reflection retains bright HDR light sources');
-    for(let i=1+15*128;i<1+16*128;i++){
-      point.fromBufferAttribute(p,i);ray.set(new Vector3(point.x,point.y,4),new Vector3(0,0,-1));
-      assert.ok(Math.abs(ray.intersectObject(scan)[0].point.z-point.z)<1e-5,'eye border meets the actual lid depth');
-    }
-    assert.ok(p.getZ(0)>1.88,'eye is no longer recessed deep inside the socket');
-    for(const yaw of [-1.2,-.7,0,.7,1.2])for(const triangle of [0,128+7*256,128+7*256+64,128+7*256+128,128+14*256+192]){
-      point.set(0,0,0);
-      for(let corner=0;corner<3;corner++)point.add(new Vector3().fromBufferAttribute(p,eye.geometry.index.getX(triangle*3+corner)));
-      point.divideScalar(3);const direction=new Vector3(Math.sin(yaw),.15,Math.cos(yaw)).normalize();
-      ray.set(point.clone().addScaledVector(direction,4),direction.negate());
-      const hits=ray.intersectObjects([scan,...eyes]).filter(hit=>hit.object!==scan||hit.point.z<=1.4||!openings.some(({x:cx,y:cy,halfWidth,halfHeight})=>((hit.point.x-cx)/halfWidth)**2+((hit.point.y-cy)/halfHeight)**2<1));
-      assert.ok(hits.length&&hits[0].distance<4.002,'side views hit the eye or eyelid, never the interior of the head');
-    }
-    const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};
-    eye.material.onBeforeCompile(shader);assert.deepEqual(shader.uniforms.eyeCenter.value.toArray(),[x,y]);
-    assert.match(shader.fragmentShader,/irisTone/);assert.match(shader.fragmentShader,/pupil/);assert.doesNotMatch(shader.fragmentShader,/discard/);
-  }
-});
 
 function advance(actor,seconds){for(let i=0;i<seconds*60;i++)actor.update(1/60);}
 test('the lounge table clears the seat and its props rest on the top without a gap',()=>{
@@ -126,56 +67,6 @@ test('the ladder extends through the roof toward the axis, not below the floor, 
   assert.equal(FLOORS.length,3);
   ladder.traverse(mesh=>mesh.geometry?.dispose());material.dispose();
 });
-test('the scanned head retains its face, normals and UVs after the shoulder crop',async()=>{
-  const bytes=await readFile(new URL('../public/assets/obs/head/LeePerrySmith.glb',import.meta.url));
-  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
-  const source=gltf.scene.getObjectByName('LeePerrySmith').geometry,geometry=headGeometry(source);
-  assert.ok(Math.abs(geometry.boundingBox.min.y+1.95)<1e-6);assert.ok(geometry.boundingBox.max.y>3.9);
-  assert.ok(geometry.attributes.position.count>20000);assert.ok(source.index);
-  for(const name of ['position','normal','uv'])for(const number of geometry.attributes[name].array)assert.ok(Number.isFinite(number));
-  assert.equal(geometry.attributes.normal.count,geometry.attributes.position.count);
-  assert.equal(geometry.attributes.uv.count,geometry.attributes.position.count);
-  let output=0,napeVertices=0;
-  const original=source.attributes.position,indices=source.index.array,reshaped=geometry.attributes.position,normals=geometry.attributes.normal;
-  for(let i=0;i<indices.length;i+=3){
-    const triangle=[indices[i],indices[i+1],indices[i+2]];if(triangle.some(v=>original.getY(v)<-1.05))continue;
-    for(const vertex of triangle){
-      const y=original.getY(vertex),z=original.getZ(vertex);
-      if(y>=.85||z>=1.6){
-        for(const axis of ['X','Y','Z'])assert.equal(reshaped['get'+axis](output),original['get'+axis](vertex),'the face and upper skull stay unchanged');
-        for(const axis of ['X','Y','Z'])assert.equal(normals['get'+axis](output),source.attributes.normal['get'+axis](vertex));
-      }else assert.ok(Math.abs(Math.hypot(normals.getX(output),normals.getY(output),normals.getZ(output))-1)<1e-5);
-      if(y>0&&y<.65&&z<-.5){assert.ok(reshaped.getZ(output)>z+.009,'the gentler taper continues above the old nape bulge');napeVertices++;}
-      for(const axis of ['X','Y'])assert.equal(geometry.attributes.uv['get'+axis](output),source.attributes.uv['get'+axis](vertex));
-      output++;
-    }
-  }
-  assert.ok(napeVertices>50);
-  for(const height of [-1.05,-1.1625]){
-    const ring=[];
-    for(let i=0;i<reshaped.count;i++)if(Math.abs(reshaped.getY(i)-height)<.02)ring.push(i);
-    const width=(Math.max(...ring.map(i=>reshaped.getX(i)))-Math.min(...ring.map(i=>reshaped.getX(i))))*.055;
-    const depth=(Math.max(...ring.map(i=>reshaped.getZ(i)))-Math.min(...ring.map(i=>reshaped.getZ(i))))*.055;
-    assert.ok(width>.11&&depth>.10,`the adult neck must retain width and depth at ${height}: ${width}, ${depth}`);
-    assert.ok(width<.17&&depth<.16,'the neck must not become broader than the jaw');
-    assert.ok(Math.max(...ring.map(i=>reshaped.getZ(i)))>1.30,'front of the neck retains thickness below the jaw');
-  }
-  const lower=[];for(let i=0;i<reshaped.count;i++)if(reshaped.getY(i)<-1.949)lower.push(i);
-  assert.ok(lower.length>20);
-  assert.ok(Math.max(...lower.map(i=>Math.abs(reshaped.getX(i))))<1.35,'neck stays inside the single shirt surface without a flared overlay');
-  assert.ok(Math.min(...lower.map(i=>reshaped.getZ(i)))>-1.23);
-  assert.ok(Math.max(...lower.map(i=>reshaped.getZ(i)))<1.43);
-  // The only lower-neck boundary is tucked inside the collar. No loose edges
-  // may remain at the old jaw crop or between the extension's rows.
-  const edges=new Map(),key=v=>[reshaped.getX(v),reshaped.getY(v),reshaped.getZ(v)].map(n=>Math.round(n*1e4)).join(',');
-  for(let i=0;i<reshaped.count;i+=3)for(let j=0;j<3;j++){
-    const a=i+j,b=i+(j+1)%3,k=[key(a),key(b)].sort().join('|');
-    if(key(a)===key(b))continue;
-    const entry=edges.get(k)||{count:0,y:(reshaped.getY(a)+reshaped.getY(b))/2};entry.count++;edges.set(k,entry);
-  }
-  assert.equal([...edges.values()].filter(e=>e.count===1&&e.y>-1.94&&e.y<-.95).length,0,'the scan-to-neck extension cannot have saw-toothed open edges');
-  geometry.dispose();gltf.scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
-});
 test('crew walks to ladder, changes decks, and invokes arrival once',()=>{
   const actor=new CrewMotion({floor:1,x:600});let calls=0;
   actor.goTo({floor:0,x:900},()=>calls++);advance(actor,20);
@@ -226,7 +117,7 @@ test('character limb surfaces face outwards and transforms stay finite',()=>{
 });
 test('Milo has adult limb proportions and grounded boots when standing or sitting',()=>{
   const material=new MeshStandardMaterial(),milo=createMilo(new Proxy({},{get:()=>material}));
-  for(const {arm}of milo.userData.arms)assert.ok(Math.abs(arm.position.x)>.19&&Math.abs(arm.position.x)<.23);
+  for(const {arm}of milo.userData.arms)assert.ok(Math.abs(arm.position.x)>.17&&Math.abs(arm.position.x)<.20);
   for(const {leg}of milo.userData.legs)assert.ok(leg.position.y>.95&&leg.position.y<1.01);
   for(const action of [null,'console','lounge']){
     animateMilo(milo,{action,moving:false,climbing:false,time:0,facing:1});milo.updateMatrixWorld(true);

@@ -1,10 +1,11 @@
+import {SHOULDER} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Box3,MeshStandardMaterial,Vector3} from 'three';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
-import {BIKE,GYM_LEFT_SIDE,createGym} from '../src/obs/gym.js';
+import {BIKE,GYM_LEFT_SIDE,createGym,cyclingFootPosition} from '../src/obs/gym.js';
 import {sampleGymTransfer} from '../src/obs/gym-pose.js';
 import {GymVisit,GYM_TURN_SECONDS,GYM_DISMOUNT_SECONDS} from '../src/obs/gym-visit.js';
 import {applyGymStudy,GYM_STUDY_DURATION,sampleGymStudyTime,sampleLeftStep,STUDY_LEFT_SIDE} from '../studies/milo/gym-study.js';
@@ -101,9 +102,9 @@ test('shared study maintains continuous joints and contacts during both transfer
     previous=positions;
     const sample=sampleLeftStep(time);
     const leftHand=root.userData.arms.find(a=>a.side===STUDY_LEFT_SIDE);
-    if(time<=1)assert.equal(sample.leftGrip,0,'left hand waits for the left foot');
-    if(time>1&&time<5.8)assert(sample.leftGrip>0&&sample.leftGrip<1);
-    const shoulder=new Vector3(.207,1.488,0).applyMatrix4(root.userData.chest.matrix);
+    if(time<=1)assert.equal(sample.leftGrip,0,'left hand waits until the right one holds');
+    if(time>1&&time<3.5)assert(sample.leftGrip>0&&sample.leftGrip<1);
+    const shoulder=new Vector3(SHOULDER.x,SHOULDER.y,0).applyMatrix4(root.userData.chest.matrix);
     assert(leftHand.arm.position.distanceTo(shoulder)<1e-8,'shoulder follows the torso without stretching');
     if(time>=4.2&&time<=6){
       assert(root.userData.body.position.x>=-.32,'pelvis shifts towards the bike');
@@ -112,10 +113,10 @@ test('shared study maintains continuous joints and contacts during both transfer
       const hip=root.userData.body.localToWorld(right.leg.position.clone());
       assert(hip.z<sole(right).z-.09,'right leg inclines towards the bike over its planted foot');
     }
-    if(time>=5.8){
+    if(time>=3.5){
       assert.equal(sample.leftGrip,1);
       const palm=leftHand.hand.localToWorld(new Vector3(0,-.045,.007));
-      assert(palm.distanceTo(new Vector3(BIKE.gripZ,BIKE.gripY,BIKE.depth-.14))<1e-5,'left palm reaches the bar with the foot');
+      assert(palm.distanceTo(new Vector3(BIKE.gripZ,BIKE.gripY,BIKE.depth-.14))<1e-5,'left palm is on the bar before the knee passes under the arm');
     }
     for(const rig of root.userData.legs){
       const p=new Vector3(-.48+rig.side*.1,.107,.013).lerp(rig.side===STUDY_LEFT_SIDE?sample.left:sample.right,sample.grip);
@@ -136,7 +137,7 @@ test('shared study maintains continuous joints and contacts during both transfer
         const uprightBack=.76-(Math.min(1.19,bounds.max.y)-.18)*.05/1.01-.031;
         assert(bounds.max.x+.02<uprightBack,`toe clears handlebar uprights by 2cm during both transfers at ${displayTime}`);
       }
-      if(time>=9.4)assert(Math.abs(actual.y-(BIKE.crankY+.0175))<1e-5,'both soles rest on their steps');
+      if(time>=9.4)assert(Math.abs(actual.y-(cyclingFootPosition(0,rig.side).y-.107))<1e-5,'both soles rest on their steps');
     }
     if(time>=9.4){
       const pelvis=root.userData.body.localToWorld(new Vector3(0,.988,0));

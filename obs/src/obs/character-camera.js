@@ -19,7 +19,7 @@ export function createCharacterLookRigs(view){
   head.traverse(mesh=>{if(mesh.name==='Fitted Milo eye surface')eyes.push(mesh);});
   const miloEye=new Vector3();
   for(const mesh of eyes)miloEye.add(head.worldToLocal(mesh.localToWorld(new Vector3().fromBufferAttribute(mesh.geometry.attributes.position,0))));
-  if(eyes.length)miloEye.divideScalar(eyes.length);else miloEye.set(-.11,1.69,2.55);
+  if(eyes.length)miloEye.divideScalar(eyes.length);else miloEye.set(0,1.55,2.4);
   const skull=lucy.getObjectByName('Bone004');let pupils;
   lucy.traverse(mesh=>{if(mesh.isSkinnedMesh&&mesh.material?.name==='Pupils and eye margin')pupils=mesh;});
   pupils.updateWorldMatrix(true,false);pupils.skeleton.update();

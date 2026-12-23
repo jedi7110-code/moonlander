@@ -35,7 +35,7 @@ export function attachMiloBioSensor(root){
   const left=arms.find(rig=>rig.side===1),parent=skin?.skeleton.bones.find(bone=>bone.name==='Milo skin R_wrist2')?.parent??left.hand;
   const previous=left.hand.quaternion.clone();left.hand.rotation.set(0,Math.PI/2,0);root.userData.updateWristTwists?.();
   const group=new THREE.Group();group.name='Milo left wrist bio sensor';parent.add(group);
-  group.position.set(skin ? .020 : 0,.004,skin ? -.013 : 0);group.rotation.y=skin?Math.PI/6:0;
+  group.position.set(skin ? .0175 : 0,.004,skin ? -.0037 : 0);group.rotation.y=skin?Math.PI/20:0;
   root.updateMatrixWorld(true);
   const radii=wristSections(skin,group,bandWidth,segments)??[0,1].map(()=>Array.from({length:segments},(_,i)=>1/Math.hypot(Math.cos(i/segments*Math.PI*2)/.029,Math.sin(i/segments*Math.PI*2)/.024)));
   const rubber=new THREE.MeshStandardMaterial({color:0x202927,roughness:.9,side:THREE.DoubleSide});

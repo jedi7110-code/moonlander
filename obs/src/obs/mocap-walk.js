@@ -1,11 +1,12 @@
+import {SHOULDER,ARM_HANG,NECK_Y} from './figure-size.js';
 import * as THREE from 'three';
-import {hingeAngles} from './gym.js';
+import {solveHingeLeg} from './leg-ik.js';
 import {relaxMiloHand} from './milo-hands.js';
 import miloWalkData from './milo-walk-cycle.json' with {type:'json'};
 export {miloWalkData};
 
-const down=new THREE.Vector3(0,-1,0),xAxis=new THREE.Vector3(1,0,0);
-const hipPivot=new THREE.Vector3(0,.970,0),neckPivot=new THREE.Vector3(0,1.607,0);
+const down=new THREE.Vector3(0,-1,0),xAxis=new THREE.Vector3(1,0,0),yAxis=new THREE.Vector3(0,1,0);
+const hipPivot=new THREE.Vector3(0,.970,0),neckPivot=new THREE.Vector3(0,NECK_Y,0);
 const support=[[-.04,-.107,-.09],[.04,-.107,-.09],[-.055,-.107,.105],[.055,-.107,.105],[-.02,-.107,.175],[.02,-.107,.175]];
 
 function soleSupport(boot){
@@ -37,15 +38,6 @@ function orientation(across,vertical){
   const y=vertical.clone().normalize(),x=across.clone().addScaledVector(y,-across.dot(y)).normalize(),z=new THREE.Vector3().crossVectors(x,y);
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));
 }
-function solveLeg(leg,knee,boot,target,pole){
-  const d=target.clone().sub(leg.position),length=d.length(),axis=d.clone().normalize();
-  const upper=knee.position.length(),lower=boot.position.length(),angle=-hingeAngles(-length,0,upper,lower).upper;
-  const bend=pole.clone().sub(leg.position);bend.addScaledVector(axis,-bend.dot(axis)).normalize();
-  const joint=leg.position.clone().addScaledVector(axis,Math.cos(angle)*upper).addScaledVector(bend,Math.sin(angle)*upper);
-  leg.quaternion.setFromUnitVectors(knee.position.clone().normalize(),joint.clone().sub(leg.position).normalize());
-  const lowerWorld=new THREE.Quaternion().setFromUnitVectors(boot.position.clone().normalize(),target.clone().sub(joint).normalize());
-  knee.quaternion.copy(leg.quaternion).invert().multiply(lowerWorld);
-}
 
 // `stride` scales how far the feet reach ahead of and behind the hips: a
 // walk driven with stride s covers s cycle distances per cycle without the
@@ -59,6 +51,11 @@ export function applyMocapWalk(root,data,time,stride=1){
   applyMocapSample(root,data,p);
 }
 
+// STANCE_REACH: hip to ankle of a leg bent by 11 degrees. CARRIED: how much higher than in the recording the
+// hips go at most. SOFT: how gradually one leg takes over from the other (m).
+const STANCE_REACH=.8545,CARRIED=.028,SOFT=.004;
+const WALK_GAZE=.05,KNEE_AHEAD=new THREE.Vector3(0,0,.16);
+const at0=(frame,data,name)=>new THREE.Vector3().fromArray(frame,data.names.indexOf(name)*3);
 // Mean direction of each arm segment over the cycle (the swing is scaled about it).
 const armMeans=new WeakMap();
 function meanArms(data){
@@ -72,6 +69,9 @@ function meanArms(data){
     }
     result[prefix]={upper:upper.normalize(),lower:lower.normalize()};
   }
+  // How far the recorded neck bone leans on average: a neck does, under a head that is held level.
+  const neckBone=new THREE.Vector3();for(const frame of data.frames)neckBone.add(at0(frame,data,'Head').sub(at0(frame,data,'Neck')).normalize());
+  result.nod=Math.atan2(neckBone.z,neckBone.y);
   result.hipHeight=data.frames.reduce((sum,frame)=>sum+frame[data.names.indexOf('Hips')*3+1],0)/data.frames.length;
   armMeans.set(data,result);return result;
 }
@@ -95,6 +95,8 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
   const pelvis=orientation(p.RightUpLeg.clone().sub(p.LeftUpLeg),p.Spine.clone().sub(p.Hips));
   const torso=orientation(p.RightArm.clone().sub(p.LeftArm),p.Neck.clone().sub(p.Hips));
   const skull=orientation(p.RightArm.clone().sub(p.LeftArm),p.Head.clone().sub(p.Neck));
+  // Level, the eyes on the way a few metres ahead.
+  skull.multiply(new THREE.Quaternion().setFromAxisAngle(xAxis,WALK_GAZE-meanArms(data).nod));
   if(!plain){for(const q of [pelvis,torso])q.copy(upright.clone().slerp(q,walk*sway));skull.copy(upright.clone().slerp(skull,walk));}
   const inversePelvis=pelvis.clone().invert(),hip=p.Hips.clone();
   hip.y+=.107-data.ankleHeight+.006;
@@ -102,6 +104,36 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
   if(bob!==1){const mean=meanArms(data).hipHeight+.107-data.ankleHeight+.006;hip.y=mean+(hip.y-mean)*bob;}
   if(walk!==1)hip.lerpVectors(hipPivot,hip,walk);
   hip.y+=lift;hip.x+=aside;
+  // The feet first: how high the hips are carried depends on where they stand.
+  const stood=new Map(),reaches=[];
+  for(const {leg,knee,boot,side} of legs){
+    const prefix=side<0?'Left':'Right',ankle=p[prefix+'Foot'],toe=p[prefix+'ToeBase'],placed=feet?.[prefix],raise=placed?placed.lift:1,roll=placed?placed.pitch??raise:1;
+    const forward=toe.clone().sub(ankle);if(placed?.turnout!==undefined)forward.x*=placed.turnout;forward.normalize();
+    const right=xAxis.clone().addScaledVector(forward,-forward.x).normalize();
+    const foot=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,new THREE.Vector3().crossVectors(forward,right),forward));
+    // The BVH toe offset slopes downward even in a flat-footed rest pose.
+    foot.multiply(new THREE.Quaternion().setFromAxisAngle(xAxis,Math.atan2(-1.39921,5.47975)));
+    if(roll!==1)foot.copy(upright.clone().slerp(foot,roll));
+    const bottom=Math.min(...soleSupport(boot).map(a=>new THREE.Vector3(...a).applyQuaternion(foot).y));
+    // How far the recorded foot is off the floor: at the ball, or, toes up, at the heel (an ankle over a
+    // foot set down on its heel is higher than over a flat one, and still the foot is down).
+    const toesUp=new THREE.Vector3(0,0,1).applyQuaternion(foot).y,heel=ankle.y-data.ankleHeight*Math.sqrt(1-toesUp**2)-.075*Math.max(0,toesUp);
+    const clearance=Math.max(0,Math.min(heel,toe.y-data.toeHeight)-.003)*raise;
+    const target=ankle.clone();target.y=.006+clearance-bottom;
+    if(placed){
+      // Standing, the ankle is exactly where the straight leg puts it (a few millimetres of error
+      // would bend the knee visibly): the standing rig's soles are 3 mm lower than the walk's.
+      // `turnout` is also how far the footfall is a walking one.
+      const rest=leg.position.clone().add(knee.position).add(boot.position);
+      target.x=placed.x;target.z=placed.z+rest.z*(1-(placed.turnout??1));target.y-=.003*(1-walk);
+    }
+    stood.set(side,{foot,target,placed});
+    const joint=leg.position.clone().sub(hipPivot).applyQuaternion(pelvis).add(hip),x=target.x-joint.x,z=target.z-joint.z;
+    reaches.push(target.y-joint.y+Math.sqrt(Math.max(.01,STANCE_REACH**2-x*x-z*z))+4*Math.max(0,clearance-.015));
+  }
+  // Nobody walks on bent knees: the leg he stands on carries the hips as high as it reaches, all but straight.
+  const rise=-SOFT*Math.log([CARRIED,...reaches].reduce((sum,v)=>sum+Math.exp(-v/SOFT),0));
+  hip.y+=Math.max(-.04,rise)*walk;
   body.quaternion.copy(pelvis);body.position.copy(hip).sub(hipPivot.clone().applyQuaternion(pelvis));
   chest.scale.set(1,1,1);chest.quaternion.copy(inversePelvis).multiply(torso);
   chest.position.copy(hipPivot).sub(hipPivot.clone().applyQuaternion(chest.quaternion));chest.updateMatrix();
@@ -112,38 +144,29 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
     let upperDirection=p[prefix+'ForeArm'].clone().sub(p[prefix+'Arm']).normalize(),lowerDirection=p[prefix+'Hand'].clone().sub(p[prefix+'ForeArm']).normalize();
     if(armSwing!==1){const mean=meanArms(data)[prefix];upperDirection=mean.upper.clone().lerp(upperDirection,armSwing).normalize();lowerDirection=mean.lower.clone().lerp(lowerDirection,armSwing).normalize();}
     const upper=new THREE.Quaternion().setFromUnitVectors(down,upperDirection),lower=new THREE.Quaternion().setFromUnitVectors(down,lowerDirection);
-    // Close the lateral opening in chest space without changing forward swing
-    // or the elbow's relative bend. Apply the same correction to both segments.
-    const direction=down.clone().applyQuaternion(upper).applyQuaternion(torso.clone().invert());
-    const correction=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1).applyQuaternion(torso),-.32*Math.atan2(direction.x,-direction.y));
-    upper.premultiply(correction);lower.premultiply(correction);
+    // The recorded walker held his elbows well out (20 to 40 degrees). Bring them in to the ten or so of
+    // an easy walk, in chest space and without touching the swing, and let the forearms hang under them.
+    const inChest=torso.clone().invert(),ahead=new THREE.Vector3(0,0,1).applyQuaternion(torso);
+    for(const [segment,keep]of [[upper,.34],[lower,.42]]){
+      const direction=down.clone().applyQuaternion(segment).applyQuaternion(inChest);
+      segment.premultiply(new THREE.Quaternion().setFromAxisAngle(ahead,(keep-1)*Math.atan2(direction.x,-direction.y)));
+    }
     if(walk!==1){
-      const rest=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.05,0,side*.025,'XYZ')),restLower=rest.clone().multiply(standElbow);
+      const rest=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.05,0,side*ARM_HANG,'XYZ')),restLower=rest.clone().multiply(standElbow);
       upper.copy(rest.slerp(upper,walk));lower.copy(restLower.slerp(lower,walk));
     }
-    arm.position.set(side*.207,1.488,0).applyMatrix4(chest.matrix);
-    arm.quaternion.copy(inversePelvis).multiply(upper);elbow.quaternion.copy(upper).invert().multiply(lower);
-    hand.rotation.set(0,side*Math.PI/2,0);
+    arm.position.set(side*SHOULDER.x,SHOULDER.y,0).applyMatrix4(chest.matrix);
+    // The recording gives points, not joints: roll the upper arm until the elbow,
+    // a hinge, bends the way the forearm goes. The hand goes along half
+    // the way: turned only at the forearm, the palms would face forward.
+    const bend=down.clone().applyQuaternion(lower).applyQuaternion(upper.clone().invert());
+    upper.multiply(new THREE.Quaternion().setFromAxisAngle(yAxis,Math.atan2(bend.x,bend.z)));
+    arm.quaternion.copy(inversePelvis).multiply(upper);elbow.rotation.set(-Math.atan2(Math.hypot(bend.x,bend.z),-bend.y),0,0);
+    hand.rotation.set(0,side*Math.PI/2,0);hand.quaternion.premultiply(upper.multiply(elbow.quaternion).invert().multiply(lower).slerp(upright,.5));
     relaxMiloHand({fingers,thumb,side});
   }
   for(const {leg,knee,boot,side} of legs){
-    const prefix=side<0?'Left':'Right',ankle=p[prefix+'Foot'],toe=p[prefix+'ToeBase'],placed=feet?.[prefix],raise=placed?placed.lift:1,roll=placed?placed.pitch??raise:1;
-    const forward=toe.clone().sub(ankle);if(placed?.turnout!==undefined)forward.x*=placed.turnout;forward.normalize();
-    const right=xAxis.clone().addScaledVector(forward,-forward.x).normalize();
-    const foot=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,new THREE.Vector3().crossVectors(forward,right),forward));
-    // The BVH toe offset slopes downward even in a flat-footed rest pose.
-    foot.multiply(new THREE.Quaternion().setFromAxisAngle(xAxis,Math.atan2(-1.39921,5.47975)));
-    if(roll!==1)foot.copy(upright.clone().slerp(foot,roll));
-    const bottom=Math.min(...soleSupport(boot).map(a=>new THREE.Vector3(...a).applyQuaternion(foot).y));
-    const clearance=Math.max(0,Math.min(ankle.y-data.ankleHeight,toe.y-data.toeHeight)-.003)*raise;
-    const target=ankle.clone();target.y=.006+clearance-bottom;
-    if(placed){
-      // Standing, the ankle is exactly where the straight leg puts it (a few millimetres of error
-      // would bend the knee visibly): the standing rig's soles are 3 mm lower than the walk's.
-      // `turnout` is also how far the footfall is a walking one.
-      const rest=leg.position.clone().add(knee.position).add(boot.position);
-      target.x=placed.x;target.z=placed.z+rest.z*(1-(placed.turnout??1));target.y-=.003*(1-walk);
-    }
+    const prefix=side<0?'Left':'Right',{foot,target,placed}=stood.get(side);
     target.sub(body.position).applyQuaternion(inversePelvis);
     const pole=p[prefix+'Leg'].clone();pole.y+=.107-data.ankleHeight+.006;
     if(placed){
@@ -153,7 +176,10 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
       pole.copy(hip).add(offset).lerp(new THREE.Vector3(side*.100,.535,.30),1-walk);
     }
     pole.sub(body.position).applyQuaternion(inversePelvis);
-    solveLeg(leg,knee,boot,target,pole);
+    // The recorded knee says which way it bends. Off a nearly straight leg that is a matter of millimetres:
+    // there it points ahead, a little out, and the thigh is not wrung by them.
+    const along=target.clone().sub(leg.position).normalize(),way=pole.sub(leg.position);way.addScaledVector(along,-way.dot(along));
+    solveHingeLeg({leg,knee,boot},target,way.add(KNEE_AHEAD));
     if(placed?.rest>0){leg.quaternion.slerp(upright,placed.rest);knee.quaternion.slerp(upright,placed.rest);}
     boot.quaternion.copy(pelvis).multiply(leg.quaternion).multiply(knee.quaternion).invert().multiply(foot);
   }

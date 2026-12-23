@@ -80,10 +80,9 @@ test('02 has laundry and clothes; 03 has food and household supplies',()=>{
         assert.equal(copy.children.length,worn.children.length);
         copy.children.forEach((mesh,i)=>{
           const original=worn.children[i];assert.equal(mesh.name,original.name);
-          assert.deepEqual(mesh.geometry.attributes.position.array,original.geometry.attributes.position.array,'identical boot shape, soles and laces');
-          assert.deepEqual(mesh.position.toArray(),original.position.toArray());
-          assert.deepEqual(mesh.scale.toArray(),original.scale.toArray());
-          assert.deepEqual(mesh.quaternion.toArray(),original.quaternion.toArray());
+          // (on his feet the uppers bend at the ankle and carry their place in their points)
+          const shape=o=>{o.updateMatrix();return o.geometry.clone().applyMatrix4(o.matrix).attributes.position.array;},a=shape(mesh),b=shape(original);
+          assert.equal(a.length,b.length);assert(a.every((v,k)=>Math.abs(v-b[k])<1e-6),'identical boot shape, soles and laces');
           assert.equal(mesh.material.color.getHex(),original.material.color.getHex());
         });
       }

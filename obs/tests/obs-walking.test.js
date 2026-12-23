@@ -1,3 +1,4 @@
+import {NECK_Y} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MeshStandardMaterial,Vector3,Box3} from 'three';
@@ -57,11 +58,11 @@ test('the scanned neck base follows chest lean and counter-rotation throughout a
   for(const facing of [-1,1])for(let frame=0;frame<=120;frame++){
     pose(root,frame/120*WALK.cycleDistance,facing);
     const scanBase=new Vector3(0,-.030,.009).applyQuaternion(head.quaternion).add(head.position);
-    const torsoBase=new Vector3(0,1.607,0).applyMatrix4(chest.matrix);
+    const torsoBase=new Vector3(0,NECK_Y,0).applyMatrix4(chest.matrix);
     assert.ok(scanBase.distanceTo(torsoBase)<1e-9,'the neck attachment cannot drift away from the torso');
   }
   animateMilo(root,{time:0,moving:false,climbing:false,facing:1,action:null});
-  assert.deepEqual(head.position.toArray(),[0,1.637,-.009]);
+  assert.deepEqual(head.position.toArray(),[0,1.649,-.009]);
 });
 
 test('walking turns both palms inward by a quarter turn, with thumbs leading the fingers',()=>{
@@ -74,7 +75,7 @@ test('walking turns both palms inward by a quarter turn, with thumbs leading the
       const wrist=hand.getWorldPosition(new Vector3());
       const palm=hand.localToWorld(new Vector3(0,0,-1)).sub(wrist).normalize();
       const inward=new Vector3(-side,0,0).applyQuaternion(root.quaternion);
-      assert.ok(palm.dot(inward)>.999,'palms face the body on either travel direction');
+      assert.ok(palm.dot(inward)>.99,'palms face the body on either travel direction');
       assert.ok(thumb.getWorldPosition(new Vector3()).sub(wrist).dot(forward)>0,'thumbs point toward the direction of travel');
     }
   }

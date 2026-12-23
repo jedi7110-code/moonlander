@@ -97,7 +97,7 @@ export function attachMiloWatch(root){
   const parent=skin?.skeleton.bones.find(b=>b.name==='Milo skin L_wrist2').parent??left.hand;
   const previous=left.hand.quaternion.clone();left.hand.rotation.set(0,-Math.PI/2,0);root.userData.updateWristTwists?.();
   const watch=new THREE.Group();watch.name='Milo left mechanical GMT watch';parent.add(watch);
-  watch.position.set(skin?-.020:0,.004,skin?-.013:0);watch.rotation.y=skin?-Math.PI/6:0;
+  watch.position.set(skin?-.0175:0,.004,skin?-.0037:0);watch.rotation.y=skin?-Math.PI/20:0;
   root.updateMatrixWorld(true);
   const radii=wristSections(skin,watch)??[0,1].map(()=>Array.from({length:segments},(_,i)=>1/Math.hypot(Math.cos(i/segments*Math.PI*2)/.029,Math.sin(i/segments*Math.PI*2)/.024)));
   const rubber=new THREE.MeshStandardMaterial({color:0x222829,roughness:.88,side:THREE.DoubleSide});

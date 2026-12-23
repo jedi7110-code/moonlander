@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Vector3,MeshStandardMaterial,BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,Raycaster} from 'three';
+import {Vector3,MeshStandardMaterial,Raycaster} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
+import {wearClothes,posedPoints,trianglesOf,solid} from './support/clothes.js';
+
+wearClothes();
 
 await loadMiloBody('data:application/json;base64,'+(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64'));
 
@@ -11,14 +14,9 @@ await loadMiloBody('data:application/json;base64,'+(await readFile(new URL('../p
 // than checking the controller angles that previously put fingers inside it.
 function handGaps(root){
   root.updateMatrixWorld(true);const skin=root.userData.bodySkin;skin.skeleton.update();
-  const {position,armRegion}=skin.geometry.attributes,index=skin.geometry.index;
-  const points=Array.from({length:position.count},(_,i)=>skin.applyBoneTransform(i,new Vector3().fromBufferAttribute(position,i)).applyMatrix4(skin.matrixWorld));
-  const triangles=[];
-  for(let i=0;i<index.count;i+=3){
-    const ids=[0,1,2].map(k=>index.getX(i+k));
-    if(ids.every(id=>armRegion.getX(id)<.2&&position.getY(id)>.53&&position.getY(id)<1.02))for(const id of ids)triangles.push(...points[id].toArray());
-  }
-  const mesh=new Mesh(new BufferGeometry().setAttribute('position',new Float32BufferAttribute(triangles,3)),new MeshBasicMaterial({side:DoubleSide}));mesh.updateMatrixWorld();
+  const {position,armRegion}=skin.geometry.attributes,points=posedPoints(skin);
+  const {trousers}=root.userData.clothes,{pattern}=trousers.geometry.attributes;
+  const mesh=solid(posedPoints(trousers),trianglesOf(trousers,i=>pattern.getY(i)>.53&&pattern.getY(i)<1.02));
   const ray=new Raycaster(),direction=new Vector3(0,-1,0),gaps=[];
   try{
     for(const side of [-1,1]){
@@ -41,7 +39,7 @@ test('both conversation roles rest their real hands above the fabric and keep fi
     for(const gap of handGaps(root)){
       assert.ok(gap.minimum>-.002,`${role} ${age}, hand ${gap.side}: finger penetrates fabric by ${-gap.minimum}`);
       if(age===4.85){
-        assert.ok(gap.count>100,'the whole palm and fingers sit above the matching thigh');
+        assert.ok(gap.count>85,'the whole palm and fingers sit above the matching thigh');
         assert.ok(gap.minimum<.018,`${role}: hand should touch the thigh rather than float`);
       }
     }

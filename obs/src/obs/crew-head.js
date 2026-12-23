@@ -1,0 +1,136 @@
+import {BufferAttribute,BufferGeometry,Color,Group,Mesh,MeshStandardMaterial,NoColorSpace,Quaternion,SRGBColorSpace,TextureLoader,Vector2,Vector3,MathUtils} from 'three';
+import {fleshLight} from './crew-skin.js';
+import {HEAD_AT,necklineGLSL} from './figure-size.js';
+import {createCrewEye} from './crew-eyes.js';
+import {createCrewHair} from './crew-hair.js';
+
+// Milo and Curtis from the collar up: heads sculpted from one real scan in studies/crew-figures.
+// Units are the scan's (1 = 55 mm); the group carries the scale.
+export const HEAD_SCALE=.055;
+// The scan is a larger man, and lies a little to one side: where a place on it went on the crew's heads
+// (settle in studies/crew-figures/scan.py). The creature's skull is made from the same scan.
+const SETTLED={size:.955,about:[-.11,-.95,.2]};
+const TYPES={u8:Uint8Array,u16:Uint16Array,u32:Uint32Array,i8:Int8Array,i16:Int16Array};
+export function parseCrewHead(buffer){
+  const view=new DataView(buffer);if(view.getUint32(0,true)!==0x57455243)throw new Error('Not a crew head');
+  const size=view.getUint32(4,true),info=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,8,size))),meshes={};
+  for(const [name,arrays]of Object.entries(info.meshes)){
+    const part=meshes[name]={};
+    for(const {name:key,size:k,count,type,low,step,at}of arrays){
+      const raw=new TYPES[type](buffer,8+size+at,count*k);
+      part[key]=low?Float32Array.from(raw,(v,i)=>v*step[i%k]+low[i%k]):raw;
+    }
+  }
+  return {...info,meshes};
+}
+export const cloneCrewHead=data=>({...data,meshes:Object.fromEntries(Object.entries(data.meshes).map(([k,part])=>[k,{...part}]))});
+
+// Head-local coordinates keep the nape mark attached during every head turn.
+// Mirror the projection axis, not the artwork: it reads normally from behind.
+export const MILO_NAPE_TATTOO={width:1.5,height:.30,centerY:-.62};
+export const NAPE_TATTOO_GLSL=`
+  vec2 napeUv=vec2(.5-vHeadPosition.x/${MILO_NAPE_TATTOO.width.toFixed(4)},.5+(vHeadPosition.y-(${MILO_NAPE_TATTOO.centerY.toFixed(4)}))/${MILO_NAPE_TATTOO.height.toFixed(4)});
+  float napeFrame=1.0-smoothstep(.96,1.0,max(abs(napeUv.x-.5),abs(napeUv.y-.5))*2.0);
+  float napeRear=1.0-smoothstep(-.35,-.10,vHeadPosition.z);
+  if(napeFrame*napeRear>0.001){
+    vec4 mark=texture2D(napeTattoo,vec2(.19,.32)+clamp(napeUv,0.0,1.0)*vec2(.62,.36));
+    float pigment=min(mark.r,min(mark.g,mark.b));
+    float red=clamp((mark.r-max(mark.g,mark.b))*2.5,0.0,1.0);
+    vec3 inkColor=diffuseColor.rgb*mix(vec3(.15,.19,.18),vec3(.80,.055,.035),red);
+    float ink=mark.a*(1.0-smoothstep(.40,.96,pigment))*napeFrame*napeRear*.88;
+    diffuseColor.rgb=mix(diffuseColor.rgb,inkColor,ink);
+  }
+`;
+const STUBBLE={milo:0x24170f,curtis:0x080605};
+function skinMaterial(who,{colour=null,normal=null,orm=null,nape=null}){
+  const material=new MeshStandardMaterial({color:0xffffff,map:colour,normalMap:normal,normalScale:new Vector2(.9,.9),roughnessMap:orm,aoMap:orm,roughness:orm?1:.6,metalness:0,envMapIntensity:.3});
+  const stubble={value:0},stubbleColour={value:new Color(STUBBLE[who])};
+  material.userData.stubble=stubble;material.clothPrint=nape; // (view.js sends it ahead with the other pictures)
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,{headHeight:{value:HEAD_AT[1]},stubble,stubbleColour,napeTattoo:{value:nape}});
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 headRestPosition;attribute float wet;uniform float headHeight;varying vec3 vHeadPosition;varying float vWet;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvHeadPosition=headRestPosition;vWet=wet;')
+      // Below the collar (NECKLINE in milo-body.js) the neck is drawn as if a little further off: the cloth lies over it.
+      .replace('#include <project_vertex>',`#include <project_vertex>
+      float underCollar=smoothstep(.0,.008,${necklineGLSL(`headRestPosition.x*${HEAD_SCALE}`,`headRestPosition.z*${HEAD_SCALE}-.009`)}+.002-(headRestPosition.y*${HEAD_SCALE}+headHeight));
+      if(underCollar>0.){vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-.030*underCollar,1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vHeadPosition;varying float vWet;uniform float stubble;uniform vec3 stubbleColour;uniform sampler2D napeTattoo;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      ${orm?`#ifdef USE_ROUGHNESSMAP
+      float whisker=texture2D(roughnessMap,vRoughnessMapUv).b;
+      diffuseColor.rgb=mix(diffuseColor.rgb,stubbleColour,clamp(whisker*smoothstep(0.,.30,stubble)*1.1+.50*smoothstep(.04,.24,whisker)*smoothstep(.10,.9,stubble),0.,.94));
+      #endif`:''}
+      ${nape?NAPE_TATTOO_GLSL:''}
+      // The wet rims of the lids
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${who==='milo'?'.34,.165,.13':'.15,.065,.050'}),vWet*.7);`)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,vWet);');
+    fleshLight(shader,who==='milo'?'vec3(.23,.13,.10)':'vec3(.18,.10,.07)');
+  };
+  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v4`;
+  return material;
+}
+
+function spread(at,values,count,k=3,scale=1){
+  const out=new Float32Array(count*k);
+  for(let i=0;i<at.length;i++)for(let j=0;j<k;j++)out[at[i]*k+j]=values[i*k+j]*scale;
+  return out;
+}
+export function crewHeadGeometry({meshes:{head}}){
+  const geometry=new BufferGeometry(),count=head.position.length/3,set=(name,a,n)=>geometry.setAttribute(name,new BufferAttribute(a,n));
+  set('position',head.position.slice(),3);set('normal',head.normal.slice(),3);set('uv',head.uv,2);set('wet',head.wet,1);
+  set('headRestPosition',head.position,3);geometry.setIndex(new BufferAttribute(head.index,1));
+  const shapes=['blink','jaw'];
+  geometry.morphTargetsRelative=true;
+  geometry.morphAttributes.position=shapes.map(s=>Object.assign(new BufferAttribute(spread(head[s+'At'],head[s],count),3),{name:s}));
+  geometry.morphAttributes.normal=shapes.map(s=>new BufferAttribute(spread(head[s+'At'],head[s+'Normal'],count,3,2),3));
+  geometry.computeBoundingBox();geometry.computeBoundingSphere();return geometry;
+}
+
+// textures: {colour,normal,orm,nape,straight,curly}; none in the Node tests.
+export function createCrewHead(data,textures={}){
+  const {who,eyes,forward,mouth,meshes}=data,group=new Group();group.name=who==='milo'?'Milo head':'Curtis head';group.scale.setScalar(HEAD_SCALE);
+  const face=new Mesh(crewHeadGeometry(data),skinMaterial(who,textures));face.name='Milo scanned head';face.castShadow=face.receiveShadow=true;group.add(face);
+  const plain=(name,part,morph,material)=>{
+    const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(part.position,3));g.setIndex(new BufferAttribute(part.index,1));
+    g.morphAttributes.position=[new BufferAttribute(part[morph],3)];g.morphTargetsRelative=true;g.computeVertexNormals();
+    const mesh=new Mesh(g,material);mesh.name=name;mesh.frustumCulled=false;group.add(mesh);return mesh;
+  };
+  const teeth=plain('Crew teeth',meshes.teeth,'jaw',new MeshStandardMaterial({color:0xb7a88e,roughness:.35}));teeth.visible=false;
+  const lashes=plain('Crew lashes',meshes.lashes,'blink',new MeshStandardMaterial({color:who==='milo'?0x140c07:0x050403,roughness:.9,side:2}));
+  const balls=eyes.map(eye=>{const mesh=createCrewEye(who,eye);group.add(mesh);return mesh;});
+  const {core,hair,beard}=createCrewHair(who,meshes,textures);for(const mesh of [core,hair,beard])if(mesh)group.add(mesh);
+  const state={blink:0,jaw:0,hair:0,beard:0},turn=new Quaternion(),x=new Vector3(1,0,0),y=new Vector3(0,1,0);
+  const user=group.userData;
+  user.who=who;user.faceForward=forward*HEAD_SCALE;user.mouth=new Vector3(...mouth).multiplyScalar(HEAD_SCALE);
+  user.scanSize=SETTLED.size;user.fromScan=p=>{const [x,y,z]=SETTLED.about;return p.set((p.x-x)*SETTLED.size,y+(p.y-y)*SETTLED.size,z+(p.z-z)*SETTLED.size+forward);};user.face=face;user.eyes=balls;
+  user.setMouthMotion=(open,chew)=>{const jaw=state.jaw=Math.min(1,open+chew*.28);face.morphTargetInfluences[1]=jaw;teeth.morphTargetInfluences[0]=jaw;teeth.visible=jaw>.02;};
+  // 0 open, 1 shut; a shut lid stays shut under a blink.
+  user.setBlink=value=>{if(value===state.blink)return;state.blink=value;face.morphTargetInfluences[0]=value;lashes.morphTargetInfluences[0]=value;};
+  // Radians to his left and up.
+  user.setGaze=(left,up)=>{for(const ball of balls)ball.quaternion.setFromAxisAngle(y,left).multiply(turn.setFromAxisAngle(x,-up));};
+  user.setGrowth=(hairLength,beardLength=hairLength)=>{
+    state.hair=MathUtils.clamp(hairLength,0,1);state.beard=MathUtils.clamp(beardLength,0,1);
+    if(hair.morphTargetInfluences)hair.morphTargetInfluences[0]=state.hair;
+    if(beard.morphTargetInfluences){beard.morphTargetInfluences[0]=state.beard;beard.visible=state.beard>.12;}
+    face.material.userData.stubble.value=state.beard;
+  };
+  user.growth=state;user.setGrowth(0,who==='milo'?0:1);
+  if(who!=='milo')user.setGrowth=()=>{}; // Curtis keeps his hair and his goatee as they are.
+  return group;
+}
+
+const files=new Map();
+export async function loadCrewHead(who,{base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,onProgress=()=>{}}={}){
+  const loader=new TextureLoader(),load=(name,colour)=>loader.loadAsync(base+name).then(texture=>{texture.flipY=true;texture.colorSpace=colour?SRGBColorSpace:NoColorSpace;texture.anisotropy=8;return texture;});
+  if(!files.has(who)){
+    const url=`${base}crew/${who}.bin`;
+    files.set(who,Promise.all([fetch(url).then(async response=>{
+      if(!response.ok)throw Object.assign(new Error('A crew head could not be loaded'),{assetName:`${who}.bin`,status:response.status});
+      return parseCrewHead(await response.arrayBuffer());
+    }),load(`crew/${who}-colour.webp`,true),load(`crew/${who}-normal.webp`),load(`crew/${who}-orm.webp`),load('crew/hair-straight.webp'),who==='milo'?load('head/tattoo-naval-barcode.webp'):load('crew/hair-curly.webp')]));
+    files.get(who).catch(()=>files.delete(who));
+  }
+  const [data,colour,normal,orm,straight,other]=await files.get(who);onProgress(.7);
+  const head=createCrewHead(data,{colour,normal,orm,straight,...(who==='milo'?{nape:other}:{curly:other})});onProgress(1);
+  return head;
+}

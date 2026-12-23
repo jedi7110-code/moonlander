@@ -5,7 +5,7 @@ import {Group,MeshStandardMaterial,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {BunkVisit} from '../src/obs/bunk-visit.js';
-import {BED_ENTRY_SECONDS} from '../src/obs/bed-entry.js';
+import {BED_ENTRY_SECONDS,BED_FOLLOW} from '../src/obs/bed-entry.js';
 import {MED_BED,medicalDuration} from '../src/obs/medical.js';
 import {cloneMiloSkinGeometry} from '../src/obs/milo-elbow.js';
 import {setTabletHandFit} from '../src/obs/tablet-pose.js';
@@ -25,7 +25,7 @@ for(const kind of ['bunk','medical'])test(`OBS ${kind}: left foot leads on a tra
     animateMilo(root,{action:kind,moving:false,time:0,actionTime:start+age,actionDuration:medicalDuration(),bunkVisit:kind==='bunk'?visit:null});
     cabin.updateMatrixWorld(true);return points(root);
   };
-  const initial=pose(0),mid=pose(BED_ENTRY_SECONDS*.40);
+  const initial=pose(0),mid=pose(BED_ENTRY_SECONDS*BED_FOLLOW);
   const right=root.userData.legs.findIndex(r=>r.side===-1),left=1-right;
   assert.ok(mid[right].distanceTo(initial[right])<1e-8,'the following foot stays planted in cabin coordinates');
   assert.ok(mid[left].y>initial[left].y+.5,'anatomical left reaches the mattress first');

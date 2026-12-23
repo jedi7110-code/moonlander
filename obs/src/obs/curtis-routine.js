@@ -6,14 +6,14 @@ import {angleDelta,turnSeconds} from './heading.js';
 import {CABIN_FLOOR_Y as FLOORS,CABIN_AISLE,LOUNGE_TABLE,LOUNGE_ACCESS,getStation,ladderApproachDepth} from './layout.js';
 import {crewWalkway} from './cabin-walkway.js';
 import {crewLadderPath,ladderPathsConflict} from './ladder-traffic.js';
-import {CREW_WALK_SPEED} from './pace.js';
+import {CREW_WALK_SPEED,LADDER_LANDING} from './pace.js';
 import {CURTIS_CAT} from './curtis-cat-encounter.js';
 import {CURTIS_COFFEE} from './curtis-coffee.js';
 import {loungeWorldPose} from './lounge-conversation.js';
 
 export const CURTIS_TIMING={first:[90,150],between:[180,360],prepareAhead:35};
 export const CURTIS_WALK_SPEED=CREW_WALK_SPEED*.022;
-export const CURTIS={top:13.4,seatX:6.05,coffeeX:10.085,roomX:-1.88,roomZ:-4.37};
+export const CURTIS={top:13.4,seatX:6.05,coffeeX:10.085,coffeeZ:-.50,roomX:-1.88,roomZ:-4.37};
 const CURTIS_LOUNGE_PASSAGE=Object.freeze({floor:1,x:CURTIS.seatX,
   halfWidth:(getStation('lounge').x-700)*.022+LOUNGE_ACCESS.sideX-CURTIS.seatX,depth:1.35});
 export const CURTIS_LADDER_TRAFFIC=Object.freeze({waitX:2.2,crewWaitX:2.85,clearX:2.1,mergeX:1.75,bridgeX:.85,passZ:2.18});
@@ -57,6 +57,18 @@ const segmentDistance=(q,a,b)=>{
   return Math.hypot(q.x-a.x-ax*u,q.z-a.z-az*u);
 };
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+// How far up or down the ladder he is (0-1): on and off it at a pace at which the
+// hands can change rungs, a steady climb between, and .5 s from one to the other.
+export function curtisClimbProgress(age,duration,height){
+  const on=LADDER_LANDING.height,slow=.19,change=.5,seconds=on/slow,steady=(height-2*on-slow*change)/(duration-2*seconds-change);
+  if(!(steady>slow))return smooth(age/duration);
+  const from=t=>{
+    if(t<seconds)return slow*t;
+    const x=Math.min(1,(t-seconds)/change);
+    return on+slow*(t-seconds)+(steady-slow)*(change*(x*x*x-x*x*x*x/2)+Math.max(0,t-seconds-change));
+  };
+  return Math.max(0,Math.min(1,age<duration/2?from(age)/height:1-from(duration-age)/height));
+}
 // Where a walk step really sets off when the walk reaches it at `at`: its own start while `at` is
 // on the step (the way of the whole step, also when little of it is left), otherwise `at` (a
 // stopping step ends off the way the schedule goes on: its heading and length are both from there).
@@ -410,7 +422,7 @@ export class CurtisRoutine {
   }
   coffee(){
     this.aisleTo(CURTIS.coffeeX,1);
-    this.walk(CURTIS.coffeeX,FLOORS[1],-.38);
+    this.walk(CURTIS.coffeeX,FLOORS[1],CURTIS.coffeeZ);
     this.hold('coffee',CURTIS_COFFEE.duration,{yaw:Math.PI});
     this.walk(CURTIS.coffeeX,FLOORS[1],CABIN_AISLE.crewZ);
   }
@@ -706,7 +718,7 @@ export class CurtisRoutine {
     const before={...this.position};this.age=Math.min(s.duration,this.age+dt);
     let u=this.age/s.duration;
     // Ease ladder deck transfers while keeping the middle of the climb steady.
-    if(s.kind==='climb')u=.12*smooth(u/.18)+.76*Math.max(0,Math.min(1,(u-.18)/.64))+.12*smooth((u-.82)/.18);
+    if(s.kind==='climb')u=curtisClimbProgress(this.age,s.duration,Math.abs(s.to.y-s.from.y));
     if(['walk','climb'].includes(s.kind))for(const key of ['x','y','z'])this.position[key]=s.from[key]+(s.to[key]-s.from[key])*u;
     if(s.kind==='walk'){
       this.keepInLane();this.walkDistance+=distance(before,this.position);

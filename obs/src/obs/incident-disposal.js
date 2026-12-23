@@ -112,17 +112,17 @@ function props(scene){
 }
 
 const palm=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,0,0));
-function handle(milo,t,x,y,z,gait,tool,lean,grip=1){
+export function handle(milo,t,x,y,z,gait,tool,lean,grip=1){
   milo.visible=true;milo.position.set(x,y,z);milo.rotation.set(0,tool?0:Math.PI/2,0);
   animateMilo(milo,{moving:Boolean(gait),gait,walkYaw:milo.rotation.y,facing:1,time:t,dt:0});
-  const {body,arms,head}=milo.userData;
+  const {body,chest,arms,head}=milo.userData;
   applyLoungeSpine(milo,lean,0,0);updateMiloSpine(milo);head.rotation.x=lean+.08;
   for(const arm of arms){
     const s=arm.side;
     const point=tool?tool.localToWorld(v(.14*s,.143,-.095*s)):v(x+.43,y+1.103,z-s*.211);
     const q=body.getWorldQuaternion(new T.Quaternion()).invert().multiply(milo.quaternion).multiply(palm);
     const target=body.worldToLocal(point).sub(v(0,-.075,-.016).applyQuaternion(q));
-    poseArm(arm,target,v(s*.85,-.95,-.22),q,grip,.92);
+    poseArm(arm,target,v(s*.85,-.95,-.22),q,grip,.92,chest);
   }
   milo.userData.updateWristTwists?.();updateMiloNeck(milo,{attached:true});
   milo.updateMatrixWorld(true);updateMiloBandage(milo);

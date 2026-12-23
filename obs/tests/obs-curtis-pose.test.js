@@ -1,3 +1,5 @@
+import {HEIGHT} from '../src/obs/figure-size.js';
+import {setFigureHeight} from '../src/obs/figure-scale.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -5,7 +7,7 @@ import {Scene,MeshStandardMaterial,Object3D,Vector3,Line3} from 'three';
 import {createMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {CurtisView} from '../src/obs/curtis-view.js';
-import {CurtisRoutine} from '../src/obs/curtis-routine.js';
+import {CurtisRoutine,CURTIS} from '../src/obs/curtis-routine.js';
 import {CURTIS_COFFEE} from '../src/obs/curtis-coffee.js';
 import {mouthPosition} from '../src/obs/dining.js';
 
@@ -15,12 +17,12 @@ await loadMiloBody(`data:application/json;base64,${bytes.toString('base64')}`);
 test('the visitor prepares ladder geometry and contact caches before appearing without advancing his live visit',()=>{
   const root=createMilo(new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()}));
   const scene=new Scene(),view={scene,ship:{coffeeMug:new Object3D()},width:1200,height:800};scene.add(root);
-  const visitor=new CurtisView(root,view);visitor.toon={update(){},dispose(){}};
+  const visitor=new CurtisView(setFigureHeight(root,HEIGHT.curtis),view);visitor.toon={update(){},dispose(){}};
   const live=new CurtisRoutine({random:()=>0}),due=live.due;
   try{
     visitor.prepareLadderPose();
     assert.equal(root.visible,false);assert.equal(visitor.stream.visible,false);
-    const fit=root.userData.ladderHandFit;assert.ok(fit.geometry);assert.ok(fit.watch);
+    const fit=root.userData.ladderHandFit;assert.ok(fit.geometry);assert.equal(fit.worn.length,2);
     assert.equal(fit.corrections.size,2);assert.equal(typeof fit.updateContactNormals,'function');
     assert.equal(live.active,false);assert.equal(live.time,0);assert.equal(live.due,due);
     live.active=true;live.position={x:0,y:13.4,z:.23};live.climbTo(1,{enter:true});
@@ -33,7 +35,7 @@ test('visit poses use the real body rig, remain finite, and restore the parked m
   const root=createMilo(new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()}));
   const scene=new Scene();scene.add(root);
   const view={scene,ship:{coffeeMug:new Object3D()},width:1200,height:800};
-  const visitor=new CurtisView(root,view);visitor.toon={update(){},dispose(){}};
+  const visitor=new CurtisView(setFigureHeight(root,HEIGHT.curtis),view);visitor.toon={update(){},dispose(){}};
   const routine=new CurtisRoutine({random:()=>0});routine.ready=true;routine.beginVisit();
   // (the poses are visited out of order: the safety net for hand-overs would blend between them)
   visitor.poseBlend={apply(){return false;},begin(){},reset(){}};
@@ -76,8 +78,8 @@ test('coffee keeps the same cup and grip through extraction, drinking and return
   const root=createMilo(new Proxy({},{get:(object,key)=>object[key]??=new MeshStandardMaterial()}));
   const scene=new Scene();scene.add(root);root.rotation.y=Math.PI;
   const view={scene,ship:{coffeeMug:new Object3D()},width:1200,height:800};
-  const visitor=new CurtisView(root,view);visitor.toon={update(){},dispose(){}};
-  const routine=new CurtisRoutine();routine.active=true;routine.position={x:10.085,y:3.392,z:-.38};routine.hold('coffee',CURTIS_COFFEE.duration);
+  const visitor=new CurtisView(setFigureHeight(root,HEIGHT.curtis),view);visitor.toon={update(){},dispose(){}};
+  const routine=new CurtisRoutine();routine.active=true;routine.position={x:10.085,y:3.392,z:CURTIS.coffeeZ};routine.hold('coffee',CURTIS_COFFEE.duration);
   const sample=time=>{
     routine.age=routine.time=time;visitor.render(routine,0);
     return{cup:root.userData.dining.mug.getWorldPosition(new Vector3()),hand:root.userData.arms[1].hand.getWorldPosition(new Vector3()),rotation:root.userData.arms[1].hand.getWorldQuaternion(root.quaternion.clone())};
@@ -104,7 +106,7 @@ test('coffee keeps the same cup and grip through extraction, drinking and return
 test('Curtis faces the approaching cat and lowers his reaching hand toward her',()=>{
   const root=createMilo(new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()}));
   const scene=new Scene();scene.add(root);
-  const visitor=new CurtisView(root,{scene,ship:{coffeeMug:new Object3D()},width:1200,height:800});visitor.toon={update(){},dispose(){}};
+  const visitor=new CurtisView(setFigureHeight(root,HEIGHT.curtis),{scene,ship:{coffeeMug:new Object3D()},width:1200,height:800});visitor.toon={update(){},dispose(){}};
   visitor.poseBlend={apply(){return false;},begin(){},reset(){}};
   const routine=new CurtisRoutine();routine.active=true;routine.visits=2;routine.position={x:4.1,y:3.392,z:1.52};routine.hold('catEncounter',240);
   root.rotation.y=Math.PI;

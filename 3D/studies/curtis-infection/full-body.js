@@ -50,8 +50,10 @@ function shellShader(material,spread,details,depth=false){
 
 export function createFullBodyInfection(root,mutatedArm){
   const {bodySkin:skin,arms}=root.userData;
+  // The tears open onto the skin that the clothes leave undrawn (milo-clothes.js).
+  const covered=skin.geometry.index,whole=skin.userData.wholeBody??covered;
   const spread={value:0},details={value:1};
-  const geometry=skin.geometry.clone(),p=geometry.attributes.position,n=geometry.attributes.normal;
+  const geometry=skin.geometry.clone().setIndex(whole.clone()),p=geometry.attributes.position,n=geometry.attributes.normal;
   const region=geometry.attributes.armRegion,positions=p.array.slice(),onsets=[],masks=[];
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),arm=region.getX(i);
@@ -88,8 +90,7 @@ export function createFullBodyInfection(root,mutatedArm){
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform float bodySpread;uniform float bodySurfaceDetail;${growthField}`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      // The white tee and trousers are painted into the original body shader.
-      // Replace that surface too, including gaps around the neck and joints.
+      // The skin under the clothes turns too, including gaps around the neck and joints.
       float bodyInfection=max(spreadAmount(vBodyPosition,vArmRegion,bodySpread),smoothstep(.84,1.,bodySpread));
       float hideGrain=.5+.5*sin(vBodyPosition.y*74.+sin(vBodyPosition.x*37.)*2.+vBodyPosition.z*44.);
       vec3 creatureSkin=vec3(.172,.175,.102)*mix(.72,1.12,hideGrain*bodySurfaceDetail);
@@ -123,6 +124,7 @@ export function createFullBodyInfection(root,mutatedArm){
     },
     update(progress,surfaceEnabled,showJoints){
       spread.value=progress;details.value=surfaceEnabled?1:0;
+      skin.geometry.setIndex(progress>.005?whole:covered);
       shell.visible=progress>.005;shell.morphTargetInfluences[0]=smooth(0,.94,progress);
       carapace.update(progress);
       const armAmount=smooth(.22,.88,progress);

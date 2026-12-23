@@ -1,7 +1,8 @@
+import {BIND_ARM_X} from './figure-size.js';
 import {Bone,MathUtils,Matrix4,Skeleton} from 'three';
 import {invalidateMiloSkinBounds} from './milo-body.js';
 
-// Preserve the approved study hinge, skin weights and inner crease in OBS.
+// The hinge, the skin that goes over it and the fold inside it.
 export const ELBOW_CENTRE_Z=-.054;
 const surfaces=new WeakMap();
 
@@ -20,8 +21,9 @@ function surfaceState(geometry,rigs){
   if(surfaces.has(geometry))return surfaces.get(geometry);
   const {position,armRegion}=geometry.attributes,crease=[],normalVertices=[],normalMask=new Uint8Array(position.count);
   for(let i=0;i<position.count;i++){
+    // (below 1.084 the forearm's twist sets in, which these plain normals know nothing of)
     const y=position.getY(i);if(armRegion.getX(i)<.95)continue;
-    if(y>=1.075&&y<=1.30){normalVertices.push(i);normalMask[i]=1;}
+    if(y>=1.087&&y<=1.30){normalVertices.push(i);normalMask[i]=1;}
     if(y<=1.095||y>=1.275)continue;
     const blend=MathUtils.smoothstep(y,1.095,1.12)*(1-MathUtils.smoothstep(y,1.245,1.275));
     crease.push({i,z:position.getZ(i),rig:rigs[position.getX(i)<0?0:1],fold:Math.exp(-(((y-1.178)/.072)**2))*blend});
@@ -37,7 +39,8 @@ function updateSurface(geometry,rigs){
   const key=rigs.map(r=>r.bend.toFixed(6)).join('/');
   if(key===state.key&&position.version===state.positionVersion&&normal.version===state.normalVersion)return;
   for(const {i,rig,z,fold}of state.crease){
-    const pressure=Math.sin(Math.min(Math.PI,rig.bend)/2)**2;
+    // (only well bent does the forearm press the skin into a crease)
+    const pressure=.50*MathUtils.smoothstep(rig.bend,.95,2.4);
     position.setZ(i,z-Math.max(0,z-ELBOW_CENTRE_Z)*.98*pressure*fold);
   }
   // Only elbow normals change. Do not recompute the whole body every frame or
@@ -71,19 +74,18 @@ export function attachMiloElbow(root){
     const elbowZ=rig.elbow.position.z,handZ=rig.hand.position.z;
     rig.elbow.position.z=ELBOW_CENTRE_Z;rig.hand.position.z-=ELBOW_CENTRE_Z;
     support.position.copy(rig.elbow.position);rig.arm.add(support);
-    const centre=new Matrix4().makeTranslation(-rig.side*.207,-1.178,-ELBOW_CENTRE_Z);
+    const centre=new Matrix4().makeTranslation(-rig.side*BIND_ARM_X,-1.178,-ELBOW_CENTRE_Z);
     inverses[lower]=centre.clone();const middle=bones.length;bones.push(support);inverses.push(centre);
-    const wrists=[1,2].map(n=>({driver:bones.find(b=>b.name===`Milo skin ${prefix}_wrist${n}`).parent,fraction:n/3}));
-    return{...rig,upper,lower,middle,support,wrists,elbowZ,handZ};
+    return{...rig,upper,lower,middle,support,elbowZ,handZ};
   });
   const {position,skinIndex,skinWeight,armRegion}=geometry.attributes,smooth=MathUtils.smoothstep;
   let changed=0;
   for(let i=0;i<position.count;i++){
     const y=position.getY(i);if(armRegion.getX(i)<.95||y<=1.095||y>=1.275)continue;
     const rig=rigs[position.getX(i)<0?0:1],z=position.getZ(i),dy=1.178-y;
-    // A tight inner fold and a wider support zone on the olecranon side.
-    // This avoids bending the whole upper forearm like a rubber hose.
-    const inner=smooth(z,-.063,-.012),span=MathUtils.lerp(.068,.038,inner);
+    // Behind, the skin lies on bone: the two halves meet in the point of the elbow. In front it is soft,
+    // and hollows out over a hand's breadth. (The other way round an arm looks like a rubber hose.)
+    const inner=smooth(z,-.063,-.012),span=MathUtils.lerp(.038,.056,inner);
     const f=smooth(dy,-span,span),middle=Math.sin(Math.PI*f)**2*(1-.45*inner);
     const replacement=[[rig.upper,(1-middle)*(1-f)],[rig.middle,middle],[rig.lower,(1-middle)*f]];
     const blend=smooth(y,1.095,1.12)*(1-smooth(y,1.245,1.275));
@@ -101,7 +103,7 @@ export function attachMiloElbow(root){
     originalUpdate?.();
     for(const rig of rigs){
       rig.support.quaternion.identity().slerp(rig.elbow.quaternion,.5);
-      for(const {driver,fraction}of rig.wrists)driver.position.z-=ELBOW_CENTRE_Z*(1-fraction);
+      for(const {driver,along}of rig.forearm)driver.position.z-=ELBOW_CENTRE_Z*(1-along);
       rig.bend=2*Math.acos(MathUtils.clamp(Math.abs(rig.elbow.quaternion.w),0,1));
     }
     updateSurface(skin.geometry,rigs);

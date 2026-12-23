@@ -1,3 +1,4 @@
+import {SHOULDER,NECK_Y} from './figure-size.js';
 import {Bone,Matrix4,Skeleton,Vector3,MathUtils} from 'three';
 
 const levels=[1.02,1.20,1.38,1.56],baseHeight=1.0,span=.56;
@@ -42,11 +43,11 @@ export function updateMiloSpine(root){
 
 export function applyLoungeSpine(root,lean,curl,headPitch=0){
   const {chest,head,arms}=root.userData;root.userData.spineCurve={lean,curl};
-  const shoulder=spinePoint(1.488,0,lean,curl);
-  chest.rotation.set(shoulder.angle,0,0);chest.position.copy(shoulder.point).sub(new Vector3(0,1.488,0).applyQuaternion(chest.quaternion));
-  for(const {arm,side}of arms)arm.position.copy(shoulder.point).setX(side*.207);
+  const shoulder=spinePoint(SHOULDER.y,0,lean,curl);
+  chest.rotation.set(shoulder.angle,0,0);chest.position.copy(shoulder.point).sub(new Vector3(0,SHOULDER.y,0).applyQuaternion(chest.quaternion));
+  for(const {arm,side}of arms)arm.position.copy(shoulder.point).setX(side*SHOULDER.x);
   // A deep reach follows the torso with the gaze instead of extending the
   // neck almost sixty degrees just to keep the face upright.
-  head.rotation.x=Math.max(headPitch,spinePoint(1.607,0,lean,curl).angle-.55);
-  head.position.copy(spinePoint(1.607,0,lean,curl).point).sub(new Vector3(0,-.030,.009).applyQuaternion(head.quaternion));
+  head.rotation.x=Math.max(headPitch,spinePoint(NECK_Y,0,lean,curl).angle-.55);
+  head.position.copy(spinePoint(NECK_Y,0,lean,curl).point).sub(new Vector3(0,-.030,.009).applyQuaternion(head.quaternion));
 }

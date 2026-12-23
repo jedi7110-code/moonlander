@@ -130,7 +130,7 @@ test('prop paths are continuous, pause with action time, and reset after interru
       const expected=fresh.userData.arms.find(a=>a.side===side);
       assert.deepEqual(arm.quaternion.toArray(),expected.arm.quaternion.toArray());
       assert.deepEqual(elbow.quaternion.toArray(),expected.elbow.quaternion.toArray());
-      assert.deepEqual(hand.rotation.toArray().slice(0,3),[0,side*Math.PI/2,0]);
+      assert.deepEqual(hand.quaternion.toArray(),expected.hand.quaternion.toArray());
       fingers.forEach((finger,i)=>{
         const rank=side<0?3-i:i;
         assert.equal(finger.rotation.x,[-.08,-.07,-.06,-.05][rank]);

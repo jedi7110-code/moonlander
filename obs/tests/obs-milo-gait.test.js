@@ -1,3 +1,4 @@
+import {NECK_Y} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -131,7 +132,7 @@ test('the skin of the trunk follows the walking chest, so the neck stays joined 
     for(const bone of spine.drivers)assert.ok(bone.quaternion.angleTo(chest.quaternion)<1e-6&&bone.position.distanceTo(chest.position)<1e-9,`spine bone left behind at ${t.toFixed(2)} s`);
     turned=Math.max(turned,chest.quaternion.angleTo(pelvis.quaternion.clone().set(0,0,0,1)));
     // the head sits on the neck pivot carried by the chest
-    const pivot=new Vector3(0,1.607,0).applyMatrix4(chest.matrix),seat=head.position.clone().add(new Vector3(0,-.030,.009).applyQuaternion(head.quaternion));
+    const pivot=new Vector3(0,NECK_Y,0).applyMatrix4(chest.matrix),seat=head.position.clone().add(new Vector3(0,-.030,.009).applyQuaternion(head.quaternion));
     assert.ok(seat.distanceTo(pivot)<.004,`head ${seat.distanceTo(pivot).toFixed(4)} m off the neck at ${t.toFixed(2)} s`);
   }
   assert.ok(turned>.03,'the chest does turn during the walk');

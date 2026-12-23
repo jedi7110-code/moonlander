@@ -4,8 +4,10 @@ import {readFile} from 'node:fs/promises';
 import {Group,MeshStandardMaterial,Vector3,Quaternion,Box3} from 'three';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {LOUNGE_STUDY_DURATION,LOUNGE_STUDY_PHASES,sampleLoungeStudy,createLoungeStudyActors,applyLoungeStudy} from '../studies/milo/lounge-model.js';
+import {wearClothes} from './support/clothes.js';
 import {loungePassageFeet,LOUNGE_ENTRY_SECONDS} from '../src/obs/lounge-exit.js';
 
+wearClothes();
 await loadMiloBody('data:application/json;base64,'+(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64'));
 function setup(){
   const material=new MeshStandardMaterial(),actors=createLoungeStudyActors(new Proxy({},{get:()=>material}),new Group());
@@ -81,22 +83,17 @@ test('the visible wrist surface never flips as the hands roll through pickup, us
 });
 
 test('entry and exit keep the actual trouser mesh outside the close tabletop',()=>{
-  const actors=setup(),skin=actors.milo.userData.bodySkin;
+  const actors=setup(),{trousers}=actors.milo.userData.clothes,{pattern}=trousers.geometry.attributes;
   actors.furniture.updateMatrixWorld(true);
   const tabletop=new Box3().setFromObject(actors.furniture.getObjectByName('Tabletop'));
-  const {position,skinIndex,skinWeight}=skin.geometry.attributes,vertices=[];
-  for(let i=0;i<position.count;i++){
-    let weight=-1,bone;
-    for(let j=0;j<4;j++)if(skinWeight.array[i*4+j]>weight){weight=skinWeight.array[i*4+j];bone=skin.skeleton.bones[skinIndex.array[i*4+j]].name;}
-    if(/leg|knee|hips/.test(bone))vertices.push(i);
-  }
+  const vertices=Array.from({length:pattern.count},(_,i)=>i).filter(i=>pattern.getY(i)<1.03);
   let closest=Infinity;
   for(let frame=0;frame<=LOUNGE_STUDY_DURATION*30;frame++){
     const sample=applyLoungeStudy(actors,'tablet',frame/30);
     if(!sample.entry&&!sample.exit)continue;
-    skin.skeleton.update();
+    actors.milo.updateMatrixWorld(true);trousers.skeleton.update();
     for(const i of vertices){
-      const point=skin.applyBoneTransform(i,new Vector3().fromBufferAttribute(position,i)).applyMatrix4(skin.matrixWorld);
+      const point=trousers.getVertexPosition(i,new Vector3()).applyMatrix4(trousers.matrixWorld);
       assert.equal(tabletop.containsPoint(point),false,`trousers enter the tabletop at ${sample.time}`);
       if(point.y>tabletop.min.y&&point.y<tabletop.max.y&&point.x>tabletop.min.x&&point.x<tabletop.max.x)closest=Math.min(closest,tabletop.min.z-point.z);
     }

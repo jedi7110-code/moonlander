@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {CURTIS_COFFEE,curtisCoffeePose} from '../src/obs/curtis-coffee.js';
-import {CurtisRoutine} from '../src/obs/curtis-routine.js';
+import {CurtisRoutine,CURTIS} from '../src/obs/curtis-routine.js';
 
 test('one coffee section gives extraction twenty seconds after the button, then drinks without changing section',()=>{
-  const routine=new CurtisRoutine();routine.position={x:10.085,y:3.392,z:-.38};routine.coffee();
+  const routine=new CurtisRoutine();routine.position={x:10.085,y:3.392,z:CURTIS.coffeeZ};routine.coffee();
   const sections=routine.steps.filter(step=>step.kind!=='walk');
   assert.equal(sections.length,1);assert.equal(sections[0].kind,'coffee');
   assert.equal(CURTIS_COFFEE.pourEnd-CURTIS_COFFEE.button,20);

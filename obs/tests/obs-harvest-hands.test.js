@@ -1,3 +1,4 @@
+import {SHOULDER} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MeshStandardMaterial,Scene,Vector3} from 'three';
@@ -12,7 +13,7 @@ test('Milo grips both tray rims without pulling shoulders out of the torso and c
     brain.harvestDelivery.age=frame/30;render.update(root,brain);
     const {chest,arms}=root.userData;
     for(const r of arms){
-      const shoulder=new Vector3(r.side*.207,1.488,0).applyMatrix4(chest.matrix);
+      const shoulder=new Vector3(r.side*SHOULDER.x,SHOULDER.y,0).applyMatrix4(chest.matrix);
       assert.ok(r.arm.position.distanceTo(shoulder)<1e-9,'IK must not translate the shoulder to fake reach');
       if(brain.harvestDelivery.age<=4.1){
         const palm=r.hand.localToWorld(new Vector3(0,-.085,0)),rim=render.root.localToWorld(new Vector3(r.side*.219,.06,0));

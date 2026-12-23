@@ -4,7 +4,7 @@ import {placeHand} from './dining.js';
 import {applyTabletHands} from './tablet-pose.js';
 import {applyLoungeSpine} from './milo-spine.js';
 import {MILO_NECK_PROTRACTION,setMiloNeckProtraction} from './milo-neck.js';
-import {solveHingeArm} from './arm-ik.js';
+import {solveHingeArm,armPose,contactArm,moveArm} from './arm-ik.js';
 import {setMealHandFit} from './cup-hand-fit.js';
 import {createCatTeaser} from './cat-teaser.js';
 import {createPadTerminal} from './pad-terminal.js';
@@ -22,23 +22,16 @@ export function applyMusicRhythm(root,time,weight=1){
 
 export function applyMusicGuard(root,time,weight=1){
   if(weight<=0)return;
-  const {body,arms}=root.userData,alternating=Math.sin((time-4.25)*MUSIC_BPM/60*Math.PI);
-  root.updateWorldMatrix(true,true);
-  const inverseBody=body.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const {arms}=root.userData,alternating=Math.sin((time-4.25)*MUSIC_BPM/60*Math.PI);
   for(const rig of arms){
     // One complete pulse per beat, then pass it to the other hand.
     const beat=Math.max(0,-rig.side*alternating)**2;
-    const rest=body.worldToLocal(rig.hand.getWorldPosition(new THREE.Vector3()));
     const target=new THREE.Vector3(rig.side*.17,1.31+.024*beat+(rig.side===1?.012:0),.27+.025*beat);
-    const pole=new THREE.Vector3(rig.side*.32,-.8,.15);
-    const guard=solveHingeArm(rig,target,pole);
+    const {upper,lower,forearm}=solveHingeArm(rig,target,new THREE.Vector3(rig.side*.32,-.8,.15));
     // Point the knuckles along the forearm and keep the palms facing inward.
-    const rotation=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,-1,0),guard.forearm.clone().normalize())
+    const hand=upper.clone().multiply(lower).invert().multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,-1,0),forearm.normalize()))
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),rig.side*Math.PI/2));
-    const handRotation=inverseBody.clone().multiply(rig.hand.getWorldQuaternion(new THREE.Quaternion())).slerp(rotation,weight);
-    const pose=solveHingeArm(rig,rest.lerp(target,weight),pole);
-    rig.arm.quaternion.copy(pose.upper);rig.elbow.quaternion.copy(pose.lower);
-    rig.hand.quaternion.copy(pose.upper).multiply(pose.lower).invert().multiply(handRotation);
+    moveArm(rig,armPose(rig),{upper,lower,hand},weight);
   }
 }
 
@@ -54,11 +47,13 @@ export function closeMusicFist(rig,weight){
 }
 
 export function applyDeskHands(root,top=.80,reach=.47){
-  const {body,arms}=root.userData;
+  const {body,chest,arms}=root.userData;
   const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,0,0));
   for(const rig of arms){
-    placeHand(rig,new THREE.Vector3(rig.side*.22,top+.044-body.position.y,reach),rotation,0);
-    for(const finger of rig.fingers)finger.rotation.x=-.08;
+    // Palms flat on the top; the elbows stand out a little, as they must for that.
+    const at=contactArm(rig,new THREE.Vector3(rig.side*.22,top+.044-body.position.y,reach),rotation,new THREE.Vector3(rig.side*.25,-1,0),chest);
+    moveArm(rig,at,at,1);
+    for(const finger of rig.fingers){finger.rotation.x=-.08;for(const link of finger.userData.links)link.rotation.x=0;}
     rig.thumb.rotation.set(0,0,0);
   }
 }

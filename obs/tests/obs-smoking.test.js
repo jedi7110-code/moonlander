@@ -1,3 +1,4 @@
+import {SHOULDER} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -130,7 +131,7 @@ test('the skinned rig keeps cigarette contact, wrists within range and stubs out
       for(const rig of arms){
         const bend=rig.hand.position.clone().normalize().angleTo(v(0,-1,0).applyQuaternion(rig.hand.quaternion));
         assert.ok(bend<.80,`wrist ${rig.side} at ${time}: ${bend}`);
-        assert.ok(rig.arm.position.distanceTo(v(rig.side*.207,1.488,0))<.012,'shoulder remains attached');
+        assert.ok(rig.arm.position.distanceTo(v(rig.side*SHOULDER.x,SHOULDER.y,0))<.012,'shoulder remains attached');
       }
       if(p.gesture.inhale){inhaled++;assert.ok(props.cigarette.getWorldPosition(v()).distanceTo(body.localToWorld(mouthPosition(head)))<.008);}
       if(p.gesture.flame){flames++;assert.ok(arms[1].hand.localToWorld(LIGHTER_TIP.clone()).distanceTo(props.cigarette.localToWorld(v(0,0,CIGARETTE.length)))<.018);}

@@ -1,10 +1,12 @@
+import {updateMiloNeck} from './milo-neck.js';
 import * as THREE from 'three';
 import {createCurtis} from './curtis-model.js?v=print12';
 import {animateMilo} from './characters.js';
 import {updateMiloBandage} from './milo-bandage.js';
 import {poseHumanTrip} from './human-stair-gait.js';
 import {applyThighHands} from './seated-pose.js';
-import {applyCabinLadder} from './cabin-ladder.js';
+import {applyCabinLadder,climbingHold} from './cabin-ladder.js';
+import {growPose} from './figure-scale.js';
 import {loungeExitPose} from './lounge-exit.js';
 import {applyLeisurePose} from './leisure.js';
 import {setTabletHandFit} from './tablet-pose.js';
@@ -14,7 +16,7 @@ import {CabinStartupLighting} from './startup-lighting.js';
 import {limitShadowCasters} from './lighting.js';
 import {runPreparationSteps,nextPreparationFrame} from './background-preparation.js';
 import {CURTIS,CurtisRoutine} from './curtis-routine.js';
-import {solveHingeArm} from './arm-ik.js';
+import {solveHingeArm,armPose,moveArm} from './arm-ik.js';
 import {clutchInjury,idleArmPain} from './curtis-pain.js';
 import {curtisCoffeePose} from './curtis-coffee.js';
 import {updateCupWater} from './cup-water.js';
@@ -44,6 +46,9 @@ export class CurtisView {
       const pending=[],leaves=[];root.traverse(mesh=>{if(mesh.material)leaves.push(mesh);});
       for(const mesh of leaves){pending.push(view.renderer.compileAsync(mesh,view.camera,view.scene));await nextPreparationFrame();}
       await Promise.all(pending);
+      // His face and hair are large pictures: they go over one at a time, not all in the frame he appears in.
+      const pictures=new Set();for(const {material}of leaves)for(const m of [material].flat())for(const value of Object.values(m))if(value?.isTexture&&!value.isRenderTargetTexture)pictures.add(value);
+      await view.uploadTextures?.(pictures);
       return result;
     }catch(error){result.dispose();throw error;}
   }
@@ -80,6 +85,10 @@ export class CurtisView {
     this.dock.position.copy(this.cupHome);
     if(coffee)this.dock.position.copy(this.cupPour).lerp(this.cupHome,coffee.returning);
     root.position.set(p.x,p.y,p.z);
+    // On his way his steps, treads and rungs are planned in metres: he is posed at the common size and
+    // enlarged after it. Anywhere else he is his own size from the start and reaches for things himself.
+    const size=root.userData.size??1,travelling=['walk','stairs','climb'].includes(s.kind)||Boolean(routine.planned&&!routine.sideStep&&routine.gait?.pose);
+    root.scale.setScalar(travelling?1:size);
     const seated=['sit','relax','stand'].includes(s.kind);
     const conversation=s.kind==='relax'&&brain?.loungeCompanion?.peer===routine?{...brain.loungeCompanion,role:'curtis'}:null;
     // Reuse only the vertical sit/rise phase, without the table-side shuffle
@@ -116,10 +125,11 @@ export class CurtisView {
       if(!conversation){applyThighHands(root,weight);root.userData.updateWristTwists?.();}
       for(const prop of ['tablet','phones','toy'])root.userData.leisure[prop].visible=false;
     }
+    let hold={};
     if(s.kind==='climb'){
-      applyCabinLadder(root,{height:p.y,startHeight:s.enter?s.from.y+2:s.from.y,
-        endHeight:s.leave?s.to.y+2:s.to.y,startYaw:s.enter?Math.PI:s.startYaw,startDepth:s.from.z,
-        endYaw:s.enter?Math.PI/2:-Math.PI/2,endDepth:s.to.z});
+      const climb={height:p.y,startHeight:s.enter?s.from.y+2:s.from.y,endHeight:s.leave?s.to.y+2:s.to.y};
+      hold=climbingHold(applyCabinLadder(root,{...climb,startYaw:s.enter?Math.PI:s.startYaw,startDepth:s.from.z,
+        endYaw:s.enter?Math.PI/2:-Math.PI/2,endDepth:s.to.z}),climb);
     }else if(s.kind==='catEncounter'){
       const encounter=routine.catEncounter,reach=encounter?.reach??0;
       // Face the cat in the front lane, including the deferred model's initial pose.
@@ -151,7 +161,7 @@ export class CurtisView {
         mug.quaternion.copy(body.getWorldQuaternion(new THREE.Quaternion())).invert().multiply(this.dock.quaternion);
         reachCup(root,mug,reach,cupGripPose(0));
         // The left hand stays on the cup while the free hand presses ESPRESSO.
-        const rig=root.userData.arms[0],rest=body.worldToLocal(rig.hand.getWorldPosition(new THREE.Vector3()));
+        const rig=root.userData.arms[0];
         const button=body.worldToLocal(this.cupHome.clone().add(new THREE.Vector3(.066,.551,.173)));
         // Solve fingertip contact with a straight wrist. The palm follows the
         // forearm, rather than being forced to face the panel independently.
@@ -165,9 +175,8 @@ export class CurtisView {
             const rotation=pose.upper.clone().multiply(pose.lower).multiply(straight);
             wrist.lerp(button.clone().sub(tip.clone().applyQuaternion(rotation)),.65);
           }
-          const pose=solveHingeArm(rig,rest.lerp(wrist,press),pole);
-          rig.arm.quaternion.copy(pose.upper);rig.elbow.quaternion.copy(pose.lower);
-          rig.hand.quaternion.copy(straight);
+          const pose=solveHingeArm(rig,wrist,pole);
+          moveArm(rig,armPose(rig),{upper:pose.upper,lower:pose.lower,hand:straight},press);
         }
         this.stream.visible=coffee.pouring;
         water.scale.y=1;updateCupWater(water,THREE.MathUtils.lerp(-.05,.047,coffee.fill));water.visible=age>=3.8;
@@ -179,6 +188,9 @@ export class CurtisView {
       const t=routine.time-riseAt-.75;
       if(t>0)clutchInjury(root,t,THREE.MathUtils.smoothstep(t,0,.7),{onset:true});
     }else if(!conversation&&s.painAt!=null)idleArmPain(root,age-s.painAt);
+    if(travelling)growPose(root,size,hold);
+    // (his head may have turned since the pose was made)
+    updateMiloNeck(root);
     // Where two motions do not hand over in the same pose, the jump is taken up over a moment
     // (as for Milo; the ladder and the stair flights are quick and exact by themselves).
     this.poseBlend??=new MiloPoseBlend(root);

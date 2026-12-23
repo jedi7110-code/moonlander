@@ -121,7 +121,7 @@ test('feet remain on the pedals and hands on the handlebar throughout a full cyc
   assert.deepEqual(milo.userData.head.position.toArray(),fresh.userData.head.position.toArray());
   for(const {arm,hand,side}of milo.userData.arms){
     assert.deepEqual(arm.position.toArray(),fresh.userData.arms.find(a=>a.side===side).arm.position.toArray());
-    assert.equal(hand.rotation.x,0);
+    assert.deepEqual(hand.quaternion.toArray(),fresh.userData.arms.find(a=>a.side===side).hand.quaternion.toArray());
   }
   for(const {leg,side}of milo.userData.legs)assert.equal(leg.position.x,side*.100);
 });

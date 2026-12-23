@@ -16,7 +16,8 @@ export function applyCallingPose(root,age,dt){
   arm.rotation.z=MathUtils.lerp(arm.rotation.z,.13,weight);
   elbow.rotation.x=MathUtils.lerp(elbow.rotation.x,-2.05,weight);
   hand.rotation.x=MathUtils.lerp(hand.rotation.x,-.15,weight);
-  hand.rotation.y=MathUtils.lerp(hand.rotation.y,-.25,weight);
+  // The palm faces whoever is called, as far as the forearm turns with the elbow at the side.
+  hand.rotation.y=MathUtils.lerp(hand.rotation.y,.32,weight);
   for(const finger of fingers){
     finger.rotation.x=MathUtils.lerp(finger.rotation.x,.18,weight);
     for(const link of finger.userData.links)link.rotation.x=MathUtils.lerp(link.rotation.x,.12,weight);

@@ -5,12 +5,14 @@
 // the hide, which starts at his size and swells. The wounded forearm goes
 // first and his face last. Both faces come from the same scan, so his
 // features stay where they are while the skin over them turns.
+import {SHOULDER} from './figure-size.js';
 import * as THREE from 'three';
 import {prepareFloorPose} from '../../../3D/studies/curtis-infection/floor-pose.js';
 import {ease} from './curtis-incident.js';
 import {v,basis} from './creature-model.js';
 import {SCALE,turnTo} from './creature-motion.js';
 import {clutchInjury} from './curtis-pain.js';
+import {armPose,contactArm,moveArm} from './arm-ik.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {updateMiloBandage} from './milo-bandage.js';
 
@@ -25,6 +27,9 @@ const FRONT={
   R_hip:1.32,R_knee:1.42,R_ankle:1.52,L_hip:1.36,L_knee:1.46,L_ankle:1.55,
   L_clavicle:1.18,L_shoulder:1.32,L_elbow:1.44,L_wrist:1.56,neck:.94,throat:.97,head:1.56
 };
+const UNDER_SLEEVE=.36;
+// The shirts give way a little after the skin they cover, when the other body is there to fill them.
+const SHIRT_HOLDS=.13;
 const frontOf=name=>FRONT[name]??(/^R_(f|t)/.test(name)?.46+(name.endsWith('b')?.05:name.endsWith('c')?.10:0):
   /^L_(f|t)/.test(name)?1.64:name==='R_ball'?1.57:name==='L_ball'?1.60:FRONT.head);
 // Round the back of the skull first; the mouth and eyes are the last of him.
@@ -81,10 +86,10 @@ function byWeights(mesh,when){
 }
 // The rescued body rig names its bones after the viewer's left and right.
 const humanName=n=>{
-  const m=n.match(/^Milo skin ([LR])_(arm|elbow|hand|leg|knee|boot|finger|thumb|wrist)(\d*)_?(\d*)/);
+  const m=n.match(/^Milo skin ([LR])_(arm|elbow|hand|leg|knee|boot|finger|thumb|wrist|fore)(\d*)_?(\d*)/);
   if(!m)return /head/.test(n)?'neck':/chest/.test(n)?'chest':/spine/.test(n)?'spine2':'pelvis';
   const s=m[1]==='L'?'R_':'L_';
-  return {arm:s+'shoulder',elbow:s+'elbow',hand:s+'wrist',wrist:s+'wrist',leg:s+'hip',knee:s+'knee',boot:s+'ankle',
+  return {arm:s+'shoulder',elbow:s+'elbow',hand:s+'wrist',wrist:s+'wrist',fore:s+'elbow',leg:s+'hip',knee:s+'knee',boot:s+'ankle',
     finger:s+'f1'+'abc'[+m[4]||0],thumb:s+'ta'}[m[2]];
 };
 
@@ -101,17 +106,23 @@ function leanSpine({userData:{spine,chest,head,arms}},angle,forward=0,hipBend=0)
     return {q,translation:point.sub(v(0,y,0).applyQuaternion(q))};
   }
   spine.drivers.forEach((bone,i)=>{const {q,translation}=frame(spine.levels[i]);bone.quaternion.copy(q);bone.position.copy(translation);});
-  const torso=frame(1.488);chest.quaternion.copy(torso.q);chest.position.copy(torso.translation);
+  const torso=frame(SHOULDER.y);chest.quaternion.copy(torso.q);chest.position.copy(torso.translation);
   for(const part of [...arms.map(a=>a.arm),head]){
     const {q,translation}=frame(part.position.y);
     part.position.applyQuaternion(q).add(translation);part.quaternion.premultiply(q);
   }
 }
 
+// How his fists come down: the height of the wrist over the deck, and how far the
+// hand hangs from pointing straight ahead (radians).
+const FIST={height:.10,pitch:-.75,knee:-.6};
 export function createCurtisChange(root,actor){
   const c=actor.creature,{arms,legs,head,body,chest,bodySkin,bandage}=root.userData;
   const right=arms.find(a=>a.side<0),left=arms.find(a=>a.side>0);
   if(root.userData.watch)root.userData.watch.group.visible=false;
+  // He comes into the scene with his hands hanging as they do in the cabin, palms in.
+  for(const {hand,side}of arms)hand.rotation.set(0,side*Math.PI/2,0);
+  root.userData.updateWristTwists?.();
   const rest=[];root.traverse(o=>rest.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]));
   const floor=prepareFloorPose(root,right);
   const joints=arms.flatMap(a=>[a.arm,a.elbow,a.hand,a.thumb,a.thumb.userData.ip,...a.fingers.flatMap(f=>[f,...f.userData.links])]);
@@ -120,6 +131,8 @@ export function createCurtisChange(root,actor){
   // ---- where the front is on every vertex of both bodies
   const scan=(at)=>at.clone().sub(SCAN.place).applyQuaternion(SCAN.turn.clone().invert()).divideScalar(SCAN.scale).add(SCAN.centre);
   const toggles=[],forward=(head.userData.faceForward??0)/HUMAN_HEAD,torn=new Map();
+  // The same place on his own head, which is a size smaller than the scan.
+  const onHim=p=>head.userData.fromScan?.(p)??p.add(v(0,0,forward)),smaller=head.userData.scanSize??1;
   // The cabin's other figures keep the originals.
   const tornVersion=source=>{
     if(!torn.has(source)){
@@ -134,9 +147,9 @@ export function createCurtisChange(root,actor){
     if(!mesh.isMesh)return;
     const own=()=>{mesh.geometry=mesh.geometry.clone();};
     const standard=!Array.isArray(mesh.material)&&mesh.material.isMeshStandardMaterial;
-    if(mesh.isSkinnedMesh&&standard){
-      own();const at=byWeights(mesh,n=>frontOf(humanName(n)));
-      mark(mesh.geometry,mesh===bandage?()=>.13:at);
+    if(mesh.isSkinnedMesh&&standard&&mesh.parent?.name!=='Laced combat boot'){
+      own();const at=byWeights(mesh,n=>frontOf(humanName(n))),late=/shirt/i.test(mesh.name)?SHIRT_HOLDS:0;
+      mark(mesh.geometry,mesh===bandage?()=>.13:i=>at(i)+late);
     }else if(inHead(mesh)&&standard&&!mesh.isInstancedMesh){
       const m=intoHead.clone().multiply(mesh.matrixWorld),q=v(),deforms=mesh.name==='Milo scanned head';
       if(!deforms)own();
@@ -153,7 +166,8 @@ export function createCurtisChange(root,actor){
   const taking=new Set();
   c.group.traverse(mesh=>{
     if(!mesh.isMesh)return;
-    const weights=mesh.isSkinnedMesh?byWeights(mesh,frontOf):()=>FRONT.head,names=mesh.skeleton?.bones.map(b=>b.name)??[];
+    // (its flesh climbs into the sleeve ahead of the front there: his arm is not to part at the elbow)
+    const weights=mesh.isSkinnedMesh?byWeights(mesh,n=>n==='R_shoulder'?UNDER_SLEEVE:frontOf(n)):()=>FRONT.head,names=mesh.skeleton?.bones.map(b=>b.name)??[];
     const {skinIndex,skinWeight}=mesh.geometry.attributes,facial=/^(head|jaw|sneer|[RL]_(up|low|brow|cheek))$/;
     mark(mesh.geometry,(i,p)=>{
       let share=0;for(let k=0;k<4;k++)if(facial.test(names[skinIndex?.getComponent(i,k)]))share+=skinWeight.getComponent(i,k);
@@ -184,7 +198,7 @@ export function createCurtisChange(root,actor){
     P.chest=P.R_shoulder.clone().lerp(P.L_shoulder,.5).add(v(0,.02,-.02).applyQuaternion(trunk));
     P.spine1=P.pelvis.clone().lerp(P.chest,.36);P.spine2=P.pelvis.clone().lerp(P.chest,.70);
     // Same scan, same features: the skull is placed by the face, not the neck.
-    const skull=turn(head),size=head.scale.x/SCALE/SCAN.scale,q=scan(R.head).add(v(0,0,forward));
+    const skull=turn(head),size=head.scale.x*root.scale.x*smaller/SCALE/SCAN.scale,q=onHim(scan(R.head));
     D.head=skull.multiply(SCAN.turn.clone().invert());P.head=c.group.worldToLocal(head.localToWorld(q));
     P.neck=P.chest.clone().lerp(P.head,.45);
     const aim=(n,to,q)=>{const d=P[to].clone().sub(P[n]);D[n]=basis(d,X.clone().applyQuaternion(q)).multiply(basis(R[to].clone().sub(R[n]),X).invert());};
@@ -247,17 +261,24 @@ export function createCurtisChange(root,actor){
     right.arm.rotation.set(-.25,0,-.42);right.elbow.rotation.set(-.85+settle*.2,settle*.12,-settle*.17);
     head.rotation.set(.10+Math.min(phi,1)*.09-smoothstep(phi,1.45,1.9)*.9+.20*ache*down,-.26+.10*Math.sin(t*9)*ache,-.05);
     leanSpine(root,smoothstep(phi,.22,1)*(.32-down*.19)+.05*ache*Math.sin(t*23),down*.40+.14*ache,down*.80);
-    // Both hands have changed before they would need the exact contact.
-    const free=joints.map(o=>o.quaternion.clone()),reach=smoothstep(phi,.2,.46);
-    floor.apply(down,Math.max(0,phi-1),null,false);
-    // The solver takes the arms over whole; let them travel there.
-    if(reach<1)joints.forEach((o,i)=>o.quaternion.copy(free[i].slerp(o.quaternion,reach)));
+    // The floor pose has the legs and the fists; the arms go down to it here, each
+    // joint within what it can do. (Both hands have changed before they would need
+    // the exact contact.)
+    const free=arms.map(armPose),fists=joints.map(o=>o.quaternion.clone()),reach=smoothstep(phi,.2,.46),spread=Math.max(0,phi-1),second=smoothstep(spread,.22,.88)*down;
+    floor.apply(down,spread,null,false);
+    if(reach<1)joints.forEach((o,i)=>o.quaternion.copy(fists[i].slerp(o.quaternion,reach)));
+    const ground=(rig,x,y,z,pitch,pole)=>contactArm(rig,v(x,y,z).sub(body.position),turnTo(pitch),pole,chest);
+    moveArm(right,free[arms.indexOf(right)],ground(right,-.46,FIST.height,.72,FIST.pitch,v(-1.1,-.75,.65)),down);
+    moveArm(left,free[arms.indexOf(left)],ground(left,.26,.49,.35,FIST.knee,v(.6,-.75,-.1)),reach);
+    if(second>0)moveArm(left,armPose(left),ground(left,.44,FIST.height,.68,FIST.pitch,v(1.1,-.75,.65)),second);
     // He lets go of the wound and doubles over: pass from one to the other.
     const leave=ease(7.36,8.06,t);
     if(leave<1){
-      const next=leave?rest.map(([o])=>[o,o.position.clone(),o.quaternion.clone()]):[];
+      const next=leave?rest.map(([o])=>[o,o.position.clone(),o.quaternion.clone()]):[],reached=arms.map(armPose);
       clutchInjury(root,t,grip,{onset:true});
+      const held=arms.map(armPose);
       for(const [o,p,q] of next){o.position.lerp(p,leave);o.quaternion.slerp(q,leave);}
+      if(leave)arms.forEach((rig,i)=>moveArm(rig,held[i],reached[i],leave));
     }
     root.userData.updateWristTwists?.();
     root.parent=deck;
@@ -330,10 +351,10 @@ export function createCurtisChange(root,actor){
     if(root.visible){
       const k=e.head;
       if(k>0){
-        const skull=c.D.head.clone().multiply(SCAN.turn),scale=size*SCAN.scale*SCALE;
+        const skull=c.D.head.clone().multiply(SCAN.turn),scale=size/smaller*SCAN.scale*SCALE;
         const q=facing(c.group).multiply(skull),parent=facing(head.parent).invert();
-        head.quaternion.copy(parent.multiply(q));head.scale.setScalar(scale);
-        const origin=c.group.localToWorld(c.point('head',R.head)).sub(scan(R.head).add(v(0,0,forward)).multiplyScalar(scale).applyQuaternion(q));
+        head.quaternion.copy(parent.multiply(q));head.scale.setScalar(scale/root.scale.x);
+        const origin=c.group.localToWorld(c.point('head',R.head)).sub(onHim(scan(R.head)).multiplyScalar(scale).applyQuaternion(q));
         head.position.copy(head.parent.worldToLocal(origin));
       }
       // His own neck has gone by the time the trunk carries the head away.

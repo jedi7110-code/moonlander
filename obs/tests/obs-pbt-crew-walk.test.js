@@ -2,6 +2,7 @@
 // every bug fixed so far in the walk, generalised from its original example to generated routes,
 // holds, retargets and timings. Each test names the bug ids it covers ("bug: <id>").
 // PBT_SEED / PBT_RUNS replay or widen a run (tests/support/property.js).
+import {NECK_Y} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -190,7 +191,7 @@ test('bug: WALK-06 — under any walk the spine follows the chest and the head s
       walker.step(dt);t+=dt;if(frame++%4)continue;
       pose(walker);
       for(const bone of spine.drivers)assert.ok(bone.quaternion.angleTo(chest.quaternion)<1e-6&&bone.position.distanceTo(chest.position)<1e-9,`spine bone left behind at ${t.toFixed(2)} s`);
-      const pivot=new Vector3(0,1.607,0).applyMatrix4(chest.matrix),seat=head.position.clone().add(new Vector3(0,-.030,.009).applyQuaternion(head.quaternion));
+      const pivot=new Vector3(0,NECK_Y,0).applyMatrix4(chest.matrix),seat=head.position.clone().add(new Vector3(0,-.030,.009).applyQuaternion(head.quaternion));
       assert.ok(seat.distanceTo(pivot)<.004,`head ${seat.distanceTo(pivot).toFixed(4)} m off the neck at ${t.toFixed(2)} s`);
     }
   },{runs:12});

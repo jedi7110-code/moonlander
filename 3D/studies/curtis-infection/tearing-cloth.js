@@ -3,18 +3,10 @@ import * as THREE from 'three';
 // Stable panels let the same tear open, peel away and fall on every replay.
 // Displacement after skinning makes loose cloth fall down even on a bent torso.
 export function createTearingClothes(root,spread,hookMaterial){
-  const skin=root.userData.bodySkin,lining=skin.clone();
-  lining.name='Curtis tearing tee and trousers';lining.material=skin.material.clone();
-  lining.material.onBeforeCompile=skin.material.onBeforeCompile;
-  lining.material.customProgramCacheKey=skin.material.customProgramCacheKey;
-  lining.geometry=skin.geometry.clone();lining.skeleton=skin.skeleton;
-  lining.bindMatrix.copy(skin.bindMatrix);lining.bindMatrixInverse.copy(skin.bindMatrixInverse);
-  skin.parent.add(lining);
-  const clothes=[root.getObjectByName('Open space-print aloha shirt'),root.getObjectByName('Aloha untucked long hem'),lining].filter(Boolean);
+  const clothes=Object.values(root.userData.clothes??{});
   for(const cloth of clothes){
-    const hem=cloth.name.includes('hem'),inner=cloth===lining;
     const source=cloth.geometry,geometry=source.index?source.toNonIndexed():source.clone();
-    const pos=geometry.attributes.position,arms=geometry.attributes.armRegion,panels=new Float32Array(pos.count*4);
+    const pos=geometry.attributes.position,arms=geometry.attributes.region,panels=new Float32Array(pos.count*4);
     for(let i=0;i<pos.count;i+=3){
       let x=0,y=0,z=0,arm=0;
       for(let j=0;j<3;j++){x+=pos.getX(i+j)/3;y+=pos.getY(i+j)/3;z+=pos.getZ(i+j)/3;arm+=(arms?.getX(i+j)??0)/3;}
@@ -27,7 +19,7 @@ export function createTearingClothes(root,spread,hookMaterial){
     }
     geometry.setAttribute('tearPanel',new THREE.Float32BufferAttribute(panels,4));cloth.geometry=geometry;
     cloth.frustumCulled=false;cloth.material.side=THREE.DoubleSide;
-    hookMaterial(cloth.material,`tearing-panels-${hem}-${inner}`,shader=>{
+    hookMaterial(cloth.material,`tearing-panels-${cloth.name}`,shader=>{
       shader.uniforms.clothSpread=spread;
       shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
         uniform float clothSpread;attribute vec4 tearPanel;varying float vTearProgress;varying float vTearSeed;varying vec3 vTearPoint;`)
@@ -46,17 +38,14 @@ export function createTearingClothes(root,spread,hookMaterial){
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
         varying float vTearProgress;varying float vTearSeed;varying vec3 vTearPoint;`)
         .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-        ${inner?'if(vTearProgress<.025)discard;':''}
         float fray=.5+.5*sin(vTearPoint.x*317.+vTearSeed*41.)*sin(vTearPoint.y*289.+vTearPoint.z*311.);
         if(vTearProgress>.985||(vTearProgress>.76&&fray<smoothstep(.76,1.,vTearProgress)))discard;`);
-      if(inner)shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        if(max(shirt,trousers)<.5||vBodyPosition.y<.20)discard;`);
     });
     // Loose fragments are brief and thin; avoid casting the intact garment's
     // original shadow after its visible panels have already torn away.
     cloth.castShadow=false;
   }
   return {update(progress){clothes.forEach(cloth=>{
-    cloth.visible=progress<.985&&(cloth!==lining||progress>.005);cloth.castShadow=false;
+    cloth.visible=progress<.985;cloth.castShadow=false;
   });}};
 }

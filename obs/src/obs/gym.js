@@ -45,6 +45,6 @@ export function createGym(m,x){
 }
 
 export function animateGym(gym,time){
-  for(const {arm,pedal,side}of gym.cranks){const {phase}=pedalPosition(time,side);arm.rotation.x=-phase;pedal.rotation.x=phase;}
+  for(const {arm,pedal,side}of gym.cranks){const {phase,tilt}=pedalPosition(time,side);arm.rotation.x=-phase;pedal.rotation.x=phase+tilt;}
   gym.flywheel.rotation.x=-pedalPosition(time,1).phase*3;
 }

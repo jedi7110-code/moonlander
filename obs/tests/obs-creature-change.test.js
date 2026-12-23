@@ -1,3 +1,5 @@
+import {HEIGHT} from '../src/obs/figure-size.js';
+import {setFigureHeight} from '../src/obs/figure-scale.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
@@ -8,6 +10,7 @@ import {createMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {pursuitGait} from '../src/obs/incident-gait.js';
 import {incidentFrame,DECK_Y} from '../src/obs/curtis-incident.js';
+import {FRAME,playArms} from './support/arm-play.js';
 
 // Use the same Three installation as Vite for the shared study outside obs.
 const hook=registerHooks({resolve(id,context,next){
@@ -26,6 +29,7 @@ async function figure(){
   root.userData.head.userData.faceForward=0;root.userData.head.add(face);
   const actor=await loadActor(),carrier=new Group();
   carrier.add(root,actor.group);
+  setFigureHeight(root,HEIGHT.curtis);
   // Prepared at the origin, then placed in the cabin, as the cast does it.
   const change=createCurtisChange(root,actor);
   carrier.position.set(3.85,DECK_Y,1.4);carrier.rotation.y=-Math.PI/2;carrier.updateMatrixWorld(true);
@@ -51,6 +55,13 @@ test('every joint passes from Curtis to the creature without a jump',async()=>{
   }
   assert.ok(handed);
   assert.ok(!root.visible&&actor.group.visible);
+});
+
+test('until his own arms are gone they bend only as arms do',async()=>{
+  const {root,change}=await figure();
+  playArms('the change',root,function*(){
+    for(let t=7.26;t<12.3;t+=FRAME){const frame=incidentFrame(t);if(frame.phase>=1.97)return;change.render(frame,t,action(frame,t));yield t;}
+  }());
 });
 
 test('the growing body stands on the deck, and only the creature is left afterwards',async()=>{

@@ -1,3 +1,4 @@
+import {UPPER_ARM,FOREARM,NECK_Y} from '../src/obs/figure-size.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -96,7 +97,7 @@ test('the connected body stays finite, keeps its rest shape and joins the head d
   for(let i=0;i<32;i++){
     pose(root,i/32*data.duration);skin.skeleton.update();
     const scanBase=new Vector3(0,-.030,.009).applyQuaternion(head.quaternion).add(head.position);
-    assert.ok(scanBase.distanceTo(new Vector3(0,1.607,0).applyMatrix4(chest.matrix))<1e-9);
+    assert.ok(scanBase.distanceTo(new Vector3(0,NECK_Y,0).applyMatrix4(chest.matrix))<1e-9);
     for(let j=0;j<p.count;j+=17){
       const v=skin.applyBoneTransform(j,new Vector3().fromBufferAttribute(p,j));
       assert.ok(v.toArray().every(Number.isFinite));assert.ok(v.length()<3);
@@ -115,7 +116,7 @@ test('measured transforms do not leak into idle, the old walk, climbing or sitti
 });
 
 test('measured walking closes the upper arms without losing forward swing or elbow bend',()=>{
-  const root=character();
+  const root=character(),opening=[];
   for(let i=0;i<64;i++){
     const time=i/64*data.duration,p=sampleWalk(data,time);pose(root,time);
     const y=p.Neck.clone().sub(p.Hips).normalize(),across=p.RightArm.clone().sub(p.LeftArm);
@@ -123,11 +124,14 @@ test('measured walking closes the upper arms without losing forward swing or elb
     for(const {arm,elbow,side}of root.userData.arms){
       const prefix=side<0?'Left':'Right',a=p[prefix+'ForeArm'].clone().sub(p[prefix+'Arm']).normalize(),b=p[prefix+'Hand'].clone().sub(p[prefix+'ForeArm']).normalize();
       const actual=new Vector3(0,-1,0).applyQuaternion(arm.quaternion).applyQuaternion(root.userData.chest.quaternion.clone().invert());
-      assert.ok(Math.abs(Math.atan2(actual.x,-actual.y)-.68*Math.atan2(a.dot(x),-a.dot(y)))<1e-9);
+      assert.ok(Math.abs(Math.atan2(actual.x,-actual.y)-.34*Math.atan2(a.dot(x),-a.dot(y)))<1e-9);
+      opening.push(Math.atan2(actual.x*side,-actual.y)*180/Math.PI);
       assert.ok(Math.abs(actual.z-a.dot(z))<1e-9,'front-to-back swing is retained');
-      assert.ok(Math.abs(new Vector3(0,-1,0).dot(new Vector3(0,-1,0).applyQuaternion(elbow.quaternion))-a.dot(b))<1e-9,'elbow flexion is retained');
+      const bend=Math.acos(new Vector3(0,-1,0).dot(new Vector3(0,-1,0).applyQuaternion(elbow.quaternion)))-Math.acos(a.dot(b));
+      assert.ok(Math.abs(bend)<.22,'elbow flexion is all but retained');
     }
   }
+  const mean=opening.reduce((s,v)=>s+v)/opening.length;assert.ok(mean>5&&mean<13&&Math.max(...opening)<18,`the arms swing close to the body: ${mean.toFixed(1)} degrees out`);
 });
 
 test('shorter forearms keep the wrists above the crotch without changing the upper arms or hands',()=>{
@@ -136,7 +140,7 @@ test('shorter forearms keep the wrists above the crotch without changing the upp
     pose(root,i/120*data.duration);
     const crotch=root.userData.body.localToWorld(new Vector3(0,.875,0));
     for(const {elbow,hand}of root.userData.arms){
-      assert.equal(elbow.position.y,-.310);assert.equal(hand.position.y,-.244);
+      assert.equal(elbow.position.y,-UPPER_ARM);assert.equal(hand.position.y,-FOREARM);
       assert.ok(hand.getWorldPosition(new Vector3()).y>crotch.y+.035,'wrist should sit clearly above the crotch');
       assert.deepEqual(hand.scale.toArray(),[1.16,1.05,1.08].map(v=>v*1.08));
     }

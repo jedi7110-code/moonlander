@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Group,MeshStandardMaterial,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
+import {armExcess} from '../src/obs/arm-limits.js';
 import {cloneMiloSkinGeometry} from '../src/obs/milo-elbow.js';
 import {HatchRepairVisit} from '../src/obs/hatch-repair.js';
 import {hatchRepairGripWeight,REPAIR_TOOL_GRIP,REPAIR_TOOL_TIP} from '../src/obs/hatch-repair-pose.js';
@@ -104,8 +105,8 @@ test('the screwdriver hand keeps its back outward and palm inward for the entire
     assert.ok(elbow.y<rig.arm.position.y-.07,'working elbow stays below the shoulder');
     assert.ok(wrist.x*rig.side>.14,'the hand stays on its own side');
     assert.ok(tip.distanceTo(screw)<.008,'changing forearm roll preserves tool contact');
-    const bend=new Vector3(0,-1,0).applyQuaternion(rig.hand.quaternion).angleTo(rig.hand.position.clone().normalize());
-    assert.ok(bend<.72,'forearm supports the grip without a folded wrist');
+    // (a bound on the bend alone was met by twisting the forearm past 150 degrees)
+    assert.ok(Object.values(armExcess(rig)).every(over=>over===0),'forearm and wrist hold the grip within what they can do');
   }
   poseRepairStudy(root,12.318);
   const back=new Vector3(0,0,1).transformDirection(rig.hand.matrixWorld).transformDirection(body.matrixWorld.clone().invert());

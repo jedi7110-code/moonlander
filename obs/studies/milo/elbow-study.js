@@ -23,6 +23,7 @@ async function init(){
     const fill=new THREE.DirectionalLight(0xc5dce7,1.1);fill.position.set(-3,2,-2);scene.add(fill);
     const milo=createMilo(m,head,{elbowStyle:'legacy'});scene.add(milo);animateMilo(milo,{moving:false,action:null,time:0});
     const fix=index?attachElbowStudy(milo):null,skin=milo.userData.bodySkin;
+    for(const cloth of Object.values(milo.userData.clothes??{}))cloth.bind(skin.skeleton,skin.bindMatrix);
     const clay=new THREE.MeshStandardMaterial({color:0xc5b6a3,roughness:.8}),surface=skin.material;
     const wireMaterial=new THREE.MeshBasicMaterial({color:0x123b34,wireframe:true,transparent:true,opacity:.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
     const wireGeometry=new THREE.BufferGeometry(),wireIndices=[],attrs=skin.geometry.attributes,indices=skin.geometry.index;

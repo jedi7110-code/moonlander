@@ -1,3 +1,4 @@
+import {ARM_HANG} from './figure-size.js';
 import {Vector3,MathUtils} from 'three';
 import {applyLoungeConversation} from './lounge-conversation.js';
 import {applySeatedLegSpread} from './seated-pose.js';
@@ -25,7 +26,7 @@ export function prepareLoungeRise(root,exit){
   }
   const release=capture(arms);
   for(const rig of arms){
-    rig.arm.rotation.set(-.05,0,rig.side*.025);rig.elbow.rotation.set(-.08,0,0);
+    rig.arm.rotation.set(-.05,0,rig.side*ARM_HANG);rig.elbow.rotation.set(-.08,0,0);
     rig.hand.rotation.set(0,root.userData.bodySkin?rig.side*Math.PI/2:0,0);relaxMiloHand(rig);
   }
   root.userData.loungeRise={exit,start,release,standing:capture(arms),headStart,chestYaw};

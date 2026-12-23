@@ -1,3 +1,5 @@
+import {solveStandingLeg} from './leg-ik.js';
+import {SHOULDER,NECK_Y} from './figure-size.js';
 import * as THREE from 'three';
 import {angleDelta,headingEase,turnTowards} from './heading.js';
 
@@ -58,13 +60,6 @@ export function sampleMiloTurn(plan,progress){
   return{progress:p,feet,support:-step.side,swing,envelope:headingEase(p/.12)*headingEase((1-p)/.12)};
 }
 
-function segmentRotation(a,b,forward,rest){
-  const y=a.clone().sub(b).normalize(),z=forward.clone().addScaledVector(y,-forward.dot(y)).normalize(),x=v().crossVectors(y,z).normalize();
-  z.crossVectors(x,y);
-  // The lower-leg bind vector has a small forward offset at the ankle.
-  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z)).multiply(new THREE.Quaternion().setFromUnitVectors(rest.clone().normalize(),v(0,-1,0)));
-}
-
 // Shift the pelvis toward the loaded foot, in the plan's horizontal plane.
 export function miloTurnSway(plan,state){
   const support=state.feet.find(foot=>foot.side===state.support).position.clone().sub(plan.origin);support.y=0;
@@ -73,19 +68,14 @@ export function miloTurnSway(plan,state){
 
 // Solve both legs from the current pelvis to sampled world-space feet. Authored
 // transfers that place the pelvis themselves share this with standing turns.
-export function placeMiloTurnLegs(root,feet){
+// `squat`: he is down on bent knees, where a heel comes up when the ankle folds no further.
+export function placeMiloTurnLegs(root,feet,{squat=false}={}){
   const {body,legs}=root.userData,bodyQ=body.getWorldQuaternion(new THREE.Quaternion());
   for(const rig of legs){
-    const foot=feet.find(f=>f.side===rig.side),target=body.worldToLocal(foot.position.clone()),hip=rig.leg.position;
-    const axis=target.clone().sub(hip),distance=axis.length();axis.normalize();
-    const a=rig.knee.position.length(),b=rig.boot.position.length(),along=THREE.MathUtils.clamp((a*a-b*b+distance*distance)/(2*distance),-a,a);
-    // Share yaw through the hip and knee; do not put all the twist in the ankle.
+    const foot=feet.find(f=>f.side===rig.side),target=body.worldToLocal(foot.position.clone());
+    // Share yaw between hip and ankle; do not put all the twist in the ankle.
     const footForward=v(0,0,1).applyQuaternion(foot.quaternion).applyQuaternion(bodyQ.clone().invert());
-    const forward=footForward.lerp(v(0,0,1),.45).normalize(),bend=forward.clone().addScaledVector(axis,-forward.dot(axis)).normalize();
-    const joint=hip.clone().addScaledVector(axis,along).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-along*along)));
-    const upper=segmentRotation(hip,joint,forward,rig.knee.position),lower=segmentRotation(joint,target,forward,rig.boot.position);
-    rig.leg.quaternion.copy(upper);rig.knee.quaternion.copy(upper).invert().multiply(lower);
-    rig.boot.quaternion.copy(bodyQ).multiply(lower).invert().multiply(foot.quaternion);
+    solveStandingLeg(rig,target,bodyQ.clone().invert().multiply(foot.quaternion),footForward.lerp(v(0,0,1),.45),{most:squat?undefined:0});
   }
 }
 
@@ -95,10 +85,10 @@ export function applyMiloTurnLead(root,plan,state,upperBody=true){
   const lead=Math.sign(plan.delta)*state.envelope*(1-state.progress)*Math.min(1,Math.abs(plan.delta)/.7);
   if(upperBody){
     chest.rotation.y+=.045*lead;chest.updateMatrix();
-    for(const {arm,side}of arms)arm.position.set(side*.207,1.488,0).applyMatrix4(chest.matrix);
+    for(const {arm,side}of arms)arm.position.set(side*SHOULDER.x,SHOULDER.y,0).applyMatrix4(chest.matrix);
   }
   head.rotation.y+=.16*lead;chest.updateMatrix();
-  head.position.set(0,1.607,0).applyMatrix4(chest.matrix).sub(v(0,-.030,.009).applyQuaternion(head.quaternion));
+  head.position.set(0,NECK_Y,0).applyMatrix4(chest.matrix).sub(v(0,-.030,.009).applyQuaternion(head.quaternion));
 }
 
 export function applyMiloTurn(root,plan,progress,{upperBody=true}={}){
