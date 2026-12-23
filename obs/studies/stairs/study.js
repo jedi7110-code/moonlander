@@ -9,6 +9,7 @@ import {loadMiloBody} from '../../src/obs/milo-body.js';
 import {createMilo} from '../../src/obs/characters.js';
 import {loadLucy,createLucy} from '../../src/obs/lucy.js';
 import {createDroid} from '../../src/obs/droid-model.js';
+import {loadDroidBody} from '../../src/obs/droid-body.js';
 import {createDroidChargingBay} from '../../src/obs/droid-charging.js';
 import {createMiloToon} from '../../src/obs/milo-toon.js';
 import {createCabinToon} from '../../src/obs/cabin-toon.js';
@@ -33,7 +34,7 @@ async function start(){
   const key=new THREE.DirectionalLight(CABIN_AMBIENCE.key,CABIN_AMBIENCE.keyPower);key.position.set(-19,16,12);key.target.position.set(-15,4,0);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-7,right:7,top:8,bottom:-8,near:1,far:45});key.shadow.bias=-.00015;key.shadow.normalBias=.025;scene.add(key,key.target);
   const fill=new THREE.DirectionalLight(CABIN_AMBIENCE.fill,.7);fill.position.set(-5,9,12);scene.add(fill);
   await new Promise(r=>requestAnimationFrame(r));
-  const [m,head,lucy]=await Promise.all([materials(),loadMiloHead(),loadLucy(),loadMiloBody()]);
+  const [m,head,lucy]=await Promise.all([materials(),loadMiloHead(),loadLucy(),loadMiloBody(),loadDroidBody()]);
   head.userData.setAppearance({hair:'crop',beard:'none'});
   $('loading').textContent='階段室を組み立てています…';await new Promise(r=>requestAnimationFrame(r));
   const ship=buildShip(m,{mergeStatic:false}),removed=openCabinLeft(ship),steel=industrialMaterials(m);

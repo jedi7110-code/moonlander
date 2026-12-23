@@ -2,7 +2,7 @@ import {finishPreparationSteps} from './background-preparation.js';
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {createDroidLowPartsSteps,batchDroidLowSteps,addDroidBalanceRotor} from './droid-low.js?v=balance-rotor-1';
+import {createDroidBodySteps,skinDroidBodySteps,addDroidBalanceRotor} from './droid-body.js';
 import {DROID_STARTUP_SECONDS,droidStartupLight} from './droid-startup.js';
 import {createDroidBatteryAtlas} from './droid-textures.js';
 import {DROID_GAIT} from './pace.js';
@@ -344,7 +344,7 @@ function headAssembly(parent,m){
     return true;
   }
   setExpression(current);
-  return {head,face:{eyes,expressions,setExpression,get expression(){return current;}}};
+  return {head,face:{eyes,expressions,setExpression,viewpoint:V(0,.026,.148),get expression(){return current;}}};
 }
 
 function limb(parent,m,length,kind,side){
@@ -554,16 +554,16 @@ function buildDroidDetailed(){
 export function createDroid(options){return finishPreparationSteps(createDroidSteps(options));}
 export function* createDroidSteps({detail='study',balanceRotor=false}={}){
   const low=detail==='obs';
-  const {root,m,chassis,neckPivot,head,face,arms,legs,tray,actuators}=low?(yield* createDroidLowPartsSteps(DROID_SPEC,DROID_EXPRESSIONS,expressionPaths)):buildDroidDetailed();
+  const {root,m,chassis,neckPivot,head,face,arms,legs,tray,actuators,battery:gauge=[-.001,.326,.1012]}=low?(yield* createDroidBodySteps(DROID_SPEC,DROID_EXPRESSIONS,expressionPaths)):buildDroidDetailed();
   // OBS opts into the approved mechanism; keep the original for study comparison.
-  const balance=low&&balanceRotor?addDroidBalanceRotor(chassis,m):null;
+  const balance=low&&balanceRotor?addDroidBalanceRotor(chassis):null;
   m.batteryTexture=createDroidBatteryAtlas();
   m.battery=new THREE.MeshBasicMaterial({name:'Droid / four amber battery lamps',map:m.batteryTexture,toneMapped:false});
   // Self-lit tubes and charge indicators run from the droid, not the ceiling
   // circuit. Preserve their baked orange halos while the cabin is dark.
   for(const material of [m.amber,m.halo,m.glow,m.battery])if(material)material.userData.cabinAlwaysPowered=true;
   const batteryMesh=new THREE.Mesh(new THREE.PlaneGeometry(.025,.073),m.battery);
-  batteryMesh.name='Droid / battery level';batteryMesh.position.set(-.001,.326,.1012);chassis.add(batteryMesh);
+  batteryMesh.name='Droid / battery level';batteryMesh.position.set(...gauge);chassis.add(batteryMesh);
   const batteryUV=batteryMesh.geometry.attributes.uv,originalBatteryUV=batteryUV.array.slice();
   let batteryCharge=1,batteryLevel=-1;
   const battery={mesh:batteryMesh,get charge(){return batteryCharge;},get level(){return batteryLevel;},setCharge(value){
@@ -652,6 +652,12 @@ export function* createDroidSteps({detail='study',balanceRotor=false}={}){
     root.updateMatrixWorld(true);
     for(const p of actuators){
       const a=root.worldToLocal(p.a.getWorldPosition(V())),b=root.worldToLocal(p.b.getWorldPosition(V())),d=b.clone().sub(a),length=d.length();d.normalize();
+      // Real rams keep their lengths and the rod slides in the barrel. Only at the
+      // very ends of the stroke, for a few frames on the ladder, does either give.
+      if(p.rodLength){
+        p.housing.position.copy(a);p.shaft.position.copy(b);p.shaft.quaternion.copy(p.housing.quaternion.setFromUnitVectors(UP,d));
+        p.housing.scale.y=Math.min(1,length/p.barrelLength);p.shaft.scale.y=Math.min(length/p.rodLength,Math.max(1,(length-p.barrelLength+.012)/p.rodLength));continue;
+      }
       for(const [part,from,to]of [[p.housing,0,.58],[p.shaft,.52,1]]){
         part.position.copy(a).addScaledVector(d,length*(from+to)/2);part.scale.y=length*(to-from);part.quaternion.setFromUnitVectors(UP,d);
       }
@@ -660,7 +666,7 @@ export function* createDroidSteps({detail='study',balanceRotor=false}={}){
   }
   update(0);
   yield;
-  const skin=low?(yield* batchDroidLowSteps(root,m.body)):null;
+  const skin=low?(yield* skinDroidBodySteps(root,m.body)):null;
   function dispose(){
     const geometries=new Set();root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);});geometries.forEach(g=>g.dispose());
     Object.values(m).forEach(v=>v.dispose?.());

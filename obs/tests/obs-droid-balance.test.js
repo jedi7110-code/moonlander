@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {droidData} from './support/droid.js';
 import * as THREE from 'three';
-import {readFileSync} from 'node:fs';
-import {createDroid,DROID_SPEC} from '../src/obs/droid-model.js';
-import {createDroidLowParts,addDroidBalanceRotor} from '../src/obs/droid-low.js';
+import {createDroid} from '../src/obs/droid-model.js';
 
 test('balance rotor remains optional for comparison and shares the original rigid skin',()=>{
   const original=createDroid({detail:'obs'}),droid=createDroid({detail:'obs',balanceRotor:true});
@@ -13,12 +12,8 @@ test('balance rotor remains optional for comparison and shares the original rigi
     const meshes=[];droid.root.traverseVisible(o=>{if(o.isMesh)meshes.push(o);});
     assert.equal(meshes.length,3,'no extra body draw, material, texture or light');
     const geometry=droid.skin.mesh.geometry;
-    assert.ok(geometry.attributes.position.count/3<4000);
-    assert.equal(droid.skin.skeleton.bones.length,original.skin.skeleton.bones.length+4);
+    assert.equal(droid.skin.skeleton.bones.length,original.skin.skeleton.bones.length+3);
     for(const key of ['position','normal','uv'])assert.ok([...geometry.attributes[key].array].every(Number.isFinite));
-    const study=readFileSync(new URL('../studies/droid/lite-study.js',import.meta.url),'utf8');
-    assert.match(study,/rotorStudy=params.get\('rotor'\)!=='0'/);
-    assert.match(study,/balanceRotor:rotorStudy&&detail==='obs'/);
   }finally{original.dispose();droid.dispose();}
 });
 
@@ -53,17 +48,22 @@ test('drums counter-rotate, stop when charging, and seek deterministically witho
   }finally{droid.dispose();}
 });
 
-test('rotor swept volume remains between the pelvic cover and chest equipment',()=>{
-  const parts=createDroidLowParts(DROID_SPEC,{},()=>[]),balance=addDroidBalanceRotor(parts.chassis,parts.m);
+test('the wheels turn inside their bay: clear of its shelves, posts and the bar in front',()=>{
+  const droid=createDroid({detail:'obs',balanceRotor:true}),{chassis,balance}=droid;
+  const points=name=>{const {position,vertices}=droidData.parts[name];return Array.from({length:vertices},(_,i)=>new THREE.Vector3().fromArray(position,i*3).multiplyScalar(1/32000));};
+  // The bay as the droid carries it: everything fixed near the wheels.
+  const bay=points('chassis').filter(p=>p.y>.09&&p.y<.22&&p.z>.02),wheel=points('rotor');
   try{
-    for(let i=0;i<=120;i++){
-      balance.update(i/30,{walkAmount:1,lean:.18});parts.root.updateMatrixWorld(true);
-      const swept=new THREE.Box3().setFromObject(balance.rotors[0],true).union(new THREE.Box3().setFromObject(balance.rotors[1],true));
-      assert.ok(swept.min.y>.105&&swept.max.y<.203,'clear of the fixed cage and upper/lower covers');
-      assert.ok(swept.min.x>-.075&&swept.max.x<.075,'inside side supports and outside the arms');
-      assert.ok(swept.min.z>.035&&swept.max.z<.195,'forward of the spine, behind the body front');
+    for(let i=0;i<=40;i++){
+      droid.update(i/10,'walk');droid.root.updateMatrixWorld(true);
+      const inverse=chassis.matrixWorld.clone().invert();
+      for(const rotor of balance.rotors){
+        const m=inverse.clone().multiply(rotor.matrixWorld),centre=new THREE.Vector3().setFromMatrixPosition(m),box=new THREE.Box3().setFromPoints(wheel.map(p=>p.clone().applyMatrix4(m)));
+        assert.ok(box.min.y>.103&&box.max.y<.207,'between the two shelves');
+        assert.ok(box.min.z>.030&&box.max.z<.180,'in front of the spine, behind the bar');
+        const radius=Math.max(...wheel.map(p=>Math.hypot(p.x,p.z)));
+        for(const p of bay)if(p.y>box.min.y&&p.y<box.max.y)assert.ok(Math.hypot(p.x-centre.x,p.z-centre.z)>radius+.002,`fixed metal at ${p.toArray().map(v=>v.toFixed(3))} is in the wheel's way`);
+      }
     }
-  }finally{
-    parts.root.traverse(o=>o.geometry?.dispose());for(const resource of new Set(Object.values(parts.m)))resource.dispose?.();
-  }
+  }finally{droid.dispose();}
 });

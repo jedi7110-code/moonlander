@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Raycaster,Vector3} from 'three';
+import './support/droid.js';
+import {Raycaster,SkinnedMesh,Vector3} from 'three';
 import {createDroid} from '../src/obs/droid-model.js';
 import {DroidRoutine} from '../src/obs/droid-routine.js';
 import {Supplies} from '../src/obs/state.js';
@@ -46,6 +47,8 @@ test('both chest indicators light four amber levels from the bottom with one reu
       assert.equal(mesh.parent,droid.chassis);assert.equal(mesh.material.transparent,false);
       assert.equal(mesh.material.toneMapped,false);assert.equal(geometry.index.count,6);
       const origin=mesh.getWorldPosition(new Vector3()),direction=new Vector3(0,0,-1).transformDirection(mesh.matrixWorld);
+      // The pointer meets boxes; here the steel itself has to be behind the gauge.
+      if(droid.skin)droid.skin.mesh.raycast=SkinnedMesh.prototype.raycast;
       const support=new Raycaster(origin,direction,0,.001).intersectObject(droid.root,true).find(hit=>hit.object!==mesh);
       assert.ok(support&&support.distance<.0003,'display sits flush against its solid chassis mount');
       for(const level of [0,1,2,3,4,3,1,4]){

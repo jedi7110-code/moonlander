@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './support/droid.js';
 import {Group,Matrix4,MeshStandardMaterial,Vector3} from 'three';
 import {createKibbleStream,kibbleDrops,KIBBLE_STREAM,sampleKibbleDrop} from '../src/obs/kibble-stream.js';
 import {createDroid} from '../src/obs/droid-model.js';

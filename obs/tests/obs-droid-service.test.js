@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './support/droid.js';
 import {Vector3,Box3,MeshStandardMaterial,Group,Mesh,BoxGeometry,Quaternion} from 'three';
 import {DroidRoutine,DROID_JOBS,DROID_HOME,DROID_PACE} from '../src/obs/droid-routine.js';
 import {Supplies} from '../src/obs/state.js';

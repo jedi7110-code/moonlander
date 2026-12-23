@@ -58,6 +58,7 @@ for(const data of ['assets/obs/milo/body.bin','assets/obs/lucy/lucy-approved.bin
   JSON.parse(fs.readFileSync(path.join(built,data),'utf8'));
   if(data.startsWith('assets/obs/')&&!entry.includes('/moon/obs/'+data))throw new Error('Missing PAX preload: '+data);
 }
+if(fs.readFileSync(path.join(built,'assets/obs/droid/droid.bin')).toString('latin1',0,4)!=='DR17')throw new Error('Not a droid file: droid.bin');
 for(const file of walk(built)){
   const relative=path.relative(built,file);
   if(/\.(md|txt)$/i.test(file)&&!LICENCE.test(file))continue;

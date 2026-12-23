@@ -44,6 +44,7 @@ import {finishCabinFixtures} from './cabin-fixtures.js';
 import {updateMiloBandage} from './milo-bandage.js';
 import {createDroidChargingBaySteps,DROID_DOCK} from './droid-charging.js';
 import {createDroidServiceRig} from './droid-service.js';
+import {loadDroidBody} from './droid-body.js';
 import {CabinStartupLighting} from './startup-lighting.js';
 import {CabinEmergencyLighting} from './emergency-lighting.js';
 import {isMiloMirrorView} from './cabin-mirror.js';
@@ -64,9 +65,9 @@ export class ObservationView {
     const phase=(from,to,expected)=>count=>onProgress(from+(to-from)*Math.min(1,count/expected));
     // The head takes most of this phase (its hair and eyes are built here), so
     // it weighs more and reports its own stages; the rest count when resolved.
-    const assetNames=['materials','head','lucy','eva','body'],weights=[1,6,1,1,1],done=[0,0,0,0,0],assetTimes={},assetStart=performance.now();
+    const assetNames=['materials','head','lucy','eva','body','droid'],weights=[1,6,1,1,1,1],done=[0,0,0,0,0,0],assetTimes={},assetStart=performance.now();
     const total=weights.reduce((a,b)=>a+b,0),report=()=>onProgress(.4*done.reduce((sum,fraction,i)=>sum+fraction*weights[i],0)/total);
-    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),loadLucy({deferGroomCache}),loadEVAGarment(),loadMiloBody()];
+    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),loadLucy({deferGroomCache}),loadEVAGarment(),loadMiloBody(),loadDroidBody()];
     const [m,head,lucy]=await Promise.all(assets.map((asset,i)=>asset.then(value=>{done[i]=1;report();assetTimes[assetNames[i]]=Math.round(performance.now()-assetStart);if(globalThis.document?.documentElement)document.documentElement.dataset.cabinAssetsMs=JSON.stringify(assetTimes);return value;})));
     head.userData.setAppearance({hair:'crop',beard:'none'});
     const deckStyle=floorBuilder?null:createMetalDeckStyle();

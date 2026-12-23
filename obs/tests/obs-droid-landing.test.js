@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './support/droid.js';
 import {Group,MeshStandardMaterial,Raycaster,Vector3} from 'three';
 import {createDroid,DROID_SPEC} from '../src/obs/droid-model.js';
 import {sampleDroidServicePose} from '../src/obs/droid-service.js';

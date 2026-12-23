@@ -46,7 +46,7 @@ export function createDroidGuard(view){
       neckPivot.rotation.z=.53*bend;
       actorRoot.updateMatrixWorld(true);
       const loose=new THREE.Vector3(x-side*(1.84+.46*ease(.4,1.08,age)),
-        deck+.189+.19*Math.sin(Math.PI*ease(.46,.72,age))-.022*ease(.81,1.08,age),z-.31);
+        deck+.127+.19*Math.sin(Math.PI*ease(.46,.72,age))-.005*ease(.81,1.08,age),z-.31);
       head.position.lerp(neckPivot.worldToLocal(loose),torn);
       head.rotation.set(torn*3.2,-torn*1.6,5.5*ease(.02,1.08,age));
       arms[0].palm.root.rotation.z+=1.34*bend;

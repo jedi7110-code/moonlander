@@ -34,7 +34,7 @@ export function createCharacterLookRigs(view){
   const rigs={
     milo:new HeadLookRig(head,milo.userData.body,miloEye,{neckAnchor:new Vector3(0,-.030,.009)}),
     cat:new HeadLookRig(skull,lucy,lucyEye),
-    droid:new HeadLookRig(robot.head,robot.root,new Vector3(0,.026,.148)),
+    droid:new HeadLookRig(robot.head,robot.root,robot.face.viewpoint.clone()),
   };
   robot.update(0,'charging');
   return rigs;

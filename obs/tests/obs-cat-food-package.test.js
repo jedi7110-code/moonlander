@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './support/droid.js';
 import {Box3,Group,Texture,Vector3,SRGBColorSpace} from 'three';
 import {statSync,readFileSync} from 'node:fs';
 import {CAT_FOOD_PRINT,createCatFoodMaterial,createCatFoodPouch,createCatFoodCarton} from '../src/obs/cat-food-package.js';

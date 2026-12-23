@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {droidData} from './support/droid.js';
 import {Box3,Group,Matrix4,Scene,Vector3} from 'three';
 import {CabinFight,DECK_Y,GUARD,MAX_HP} from '../src/obs/curtis-incident.js';
 import {CABIN_FLOOR_Y} from '../src/obs/layout.js';
@@ -45,6 +46,7 @@ test('a burst can interrupt the windup without breaking the droid early',()=>{
   assert.ok(Number.isFinite(f.brokenAt));
 });
 
+const headPoints=Array.from({length:droidData.parts.head.vertices},(_,i)=>new Vector3().fromArray(droidData.parts.head.position,i*3).multiplyScalar(1/32000));
 test('the actual service rig breaks, clears the bunk, settles on the deck and resets for retry',()=>{
   const droid=createDroid({detail:'obs',balanceRotor:true}),actorRoot=new Group(),scene=new Scene();
   actorRoot.add(droid.root);scene.add(actorRoot);
@@ -56,7 +58,7 @@ test('the actual service rig breaks, clears the bunk, settles on the deck and re
     return new Box3().setFromObject(droid.skin.mesh,true);
   }
   try{
-    const start=bounds(f);assert.ok(start.max.z<1.7&&start.max.y>DECK_Y+1.67);
+    const start=bounds(f);assert.ok(start.max.z<1.7&&start.max.y>DECK_Y+1.60);
     for(let i=0;i<360&&f.wreckAge<1.2;i++){
       f.update(1/60,{left:true});
       if(f.wreckAge>=0&&f.wreckAge<=1.2){
@@ -64,6 +66,8 @@ test('the actual service rig breaks, clears the bunk, settles on the deck and re
         assert.ok(box.min.y>DECK_Y-.01&&box.min.z>.42);
       }
     }
+    const point=new Vector3(),lowest=Math.min(...headPoints.map(p=>point.copy(p).applyMatrix4(droid.head.matrixWorld).y));
+    assert.ok(Math.abs(lowest-DECK_Y)<.006,`the severed head rests ${((lowest-DECK_Y)*1000).toFixed(0)} mm off the deck`);
     const rest=bounds(f);
     assert.ok(rest.max.y<DECK_Y+.55&&Math.abs(rest.min.y-DECK_Y)<.02);
     assert.ok(rest.max.x-rest.min.x>2&&droid.battery.charge===0);

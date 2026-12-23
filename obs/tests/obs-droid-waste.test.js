@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './support/droid.js';
 import {Box3,BoxGeometry,Group,Mesh,MeshStandardMaterial,Vector3,Matrix4} from 'three';
 import {WASTE_INCINERATOR as WASTE,CABIN_AISLE} from '../src/obs/layout.js';
 import {createWasteIncinerator} from '../src/obs/waste-incinerator.js';

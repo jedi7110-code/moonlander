@@ -69,7 +69,7 @@ function createRigs(){
   return{
     milo:new HeadLookRig(head,milo.userData.body,miloEye,{neckAnchor:new THREE.Vector3(0,-.030,.009)}),
     cat:new HeadLookRig(skull,lucy,lucyEye),
-    droid:new HeadLookRig(robot.head,robot.root,new THREE.Vector3(0,.026,.148)),
+    droid:new HeadLookRig(robot.head,robot.root,robot.face.viewpoint.clone()),
   };
 }
 function freedom(){

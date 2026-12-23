@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './support/droid.js';
 import {Box3,Vector3,Quaternion,MathUtils} from 'three';
 import {createDroid,DROID_SPEC} from '../src/obs/droid-model.js';
 import {createDroidChargingBay,DROID_DOCK} from '../src/obs/droid-charging.js';
