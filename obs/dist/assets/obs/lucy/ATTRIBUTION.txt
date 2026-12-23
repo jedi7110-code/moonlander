@@ -13,3 +13,9 @@ obs/studies/lucy and obs/src/obs/lucy.js.
 Published at the project owner's request on 2026-09-13.
 The source authors retain their rights. The recorded source license above
 has not been changed by the project's adaptations or publication request.
+
+Rebuilt cat (lucy-fur.glb, lucy-coat.webp), 2026-12-23.
+Surface and rig: Domestic cat (rigged) by Pawel Walasiewicz (BlenderKit,
+Royalty Free: may be modified and built into a work, not resold or passed on
+as a model by itself). Reshaped, coloured and exported by
+obs/studies/lucy-fur. Nothing of the Free3D surface above is in these files.

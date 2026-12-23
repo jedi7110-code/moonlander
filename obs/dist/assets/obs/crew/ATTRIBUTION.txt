@@ -1,0 +1,13 @@
+Milo's and Curtis's heads
+Based on "Infinite, 3D Head Scan" by Lee Perry-Smith / Infinite-Realities
+License: Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+Original work: https://www.triplegangers.com/
+
+Changes: reshaped into two other faces, eyes opened, new brows, skin colour, hair and beards
+(studies/crew-figures). No endorsement is implied.
+
+Their bodies (../milo/body.json)
+Shaped after "Body Male - Realistic" from Human Base Meshes v1.4.1 by Blender Studio and community contributors
+License: CC0 1.0 (public domain)
+https://www.blender.org/download/demo-files/
