@@ -35,6 +35,8 @@ import {applyCabinLadder,updateCabinClimb} from './cabin-ladder.js';
 import {crewWalkway,actorWalkway} from './cabin-walkway.js';
 import {updateTableLeisureProps} from './lounge-table-props.js';
 import {createLucyToon} from './lucy-toon.js';
+import {lucyLook} from './lucy-look.js';
+import {loadLucyFur,dressLucy} from './lucy-fur.js';
 import {createLucyRunRigSteps} from './lucy-run-rig.js';
 import {createCabinMouse} from './mouse.js';
 import {createMiloToonSteps} from './milo-toon.js';
@@ -61,13 +63,13 @@ export class ObservationView {
   // Typical step counts of the two sliced assembly phases, so the connection
   // gauge moves through them; a drift only makes it reach a milestone early.
   static SHIP_BUILD_STEPS=94;static PREPARATION_STEPS=300;
-  static async create(canvas,{cabinStyle='cartoon',floorBuilder,characterViews=false,deferGroomCache=false,deferOptional=false,nextFrame=nextPreparationFrame,onProgress=()=>{}}={}){
+  static async create(canvas,{cabinStyle='cartoon',floorBuilder,characterViews=false,deferGroomCache=false,deferOptional=false,catLook=lucyLook(),nextFrame=nextPreparationFrame,onProgress=()=>{}}={}){
     const phase=(from,to,expected)=>count=>onProgress(from+(to-from)*Math.min(1,count/expected));
     // The head takes most of this phase (its hair and eyes are built here), so
     // it weighs more and reports its own stages; the rest count when resolved.
     const assetNames=['materials','head','lucy','eva','body','droid'],weights=[1,6,1,1,1,1],done=[0,0,0,0,0,0],assetTimes={},assetStart=performance.now();
     const total=weights.reduce((a,b)=>a+b,0),report=()=>onProgress(.4*done.reduce((sum,fraction,i)=>sum+fraction*weights[i],0)/total);
-    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),loadLucy({deferGroomCache}),loadEVAGarment(),loadMiloBody(),loadDroidBody()];
+    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),ObservationView.loadCat(catLook,deferGroomCache),loadEVAGarment(),loadMiloBody(),loadDroidBody()];
     const [m,head,lucy]=await Promise.all(assets.map((asset,i)=>asset.then(value=>{done[i]=1;report();assetTimes[assetNames[i]]=Math.round(performance.now()-assetStart);if(globalThis.document?.documentElement)document.documentElement.dataset.cabinAssetsMs=JSON.stringify(assetTimes);return value;})));
     head.userData.setAppearance({hair:'crop',beard:'none'});
     const deckStyle=floorBuilder?null:createMetalDeckStyle();
@@ -103,6 +105,12 @@ export class ObservationView {
       onProgress(1);
       return view;
     }catch(error){view.dispose();throw error;}
+  }
+  // The rebuilt cat needs no grooming correction: it was fitted to the first one's skin.
+  static async loadCat(look,deferGroomCache){
+    if(look!=='fur')return loadLucy({deferGroomCache});
+    const [lucy,fur]=await Promise.all([loadLucy({deferGroomCache:true}),loadLucyFur()]);
+    return {...lucy,fur};
   }
   constructor(canvas,m,head,lucy,{deferSetup=false,...options}={}){
     const steps=this.setupSteps(canvas,m,head,lucy,options);
@@ -153,7 +161,8 @@ export class ObservationView {
     yield;
     this.characterToon=[yield* createMiloToonSteps(this.milo)];
     yield;
-    this.characterToon.push(createLucyToon(this.cat));
+    if(lucy.fur)this.catDress=dressLucy(this.cat,lucy.fur,{light:.62});
+    else this.characterToon.push(createLucyToon(this.cat));
     yield;
     for(const tool of Object.values(this.groomingTools)){
       tool.visible=false;
@@ -165,7 +174,7 @@ export class ObservationView {
     if(!deferOptional)this.prepareMirror();
     this.camera=new THREE.PerspectiveCamera(24,1,.1,150);
     this.mode='all';this.zoom=1;this.center=new THREE.Vector3(0,HABITAT_VIEW.centerY,0);this.targetCenter=this.center.clone();this.viewHeight=15;this.targetHeight=15;
-    this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();this.onStation=null;this.onModeChange=null;this.feedback=null;this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();this.onStation=null;this.onModeChange=null;this.feedback=null;this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;this.touchScreen=matchMedia('(pointer: coarse)').matches;
     this.evaLeak=createEVALeak(positionY(FLOORS[getStation('eva').floor].y),{reducedMotion:this.reducedMotion});this.scene.add(this.evaLeak.root);
     this.resize=()=>{if(this.renderer.xr.isPresenting)return;const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;this.zoomAnchor=null;this.width=r.width;this.height=r.height;this.renderer.setSize(r.width,r.height,false);this.fitHeight=Math.max(HABITAT_VIEW.minHeight,29.4/(r.width/r.height));if(this.mode==='all')this.targetHeight=this.fitHeight/this.zoom;this.setFrustum();};
     this.observer=new ResizeObserver(this.resize);this.observer.observe(canvas);this.resize();this.viewHeight=this.targetHeight;this.setFrustum();
@@ -210,7 +219,8 @@ export class ObservationView {
     const group=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
     const clipped=new Map(),depth=new Map(),selected=new Set();
     this.preparedMeshes??=new WeakSet();
-    scene.traverse(object=>{if(object.material&&!this.preparedMeshes.has(object)&&(!visibleOnly||visibleInScene(object)))selected.add(object);});
+    // (a mesh on a layer no camera looks at is never drawn: the first cat under the rebuilt one)
+    scene.traverse(object=>{if(object.material&&!this.preparedMeshes.has(object)&&object.layers.test(camera.layers)&&(!visibleOnly||visibleInScene(object)))selected.add(object);});
     const included=object=>selected.has(object);
     scene.traverse(object=>{if(object.material&&included(object)){const count=planeCount(object.material);if(count)group(clipped,count,object);}});
     // The characters toggle eyelids, eyes and tools per frame, so all of their
@@ -527,6 +537,9 @@ export class ObservationView {
       }else this.cat.position.set(bedX,floorY+BUNK_BED.top,bedZ);
     }
     const catStairs=catMotion.onStairs,catWalk=positionX(catMotion.walkDistance)-positionX(0)+catMotion.portalWalkDistance+catMotion.depthWalkDistance+(this.catWalkOffset??0);
+    // Every frame poses her bones anew; a paused one keeps them, posture and all.
+    if(!paused||catStairs)this.catDress?.release();
+    const catPose={time,dt:paused?0:dt,moving:catMoving,facing:catMotion.facing,yaw:catRoutine.poseYaw,headingControlled:catMotion.turns,mode:catRoutine.mode,fright:catRoutine.curtisEncounter?.fear??0,walkDistance:0,passage,hop:wakeHop??hop,turn,actionTime:catRoutine.modeTime,remaining:catRoutine.remaining,playRelease:catRoutine.playRelease};
     if(catStairs){
       // Lucy on the stair tower: the stair gait places her body and paws. Her
       // Walk clip continues the cabin phase on entry and hands it back on exit.
@@ -540,10 +553,12 @@ export class ObservationView {
       this.catStairWalk={stair:pose.walkDistance,cabin:catWalk};
     }else{
       if(this.catStairTrip){this.catStairTrip=null;this.catWalkOffset=(this.catWalkOffset??0)+(this.catStairWalk?.stair??catWalk)-(this.catStairWalk?.cabin??catWalk);}
-      animateLucy(this.cat,{time,dt:paused?0:dt,moving:catMoving,facing:catMotion.facing,yaw:catRoutine.poseYaw,headingControlled:catMotion.turns,mode:catRoutine.mode,fright:catRoutine.curtisEncounter?.fear??0,walkDistance:positionX(catMotion.walkDistance)-positionX(0)+catMotion.portalWalkDistance+catMotion.depthWalkDistance+(this.catWalkOffset??0),passage,hop:wakeHop??hop,turn,actionTime:catRoutine.modeTime,remaining:catRoutine.remaining,playRelease:catRoutine.playRelease});
+      catPose.walkDistance=positionX(catMotion.walkDistance)-positionX(0)+catMotion.portalWalkDistance+catMotion.depthWalkDistance+(this.catWalkOffset??0);
+      animateLucy(this.cat,catPose);
     }
     const pursuit=catRoutine.mouseChase,run=catRoutine.curtisEncounter?.run??pursuit?.pose,mouse=pursuit?.mouse;
     if(!paused&&!catStairs&&catMotion.laneYaw===null&&run&&run.speed>.45)this.catRun?.update({distance:run.distance,speed:run.speed});
+    this.catDress?.update({...catPose,onStairs:Boolean(catStairs)});
     this.mouse.root.visible=Boolean(mouse?.visible);
     if(mouse?.visible){
       this.mouse.root.position.set(mouse.x,positionY(FLOORS[mouse.floor].y),mouse.z);this.mouse.root.rotation.y=mouse.yaw;
@@ -600,6 +615,8 @@ export class ObservationView {
     const eye=this.renderer.xr.isPresenting?this.renderer.xr.getCamera().cameras[0]?.viewport:null;
     const width=eye?.z||this.width,height=eye?.w||this.height;
     this.characterToon.forEach(toon=>toon.update(width,height));
+    // A headset draws her twice at a high rate, and a phone has less to spend: a thinner coat there.
+    this.catDress?.setDetail(this.camera,height*(eye?1:this.renderer.getPixelRatio()),this.immersive?.active?8:this.touchScreen?12:undefined);
     this.cabinToon?.update(width,height,this.viewHeight,this.fitHeight);
     if(prepareOnly)return;
     if(this.incident?.active)this.incidentScene.render();
@@ -615,5 +632,5 @@ export class ObservationView {
     try{this.renderer.render(this.scene,camera);}
     finally{this.fixtureInstances?.endFrame();quality?.endFrame();}
   }
-  dispose(){this.disposed=true;this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);if(fit.watch){geometries.add(fit.watch.original);geometries.add(fit.watch.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
+  dispose(){this.disposed=true;this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.catDress?.dispose();this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);if(fit.watch){geometries.add(fit.watch.original);geometries.add(fit.watch.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
 }

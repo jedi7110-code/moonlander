@@ -526,7 +526,7 @@ async function start(){
     void runDeferredPreparation([
       nextFrame=>view.prepareDeferredDetails(nextFrame),
       nextFrame=>view.compilePrograms({nextFrame}),
-      async()=>{try{await loadCabinLucyGroomCache(view.cat);if(!view.disposed)cat.groomAvailable=true;}catch(error){console.warn('Lucy grooming correction unavailable; grooming stays off.',error);}},
+      async()=>{try{if(!view.catDress)await loadCabinLucyGroomCache(view.cat);if(!view.disposed)cat.groomAvailable=true;}catch(error){console.warn('Lucy grooming correction unavailable; grooming stays off.',error);}},
     ],{cancelled:()=>view.disposed,canPrepare:()=>!document.hidden&&!exterior.open&&!games.open&&!immersive.active&&(view.startupLighting.waiting||view.startupLighting.done)})
       .then(done=>{if(done)document.documentElement.dataset.cabinDeferredReadyMs=performance.now().toFixed(1);})
       .catch(error=>console.warn('Optional cabin preparation unavailable.',error));
