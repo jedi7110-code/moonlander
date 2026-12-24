@@ -152,6 +152,8 @@ function laundry(root,m,wearMaterials){
   for(const side of [-1,1]){
     const pair=new THREE.Group();pair.name='Wardrobe boot';pair.userData.side=side;
     const boot=createMiloBoot(pair,wearMaterials,side);boot.position.set(0,0,0);
+    // (the hidden measure of the sole is for walking: merged into the room it would be drawn)
+    boot.children.filter(part=>!part.visible).forEach(part=>part.removeFromParent());
     boot.position.y=-new THREE.Box3().setFromObject(boot).min.y;
     pair.position.set(.43+side*.12,.11,-3.98);root.add(pair);
   }

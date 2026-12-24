@@ -8,12 +8,13 @@ import {loadMiloClothes,useMiloClothes} from '../src/obs/milo-clothes.js';
 import {createMiloToon} from '../src/obs/milo-toon.js';
 import {MILO_MOTIONS} from './support/arm-motions.js';
 import {wearClothes,posedPoints,trianglesOf} from './support/clothes.js';
+import {pullOnBoots} from './support/boots.js';
 
-wearClothes();
+wearClothes();pullOnBoots();
 await loadMiloBody('data:application/json;base64,'+(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64'));
 const dressed=wear=>createMilo(new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()}),undefined,{wear});
 const still={moving:false,climbing:false,facing:1,time:0,action:null};
-const PART={shell:0,inside:1,rib:2,pocket:3,flap:4,belt:5,buckle:6};
+const PART={shell:0,inside:1,rib:2,pocket:3,flap:4,belt:5,buckle:6,turned:7};
 const of=(mesh,...parts)=>{const {part}=mesh.geometry.attributes;return Array.from({length:part.count},(_,i)=>i).filter(i=>parts.includes(part.getX(i)));};
 // The farthest point of a ring round an axis, by direction.
 function outline(points,y,{x=0,z=0,sectors=16,thick=.012}={}){
@@ -42,14 +43,21 @@ test('the clothes are shells of their own, standing off a plain body all the way
   }
 });
 
-test('hems and collar have thickness, and the trousers come to rest on the boots',()=>{
+test('hems and collar have thickness, and the trousers are turned up twice over the boots',()=>{
   const root=dressed(),{clothes}=root.userData;animateMilo(root,still);root.updateMatrixWorld(true);
   for(const mesh of Object.values(clothes))assert.ok(of(mesh,PART.inside).length>200,'the hems are turned in');
   assert.ok(of(clothes.tee,PART.rib).length>120,'the collar is a ribbed band of its own');
   const trousers=posedPoints(clothes.trousers);
   for(const {boot,side}of root.userData.legs){
-    const hem=trousers.filter(p=>p.x*side>0),low=Math.min(...hem.map(p=>p.y)),upper=new Box3().setFromObject(boot.getObjectByName('Continuous leather boot upper'));
-    assert.ok(low>.06&&low<upper.max.y-.03,`the hem covers the top of the boot and clears the floor: ${low}, ${upper.max.y}`);
+    const own=(...parts)=>of(clothes.trousers,...parts).map(i=>trousers[i]).filter(p=>p.x*side>0),turned=own(PART.turned),low=Math.min(...turned.map(p=>p.y)),high=Math.max(...turned.map(p=>p.y));
+    const upper=new Box3().setFromObject(boot.getObjectByName('Laced work boot')),at={x:side*.1,z:-.018};
+    assert.ok(low>.09&&low<upper.max.y-.02,`the turn-up covers the top of the boot and shows the rest of it: ${low}, ${upper.max.y}`);
+    assert.ok(high-low>.040&&high-low<.060,`a band two fingers high: ${high-low}`);
+    // It stands off the leg by two layers of cloth, all the way round.
+    const y=(low+high)/2,leg=outline(own(PART.shell),y,at),band=outline(turned,y,at),off=band.map((r,i)=>r-leg[i]);
+    assert.ok(Math.min(...off)>.002&&Math.max(...off)<.013,`off the leg by ${Math.min(...off)}..${Math.max(...off)}`);
+    // Not a skirt round the ankle: no wider than the leg above it needs.
+    const span=Math.max(...turned.map(p=>p.x*side))-Math.min(...turned.map(p=>p.x*side));assert.ok(span<.165,`the hem is ${span} wide`);
   }
 });
 

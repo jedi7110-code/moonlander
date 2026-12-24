@@ -80,7 +80,7 @@ def timeline(parts):
     return out
 def aside_down():return [(POSES['aside'][i],1) for i in range(half,-1,-1)]+[(REST,1)]
 # The boots as smooth lasts, with room for the laces: height, half width, heel, toe.
-LAST=[(.02,.070,-.088,.196),(.05,.068,-.084,.192),(.08,.066,-.082,.188),(.10,.065,-.082,.166),(.12,.064,-.080,.140),(.14,.062,-.079,.112),(.16,.061,-.077,.098),(.18,.061,-.075,.092),(.200,.060,-.072,.086),(.208,.054,-.064,.070),(.211,.030,-.035,.035)]
+LAST=[(.020,.056,-.089,.197),(.035,.054,-.085,.193),(.050,.053,-.083,.189),(.060,.052,-.083,.180),(.066,.051,-.083,.165),(.070,.050,-.083,.150),(.075,.049,-.082,.132),(.082,.047,-.082,.114),(.092,.045,-.080,.095),(.105,.042,-.078,.077),(.119,.040,-.076,.064),(.133,.040,-.075,.0545),(.147,.042,-.074,.0475),(.161,.0465,-.076,.0425),(.168,.046,-.077,.0395),(.1735,.043,-.071,.032),(.176,.025,-.045,.0)]
 def last(side,n=40):
     p=[];t=[]
     for y,w,heel,toe in LAST:
@@ -233,7 +233,7 @@ class Sewn:
     def save(self,name,region):
         cut,rings=self.cut,self.rims()
         out=dict(tris=self.tris,rings=np.array(rings,dtype=object),weights=self.full,bind=np.c_[self.bound,region],to=self.to,cut=cut.tris,flat=cut.laid_out(tailor.BOLT),seam=cut.seam_distance(),piece=cut.piece,names=np.array(cut.names))
-        np.savez(f'{WORK}/{name}.npz',**out,**{'pose_'+k:v for k,v in self.shapes.items()},**{'edge_'+a+'_'+e:self.to[i] for (a,e),i in cut.edge.items()})
+        np.savez(f'{WORK}/{name}.npz',**out,**{'pose_'+k:v for k,v in self.shapes.items()},**{'edge_'+a+'_'+e:self.to[i] for (a,e),i in cut.edge.items()},**{'cut_edge_'+a+'_'+e:np.array(i) for (a,e),i in cut.edge.items()})
         print('saved',name,'points',len(self.root),'cut points',len(self.to),'rims',[len(r) for r in rings])
 def wear(name,cut,held,*,wide,top,grow,worn,**kind):
     """A shirt: sewn on him with his arms held out, then he lowers and raises them. held: point -> the place it is held at."""
@@ -305,7 +305,7 @@ def trousers():
     # When he sits, the band is drawn down a little behind.
     lean={id(m):(j+1)/len(POSES['sit']) for j,m in enumerate(POSES['sit'])};fixed=np.array(list(held));down=.024*smooth_(-one.x[fixed][:,2],0,.09)
     def places(m):q=one.x.copy();q[fixed,1]-=down*lean.get(id(m),0);return q
-    one.dress('trousers',frames,{45:'rest',len(frames):'sit'},legs(frames),{i:1. for i in held},places,ease=0.,mass=.30,bend=3.,stretch=22,friction=2,quality=11,stiff={i:1-foot[i]/.04 for i in np.flatnonzero(foot<.036)})
+    one.dress('trousers',frames,{45:'rest',len(frames):'sit'},legs(frames),{i:1. for i in held},places,ease=0.,mass=.30,bend=3.,stretch=22,friction=2,quality=11,stiff={i:1. for i in np.flatnonzero(foot<tailor.TURNUP)})
     one.save('trousers',np.zeros(len(one.x)))
 for g in ('trousers','tee','jacket'):
     if g in only:globals()[g]()

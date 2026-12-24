@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import {neckline} from './figure-size.js';
+import {crewBootsReady} from './crew-boots.js';
 
 // The clothes as shells of their own over the bare body (milo-body.js): a T-shirt
 // tucked into cargo trousers with a belt, and Curtis' open shirt. They were cut and
 // draped in studies/clothes; the file holds each garment at rest and what its folds do
 // when the arms go forward or out and when the hips and knees bend.
 const {clamp,smoothstep}=THREE.MathUtils;
-// part: 0 the cloth, 1 its inside, 2 ribbing, 3 pocket, 4 flap or loop, 5 belt, 6 buckle
+// part: 0 the cloth, 1 its inside, 2 ribbing, 3 pocket, 4 flap or loop, 5 belt, 6 buckle, 7 the hem turned up twice
 const MASKS={ // the poses, each cut into its two sides: how far the pose is taken, by limb
   tee:['forward','aside'],jacket:['forward','aside'],trousers:['hip','knee']};
 let wardrobe=null;
@@ -114,6 +115,9 @@ const TROUSERS=`
   float sewn=isPart(3.)+isPart(4.);
   cloth*=1.-sewn*(.42*(1.-smoothstep(.0006,.0026,vRim))+.26*seamLine(vRim-.0062,.0007))+.05*isPart(4.);
   cloth=mix(cloth,vec3(.012,.016,.015),isPart(5.));cloth=mix(cloth,vec3(.085,.092,.086),isPart(6.));
+  // the hem turned up twice shows the cloth's other side: paler, the seam's back on it, and the edge of the first turn
+  float turned=isPart(7.),under=seamLine(vSeam,.0011)+.45*seamLine(vSeam-.0068,.0007);
+  cloth=mix(cloth,cloth*(1.13-.30*min(1.,under)-.10*seamLine(vRim-.0045,.0010)),turned);
 `;
 
 // The print runs straight on every piece and breaks at the seams, as printed cloth does; its phase
@@ -173,7 +177,7 @@ function leaveOutCovered(skin,{sleeve,rides,room}){
     // (from the armpit down the inner side belongs to the arm too: it is seen from below)
     const arm=armRegion.getX(i);if(arm>.3)return y>sleeve+.022+(rides-.022)*smoothstep(arm,.70,.97);
     // (up to the collar, as drape.py cuts it)
-    const z=position.getZ(i);return y>.21&&(Math.hypot(x,z+.009)>.16||y<neckline(x,z)-.005);
+    const z=position.getZ(i);return (y>.21||crewBootsReady()&&y<.155)&&(Math.hypot(x,z+.009)>.16||y<neckline(x,z)-.005);
   }));
 }
 function underOpenShirt({pattern,part,region},name){

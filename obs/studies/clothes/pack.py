@@ -15,7 +15,8 @@ argv=sys.argv[sys.argv.index('--')+1:];WORK,OUT=argv[:2]
 data=json.load(open(WORK+'/body.json'));B=len(data['bones'])
 mats=lambda flat:np.array(flat).reshape(-1,4,4).transpose(0,2,1)
 FRAME={'rest':mats(data['rest']),**{k:mats(v[-1]) for k,v in data['poses'].items()}};FRAME['aside']=FRAME['over']
-SHELL,INSIDE,RIB,POCKET,FLAP,BELT,BUCKLE=range(7)
+SHELL,INSIDE,RIB,POCKET,FLAP,BELT,BUCKLE,TURNED=range(8)
+TURNUP=.046                  # as in tailor.py
 unit=lambda v:v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-9)
 def normals(p,t):
     n=np.cross(p[t[:,1]]-p[t[:,0]],p[t[:,2]]-p[t[:,0]]);out=np.zeros_like(p)
@@ -27,7 +28,7 @@ class Garment:
         """From the knee the cloth falls to the boot in a line. The cloth as it was draped clings to the shin on
         the way and comes out again over the instep, which makes the leg look bent halfway down. Round the
         middle of each leg it is let out to the line between its girth under the knee and at the hem."""
-        x=x.copy();top,low=.500,.150;y=self.bind[:,1]
+        x=x.copy();top,low=.500,.185;y=self.bind[:,1]
         for side in(-1,1):
             own=np.flatnonzero((self.bind[:,0]*side>0)&(y<top+.02));near=lambda h,w=.018:own[abs(y[own]-h)<w]
             mid=lambda i:(x[i][:,[0,2]].min(0)+x[i][:,[0,2]].max(0))/2
@@ -40,10 +41,17 @@ class Garment:
             ease=np.clip((top-y[own])/.06,0,1)*np.clip((y[own]-low+.03)/.05,0,1);ease=ease*ease*(3-2*ease)
             x[np.ix_(own,[0,2])]+=d/np.maximum(r,1e-6)[:,None]*(out*ease)[:,None]
         return x
+    def ease_fold(self,most=.018):
+        """Sitting, the cloth gathers behind the knee. Just under it that must stay a fold: where it stands off the shin's
+        own shape by more than `most`, only a third of the rest is kept, or the leg looks bent below its knee.
+        (Sideways only: along the shin the whole leg of the trousers is drawn up, and that is right.)"""
+        M=np.einsum('nk,kab->nab',self.weights,FRAME['sit']@np.linalg.inv(FRAME['rest']));x=self.shape['rest'];own=np.einsum('nab,nb->na',M[:,:3,:3],x)+M[:,:3,3]
+        d=(self.shape['sit']-own)*[1,0,1];long=np.linalg.norm(d,axis=1);y=self.bind[:,1];ramp=lambda v:(lambda c:c*c*(3-2*c))(np.clip(v,0,1));here=ramp((y-.33)/.06)*ramp((.535-y)/.05)
+        less=np.minimum(1,(most+(long-most)/3)/np.maximum(long,1e-9));self.shape['sit']=self.shape['sit']+d*((less-1)*here)[:,None]
     def __init__(self,name):
         z=np.load(f'{WORK}/{name}.npz',allow_pickle=True);self.name=name;self.tris=z['tris']
         # The clothes are sewn from pieces: their points along a seam belong to two of them, each with its own place in the cloth.
-        self.cut,self.to,self.flat,self.seam=(z[k] for k in('cut','to','flat','seam'));self.named={k[5:]:list(map(int,z[k])) for k in z.files if k.startswith('edge_')}
+        self.cut,self.to,self.flat,self.seam=(z[k] for k in('cut','to','flat','seam'));self.piece=np.array(z['names'])[z['piece']];self.edge_cut={tuple(k[9:].split('_')):z[k] for k in z.files if k.startswith('cut_edge_')};self.named={k[5:]:list(map(int,z[k])) for k in z.files if k.startswith('edge_')}
         self.rings=[list(map(int,r)) for r in z['rings']]
         self.shape={k[5:]:z[k] for k in z.files if k.startswith('pose_') and k not in('pose_sewn','pose_true')};self.bind=z['bind'];P=len(self.bind);self.count=P
         link=[set() for _ in range(P)]
@@ -52,17 +60,17 @@ class Garment:
         for _ in range(4):w=.5*w+.5*np.array([w[l].mean(0) if l else w[i] for i,l in enumerate(self.link)])
         if name=='trousers':
             # A leg bends at the knee and nowhere else: from the knee down the cloth hangs from the shin. The
-            # crease behind the knee is short, the bend over the kneecap a little rounder. Only the hem's
-            # front, which lies on the instep, is pushed up by the foot (the boot's shaft goes with the shin).
+            # crease behind the knee is short, the bend over the kneecap a little rounder. (The turn-up hangs
+            # round the boot's shaft, which goes with the shin too.)
             ramp=lambda v:(lambda c:c*c*(3-2*c))(np.clip(v,0,1));y,z=self.bind[:,1],self.bind[:,2]
             front=ramp((z+.03)/.09);middle=.527+.016*front;half=.030+.012*front
-            shin=ramp((middle+half-y)/(2*half));foot=.30*front*ramp((.165-y)/.05)
+            shin=ramp((middle+half-y)/(2*half))
             for side,letter in ((-1,'L'),(1,'R')):
                 leg,knee,boot=(data['bones'].index(f'Milo skin {letter}_{n}') for n in('leg','knee','boot'))
                 own=(self.bind[:,0]*side>0)&(y<.75);held=w[:,[leg,knee,boot]].sum(1)
-                for bone,share in((leg,1-shin),(knee,shin*(1-foot)),(boot,shin*foot)):w[own,bone]=(held*share)[own]
+                for bone,share in((leg,1-shin),(knee,shin),(boot,0*y)):w[own,bone]=(held*share)[own]
         self.weights=w
-        if name=='trousers':self.shape={k:self.fall_straight(p) for k,p in self.shape.items()} # (sitting, the shins stand upright too)
+        if name=='trousers':self.shape={k:self.fall_straight(p) for k,p in self.shape.items()};self.ease_fold() # (sitting, the shins stand upright too)
         if name!='trousers':
             for k,p in self.shape.items():
                 q=p.copy()
@@ -187,9 +195,38 @@ def patch(g,side,outline,depth,part,rise):
             if side<0:q=q[::-1]
             g.faces+=[(q[0],q[1],q[2]),(q[0],q[2],q[3])]
 
+def turn_up(g,letter):
+    """The hem turned up twice, as jeans are: a band of the cloth's other side round the leg, two layers more than
+    the leg under it, rounded where it is folded at the bottom and at the top. Its points are found on the pattern."""
+    pieces={n:np.flatnonzero(g.piece[g.cut[:,0]]==n) for n in ('front'+letter,'seat'+letter)};flat=g.flat
+    def on_pattern(name,x,y):
+        """The triangle of a piece at a place of the flat cloth, and the place in it (the nearest one at the border)."""
+        f=pieces[name];a,b,c=(flat[g.cut[f,k]] for k in range(3));v0,v1,v2=b-a,c-a,np.array([x,y])-a;den=v0[:,0]*v1[:,1]-v1[:,0]*v0[:,1]
+        v=(v2[:,0]*v1[:,1]-v1[:,0]*v2[:,1])/den;w=(v0[:,0]*v2[:,1]-v2[:,0]*v0[:,1])/den;q=np.stack([1-v-w,v,w],1);k=np.argmax(q.min(1));q=np.clip(q[k],0,None);return int(f[k]),(q/q.sum()).tolist()
+    border={};columns=[]
+    for name in pieces:
+        for e in ('inseam','side'):
+            i=g.edge_cut[name,e];o=np.argsort(flat[i,1]);border[name,e]=lambda y,i=i[o]:np.interp(y,flat[i,1],flat[i,0])
+    foot=min(flat[g.edge_cut[n,'side'],1].min() for n in pieces)
+    # once round: out over the front, back over the seat
+    for name,ends in (('front'+letter,('inseam','side')),('seat'+letter,('side','inseam'))):columns+=[(name,ends,t) for t in np.linspace(0,1,30,endpoint=False)]
+    rng=np.random.default_rng(3+(letter=='L'));waves=[(rng.uniform(0,6.3),rng.integers(1,6)) for _ in range(6)];n=len(columns)
+    wave=lambda a,k:sum(np.sin(a*waves[j][1]+waves[j][0]) for j in (2*k,2*k+1))/2
+    rows=[]
+    # how far up the leg, how far off it, how much lower than the fold
+    for up,off,down in ((0,.0004,0),(.0004,.0018,.0020),(.0010,.0040,.0026),(.0032,.0058,.0010),(.0090,.0064,0),(.0170,.0060,0),(.0260,.0058,0),(.0350,.0060,0),(.0415,.0064,0),(.0448,.0062,0),(.0460,.0046,0),(.0455,.0026,0),(.0420,.0008,0)):
+        row=[]
+        for k,(name,(a,b),t) in enumerate(columns):
+            turn=2*np.pi*k/n;high=up*(1+.045*wave(turn,0)) if up>.004 else up;y=foot+high;x=(1-t)*border[name,a](y)+t*border[name,b](y)
+            loose=1+.22*wave(turn,1)*min(1,up/.02) if off>.003 else 1.
+            f,q=on_pattern(name,x,y);i=g.add(f,q,off*loose,(0,-down,0),TURNED);g.edge[i]=min(.06,max(0.,TURNUP-up)+.002);row.append(i)
+        rows.append(row)
+    p=g.shape['rest'];at=lambda i:(p[g.tris[g.tri[i]]]*np.array(g.bary[i])[:,None]).sum(0);c=np.mean([at(i) for i in rows[4]],0);u,v=at(rows[4][0])-c,at(rows[4][n//4])-c
+    g.strip(rows,flip=bool(np.cross(u,v)[1]>0))
+
 def trousers():
     g=Garment('trousers');x=g.shape['rest'];g.rings=[r for r in g.rings if len(r)>20];top=max(g.rings,key=lambda r:g.mid(r)[1]);legs=[r for r in g.rings if r is not top]
-    rim=np.minimum(g.far(top),np.min([g.far(r) for r in legs],0));g.hem(top,.02);[g.hem(r,.03,.004) for r in legs]
+    rim=np.minimum(g.far(top),np.min([g.far(r) for r in legs],0));g.hem(top,.02);[g.hem(r,.03,.0025) for r in legs];[turn_up(g,letter) for letter in 'LR']
     for s in (-1,1):
         def cargo(y0,y1,z0,z1):return lambda u,v:((s*.40,y0+(y1-y0)*v,(z0+(z1-z0)*u)),(-s,0,0))
         patch(g,-s,cargo(.645,.822,-.070,.080),lambda u,v:.013-.005*v,POCKET,(8,9));patch(g,-s,cargo(.782,.842,-.076,.086),lambda u,v:.0165-.006*v,FLAP,(8,4))
@@ -249,10 +286,15 @@ def jacket():
 
 if __name__=='__main__':
     import os
-    only=[n for n in ('tee','trousers','jacket') if n in globals() and os.path.exists(f'{WORK}/{n}.npz')];heads=[];blob=b''
-    for n in only:
-        head,arrays=globals()[n]();head['bytes']=len(blob);heads.append(head)
-        for a in arrays:
-            raw=a.tobytes();blob+=raw+b'\0'*(-len(raw)%4)
+    # A garment that was not draped anew in WORK stays as it is in the file.
+    old={}
+    if os.path.exists(OUT):
+        raw=open(OUT,'rb').read();n=struct.unpack('<I',raw[4:8])[0];heads=json.loads(raw[8:8+n]);ends=[h['bytes'] for h in heads[1:]]+[len(raw)-8-n];old={h['name']:(h,raw[8+n+h['bytes']:8+n+e]) for h,e in zip(heads,ends)}
+    heads=[];blob=b''
+    for n in ('tee','trousers','jacket'):
+        if os.path.exists(f'{WORK}/{n}.npz'):head,arrays=globals()[n]();body=b''.join(a.tobytes()+b'\0'*(-a.nbytes%4) for a in arrays)
+        elif n in old:head,body=dict(old[n][0]),old[n][1];print(n,'kept')
+        else:continue
+        head['bytes']=len(blob);heads.append(head);blob+=body
     head=json.dumps(heads).encode();head+=b' '*(-len(head)%4);out=b'CLTH'+struct.pack('<I',len(head))+head+blob
     open(OUT,'wb').write(out);print('written',OUT,len(out),'gzipped',len(gzip.compress(out)))

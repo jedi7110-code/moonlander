@@ -2,7 +2,11 @@
 //   const C=await import('/obs/@fs/…/studies/crew-figures/cabin.js');await C.ready;
 //   C.stand('milo',{x:2.9,z:.4,yaw:.3});C.shoot({from:[2.4,1.6,2],to:[2.9,1.6,.4]})
 import * as THREE from 'three';
-window.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),0);
+// (a page nobody looks at has its timers slowed to one a minute: messages are not)
+const line=new MessageChannel(),waiting=[],later=window.setTimeout.bind(window);line.port1.onmessage=()=>waiting.shift()?.();
+const soon=callback=>{waiting.push(callback);line.port2.postMessage(0);};
+window.setTimeout=(callback,delay=0,...rest)=>delay>60?later(callback,delay,...rest):(soon(()=>callback(...rest)),0);
+window.requestAnimationFrame=callback=>{soon(()=>callback(performance.now()));return 0;};
 const {ObservationView}=await import('/obs/obs/view.js');
 const {createCurtis}=await import('/obs/obs/curtis-model.js');
 const {createMiloToon}=await import('/obs/obs/milo-toon.js');

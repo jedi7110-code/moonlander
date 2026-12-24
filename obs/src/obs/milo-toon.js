@@ -4,7 +4,7 @@ import {BackSide,Color,Mesh,MeshBasicMaterial,NotEqualStencilFunc,ReplaceStencil
 
 const INK_MESHES=new Set(['Continuous sample-based human body','Milo scanned head',
   'Worn T-shirt','Worn cargo trousers','Worn open shirt',
-  'Continuous leather boot upper','Anatomical combat boot sole','Crew hair mass']);
+  'Laced work boot','Crew hair mass']);
 const outlineMesh=mesh=>INK_MESHES.has(mesh.name);
 
 function copyMaterial(source){

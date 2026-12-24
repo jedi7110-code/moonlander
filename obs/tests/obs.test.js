@@ -134,33 +134,6 @@ test('Milo has adult limb proportions and grounded boots when standing or sittin
   }
   const torso=milo.getObjectByName('Continuous shoulders and torso');assert.ok(torso);assert.ok(milo.getObjectByName('Crew neck T-shirt'));
 });
-test('Milo wears structured lace-up combat boots instead of plain pull-on boots',()=>{
-  const material=new MeshStandardMaterial(),milo=createMilo(new Proxy({},{get:()=>material}));
-  for(const {boot}of milo.userData.legs){
-    assert.equal(boot.name,'Laced combat boot');
-    const upper=boot.getObjectByName('Continuous leather boot upper');assert.ok(upper);
-    for(const part of ['Boot tongue','Reinforced toe cap','Reinforced heel counter','Laced ankle shaft','Boot lace stay'])assert.equal(boot.getObjectByName(part),undefined);
-    upper.geometry.computeBoundingBox();
-    const sole=boot.getObjectByName('Anatomical combat boot sole'),position=sole.geometry.attributes.position;
-    sole.geometry.computeBoundingBox();
-    const welt=boot.getObjectByName('Foot-shaped stitched boot welt');welt.geometry.computeBoundingBox();
-    assert.ok(sole.geometry.boundingBox.max.y-welt.geometry.boundingBox.min.y>.003,'sole slightly overlaps the welt');
-    assert.equal(boot.getObjectsByProperty('name','Combat boot sole lug').length,0,'both characters use a treadless sole');
-    assert.ok(Math.abs(sole.geometry.boundingBox.min.y+.107)<1e-6,'the continuous sole preserves the former tread contact plane');
-    const toeMargin=sole.geometry.boundingBox.max.z-upper.geometry.boundingBox.max.z;
-    const heelMargin=upper.geometry.boundingBox.min.z-sole.geometry.boundingBox.min.z;
-    assert.ok(toeMargin>.004&&toeMargin<.010,'sole has only a narrow lip ahead of the leather toe');
-    assert.ok(heelMargin>.003&&heelMargin<.012,'heel lip stays close to the leather');
-    assert.ok(upper.geometry.boundingBox.min.z>-.095,'heel stays inside the sole instead of bulging backwards');
-    const widthAt=z=>{const xs=[];for(let i=0;i<position.count;i++)if(Math.abs(position.getZ(i)-z)<.012)xs.push(position.getX(i));return Math.max(...xs)-Math.min(...xs);};
-    assert.ok(widthAt(.08)>widthAt(-.03)+.018,'the ball of the foot is wider than the arch');
-    const toe=[];for(let i=0;i<position.count;i++)if(position.getZ(i)>sole.geometry.boundingBox.max.z-.04)toe.push(position.getX(i));
-    assert.ok((Math.max(...toe)+Math.min(...toe))/2*boot.parent.parent.position.x<0,'the big-toe side shapes each sole inward');
-    assert.equal(boot.getObjectsByProperty('name','Metal boot eyelet').length,14);
-    assert.equal(boot.getObjectsByProperty('name','Crossed boot lace').length,12);
-    assert.equal(boot.getObjectsByProperty('name','Tied boot lace loop').length,2);
-  }
-});
 test('lounge thighs and shins clear the cushion while hips remain supported and boots stay grounded',()=>{
   const material=new MeshStandardMaterial(),milo=createMilo(new Proxy({},{get:()=>material}));
   milo.position.z=LOUNGE_SEAT.depth;

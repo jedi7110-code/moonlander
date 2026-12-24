@@ -6,6 +6,10 @@ import {Vector3,Quaternion,Euler,MathUtils} from 'three';
 import {character} from '../../tests/support/arm-motions.js';
 import {animateMilo} from '../../src/obs/characters.js';
 import {ARM_HANG} from '../../src/obs/figure-size.js';
+import {useCrewBoots} from '../../src/obs/crew-boots.js';
+
+const shoes=fs.readFileSync(new URL('../../public/assets/obs/crew/boots.bin',import.meta.url));
+useCrewBoots(shoes.buffer.slice(shoes.byteOffset,shoes.byteOffset+shoes.byteLength));
 
 const out=process.argv[2],root=character(),{body,arms,legs,head,bodySkin:skin}=root.userData;
 const {position,skinIndex,skinWeight,armRegion}=skin.geometry.attributes;
@@ -32,7 +36,7 @@ const face=head.getObjectByName('Milo scanned head'),p=face.geometry.attributes.
 for(let i=0;i<p.count;i++)scan.push(...v.fromBufferAttribute(p,i).applyMatrix4(face.matrixWorld).toArray().map(n=>+n.toFixed(5)));
 data.head={positions:scan,index:face.geometry.index?[...face.geometry.index.array]:null};
 data.boots=[];
-for(const {boot}of legs)boot.traverse(o=>{if(!o.isMesh||!/leather boot upper|combat boot sole/.test(o.name))return;const q=o.geometry.attributes.position,list=[];for(let i=0;i<q.count;i++)list.push(...v.fromBufferAttribute(q,i).applyMatrix4(o.matrixWorld).toArray().map(n=>+n.toFixed(5)));data.boots.push({positions:list,index:o.geometry.index?[...o.geometry.index.array]:null});});
+for(const {boot}of legs)boot.traverse(o=>{if(!o.isMesh||!/Laced work boot/.test(o.name))return;const q=o.geometry.attributes.position,list=[];for(let i=0;i<q.count;i++)list.push(...v.fromBufferAttribute(q,i).applyMatrix4(o.matrixWorld).toArray().map(n=>+n.toFixed(5)));data.boots.push({positions:list,index:o.geometry.index?[...o.geometry.index.array]:null});});
 fs.writeFileSync(out,JSON.stringify(data));
 console.log('vertices',position.count,'bones',data.bones.length,'poses',Object.keys(data.poses).join(),'body at',body.position.toArray(),'idle arm',arms.map(a=>a.arm.rotation.toArray().slice(0,3).map(x=>(x/deg).toFixed(1)).join()).join(' | '));
 process.exit(0);

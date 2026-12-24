@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import {CABIN_PIXEL_RATIO,CABIN_SHADOW_SIZE,CABIN_AMBIENCE,limitCabinLights,limitShadowCasters} from './lighting.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {materials,createStaticShadowProxySteps} from './materials.js';
-import {batchCurtisBootDetails} from './curtis-rendering.js';
 import {FixtureInstances} from './fixture-instances.js';
 import {createGroupShadowProxySteps} from './group-shadow-proxy.js';
 import {buildShip,buildShipInBackground,positionX,positionY,HABITAT_VIEW} from './ship.js';
@@ -141,9 +140,6 @@ export class ObservationView {
     yield;
     this.hairGrowth=attachHairGrowth(head);this.hairGrowth.setGrowth(0);
     this.milo=yield* createMiloSteps(m,head);this.scene.add(this.milo);
-    // Milo's eyelets and laces share Curtis's per-boot batches: 60 fewer draws
-    // per frame with the same triangles, normals and materials.
-    batchCurtisBootDetails(this.milo,{label:'Milo boot lace details'});
     yield;
     this.cat=yield* createLucySteps(lucy);this.scene.add(this.cat);
     yield;
