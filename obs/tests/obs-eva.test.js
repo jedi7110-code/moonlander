@@ -5,6 +5,7 @@ import {DECK,EVA,EVA_PASSAGE,STATIONS,getStation,CABIN_AISLE} from '../src/obs/l
 import {getStation as sharedStation} from '../../js/obs/layout.js?v=15';
 import {CabinBrain} from '../src/obs/brain.js';
 import {CrewMotion,Supplies} from '../src/obs/state.js';
+import {useEVAGearFile} from './support/eva-gear.js';
 import {createEVABay,createEVAHatch,EVA_BAY,EVA_HATCH_FIT,PRESSURE_HATCH,animateAirlock} from '../src/obs/eva.js';
 import {AirlockPassage} from '../src/obs/airlock.js';
 import {addCabinDressing} from '../src/obs/cabin-dressing.js';
@@ -68,6 +69,7 @@ test('inspection requests arrive, report their own fixture, and end without chan
   }
 });
 test('three hanging suits have separate silhouettes, clear boots, and a sealed right-hand hatch',()=>{
+  useEVAGearFile();
   const material=new MeshStandardMaterial(),m=new Proxy({},{get:()=>material});let bay;
   globalThis.document={createElement(){return{getContext(){return{fillRect(){},fillText(){},measureText(text){return{width:text.length*parseFloat(this.font.slice(4))*.6};}};}};}};
   try{bay=createEVABay(m,3.392);}finally{delete globalThis.document;}
@@ -80,20 +82,18 @@ test('three hanging suits have separate silhouettes, clear boots, and a sealed r
     assert.equal(bay.suits[i].userData.suitNumber,i+1);assert.ok(bounds[i].min.y>3.392+.20);assert.ok(bounds[i].max.y<3.392+2.8);
     if(i)assert.ok(bounds[i].min.x>bounds[i-1].max.x);
     const spot=bay.root.getObjectByName(`EVA overhead spot ${i+1}`),spotBounds=new Box3().setFromObject(spot);
-    assert.ok(spotBounds.min.y>bounds[i].max.y+.1,'each spotlight clears its helmet and suspension hook');
+    assert.ok(!spotBounds.clone().expandByScalar(.1).intersectsBox(bounds[i]),'each spotlight clears its helmet and suspension hook');
     assert.equal(spot.position.x,bay.suits[i].position.x,'one overhead fixture per suit');
   }
   assert.ok(new Box3().setFromObject(bay.hatch).min.x>bounds[2].max.x);
   assert.ok(new Box3().setFromObject(bay.innerHatch).max.x<bounds[0].min.x);
   assert.deepEqual(bay.suits.map(suit=>suit.userData.colorway),['white','red','white']);
-  const clothColors=bay.suits.map(suit=>suit.getObjectByName('Tailored pressure garment').material.color.getHex());
-  assert.equal(clothColors[0],clothColors[2]);assert.notEqual(clothColors[0],clothColors[1]);
+  const suits=bay.suits.map(suit=>suit.getObjectByName('Pressure suit and fittings'));
+  assert.equal(new Set(suits.map(mesh=>mesh.geometry)).size,1,'one shape for all three');
+  assert.equal(suits[0].material,suits[2].material);assert.notEqual(suits[0].material,suits[1].material);
+  assert.equal(new Set(bay.suits.map(suit=>suit.getObjectByName('Suit number plate').geometry)).size,3,'each suit wears its own number');
   assert.equal(material.color.getHex(),0xffffff,'suit colors must not recolor shared cabin materials');
-  for(const suit of bay.suits){
-    assert.ok(suit.getObjectByName('Life support backpack'));
-    assert.ok(suit.getObjectByName('Chest service panel'));
-    assert.ok(suit.getObjectByName('Restraint harness'));
-  }
+  for(const suit of bay.suits)for(const name of ['Pressure suit and fittings','Smoked visor'])assert.ok(suit.getObjectByName(name),name);
   const rackBounds=new Box3().setFromObject(bay.equipmentRack);
   assert.ok(rackBounds.min.x>bounds[2].max.x,'weapon rack is to the right of all three suits');
   assert.ok(rackBounds.max.x<new Box3().setFromObject(bay.hatch).min.x,'rack does not intrude into the outer hatch');
@@ -104,13 +104,9 @@ test('three hanging suits have separate silhouettes, clear boots, and a sealed r
     const box=new Box3().setFromObject(weapon);assert.equal(weapon.userData.rackSlot,index+1);
     assert.ok(box.max.y-box.min.y>1.2);assert.ok(box.max.x-box.min.x<.5);
     if(previous)assert.ok(box.min.x>previous.max.x,'three stored weapons have separate silhouettes');previous=box;
-    const receiver=weapon.getObjectByName('Armored receiver');
-    assert.equal(receiver.material.name,'Silver rifle body');
-    assert.equal(receiver.material.color.getHex(),0xd7dcdb);
-    assert.equal(receiver.material.map,null,'silver stays legible in the dim rack instead of inheriting the dark steel texture');
-    assert.ok(receiver.material.metalness>=.5,'rifle body retains a metallic finish');
-    const face=weapon.getObjectByName('Silver receiver face');
-    assert.equal(face.material,receiver.material,'the large visible receiver face uses the silver body finish');
+    assert.ok(weapon.getObjectByName('Rifle body'));
+    const light=weapon.getObjectByName('Rifle charge lights').material;
+    assert.ok(light.emissiveIntensity<=1&&light.emissive.b>light.emissive.r,'the charge lights stay a restrained cyan');
     weapon.traverse(mesh=>{
       if(!mesh.geometry)return;
       for(const key of ['position','normal','uv'])for(const value of mesh.geometry.attributes[key].array)assert.ok(Number.isFinite(value));

@@ -1,42 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {Box3,MeshStandardMaterial,Vector3} from 'three';
+import {MeshStandardMaterial,Vector3} from 'three';
 import {hangingSuit} from '../src/obs/eva-suit.js';
 import {EVA_BODY} from '../src/obs/eva-anatomy.js';
-import {loadEVAGarment} from '../src/obs/eva-garment.js';
-import {createEVABay} from '../src/obs/eva.js';
-import {batchStatic} from '../src/obs/materials.js';
-
-test('the custom garment loads with separately authored helmets and cabin-safe geometry',async()=>{
-  const bytes=await readFile(new URL('../public/assets/obs/eva/pressure-garment.glb',import.meta.url));
-  globalThis.ProgressEvent=class extends Event{constructor(type,init){super(type);Object.assign(this,init);}};
-  try{await loadEVAGarment(`data:model/gltf-binary;base64,${bytes.toString('base64')}`);}finally{delete globalThis.ProgressEvent;}
-  const shared=new MeshStandardMaterial(),materials=new Proxy({},{get:()=>shared});
-  globalThis.document={createElement(){return{getContext(){return{fillRect(){},fillText(){},measureText(text){return{width:text.length*16};}};}};}};
-  let bay;try{bay=createEVABay(materials,3.392);}finally{delete globalThis.document;}
-  bay.root.updateMatrixWorld(true);
-  const bounds=bay.suits.map(suit=>new Box3().setFromObject(suit));
-  const colors=[];
-  for(const [index,suit]of bay.suits.entries()){
-    assert.equal(suit.userData.garmentSource,'Blender');
-    assert.ok(suit.getObjectByName('Continuous face visor'));assert.ok(suit.getObjectByName('Metal helmet shell'));
-    assert.ok(suit.getObjectByName('Chest service panel'));
-    colors.push(suit.getObjectByName('Tailored pressure garment').material.color.getHex());
-    assert.ok(bounds[index].min.y>3.592);assert.ok(bounds[index].max.y<6.192);
-    if(index)assert.ok(bounds[index].min.x>bounds[index-1].max.x);
-    suit.traverse(mesh=>{if(mesh.geometry)for(const value of mesh.geometry.attributes.position.array)assert.ok(Number.isFinite(value));});
-  }
-  assert.equal(colors[0],colors[2]);assert.notEqual(colors[0],colors[1]);
-  assert.equal(shared.color.getHex(),0xffffff);
-  assert.ok(new Box3().setFromObject(bay.equipmentRack).min.x>bounds[2].max.x);
-  const batched=batchStatic(bay.root);assert.ok(batched.children.length>0,'custom geometry must participate in cabin batching');
-  // Stencilled equipment also omits shadows; identify the actual three visors.
-  const visorMaterials=new Set(bay.suits.map(suit=>suit.getObjectByName('Continuous face visor').material));
-  const glass=batched.children.filter(mesh=>visorMaterials.has(mesh.material));
-  assert.equal(glass.length,3,'retain each helmet glass in the cabin batch');
-  for(const mesh of glass){assert.equal(mesh.castShadow,false,'transparent visor must not cast an opaque shadow over the interior');assert.equal(mesh.material.transparent,true);}
-});
 
 test('reconstructed joints and opposed hands retain an anatomical resting pose',()=>{
   const shared=new MeshStandardMaterial(),materials=new Proxy({},{get:()=>shared});

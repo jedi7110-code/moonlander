@@ -23,7 +23,7 @@ import {animateGym,BIKE} from './gym.js';
 import {CAT_PORT,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE,FLOORS,getStation} from './layout.js';
 import {animateAirlock,animateHatchFault,OUTER_HATCH_SERVICE_POINT} from './eva.js';
 import {createEVALeak} from './eva-leak.js';
-import {loadEVAGarment} from './eva-garment.js';
+import {loadEVAGear} from './eva-gear.js';
 import {loadMiloBody} from './milo-body.js';
 import {animateMedical,medicalExitTime,medicalReadings} from './medical.js';
 import {BUNK_BED,reclineProgress,reclineExitProgress} from './recline.js';
@@ -69,7 +69,7 @@ export class ObservationView {
     // it weighs more and reports its own stages; the rest count when resolved.
     const assetNames=['materials','head','lucy','eva','body','droid'],weights=[1,6,1,1,1,1],done=[0,0,0,0,0,0],assetTimes={},assetStart=performance.now();
     const total=weights.reduce((a,b)=>a+b,0),report=()=>onProgress(.4*done.reduce((sum,fraction,i)=>sum+fraction*weights[i],0)/total);
-    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),ObservationView.loadCat(catLook,deferGroomCache),loadEVAGarment(),loadMiloBody(),loadDroidBody()];
+    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),ObservationView.loadCat(catLook,deferGroomCache),loadEVAGear(),loadMiloBody(),loadDroidBody()];
     const [m,head,lucy]=await Promise.all(assets.map((asset,i)=>asset.then(value=>{done[i]=1;report();assetTimes[assetNames[i]]=Math.round(performance.now()-assetStart);if(globalThis.document?.documentElement)document.documentElement.dataset.cabinAssetsMs=JSON.stringify(assetTimes);return value;})));
     const deckStyle=floorBuilder?null:createMetalDeckStyle();
     Object.values(m).forEach(mat=>{if(mat.isMeshStandardMaterial)mat.envMapIntensity=CABIN_AMBIENCE.environment;});

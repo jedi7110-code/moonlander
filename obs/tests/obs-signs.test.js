@@ -71,7 +71,8 @@ test('front-facing signs stay clear of fixtures, ceiling beams and one another',
     }
   }
   // (the three DUCT labels of the cat's wall passages are not built while those are closed)
-  assert.ok(checked>=(CAT_PORT.open?15:12));
+  // (the three suit numbers are plates painted into the suits themselves, not signs)
+  assert.ok(checked>=(CAT_PORT.open?12:9));
   for(const root of [ship.staticMesh,ship.animated])root.traverse(mesh=>{mesh.geometry?.dispose();mesh.material?.map?.dispose();});
   material.dispose();
 });

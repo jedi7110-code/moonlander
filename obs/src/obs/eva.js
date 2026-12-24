@@ -2,12 +2,11 @@ import {finishPreparationSteps} from './background-preparation.js';
 import * as THREE from 'three';
 import {box,cylinder,rod} from './materials.js';
 import {EVA_PASSAGE,CABIN_AISLE} from './layout.js';
-import {hangingSuitSteps} from './eva-suit.js';
+import {createHangingSuit} from './eva-gear.js';
 import {createEquipmentRack} from './eva-equipment.js';
 import {EVA_SPOT_LAYOUT} from './lighting.js';
 import {createPressureHatch,animatePressureHatch,PRESSURE_HATCH,PRESSURE_LOCK_SERVICE,REFERENCE_HATCH_CASSETTE,pressureCassetteOutline} from './pressure-hatch.js';
 export {PRESSURE_HATCH} from './pressure-hatch.js';
-export {hangingSuit} from './eva-suit.js';
 
 // Uniformly enlarge the supplied reference, keeping its design and proportions.
 // The sill stays on the floor; a small centering adjustment contains the wider
@@ -57,7 +56,7 @@ export function* createEVABaySteps(m,y){
   box(root,m.dark,9.05,y+.12,-.69,3.71,.12,1.25,.025);
   for(let i=0;i<25;i++)box(root,m.metal,7.34+i*.141,y+.186,-.68,.075,.013,1.06);
   for(const [index,x]of EVA_BAY.suitX.entries()){
-    const suit=yield* hangingSuitSteps(m,index);suit.position.set(x,y+.35,EVA_BAY.suitZ);suit.rotation.y=(index-1)*.16;root.add(suit);suits.push(suit);
+    const suit=createHangingSuit(index);suit.position.set(x,y+.35,EVA_BAY.suitZ);suit.rotation.y=(index-1)*.16;root.add(suit);suits.push(suit);
     yield;
   }
   root.add(createEVASpotlights(m,y));
