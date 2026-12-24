@@ -1,0 +1,6 @@
+The cabin's mouse (mouse.glb, mouse-coat.webp, mouse-normal.webp), 2026-12-23.
+
+Surface: Street Rat by Sean Buckley, Poly Haven, CC0 (public domain).
+https://polyhaven.com/a/street_rat
+Reshaped into a house mouse, recoloured, rigged and thinned out by
+obs/studies/mouse (shape.py, rig.py, build.py). CC0 asks for no credit; this is a record.
