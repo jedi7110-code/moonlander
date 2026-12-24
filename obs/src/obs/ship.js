@@ -11,6 +11,9 @@ import {createMedicalBay,MED_BED} from './medical.js';
 import {createBunk} from './bunk.js';
 import {industrialMaterials,addIndustrialDeck,addWorkLights} from './industrial.js';
 import {createStairTowerGroup,openStairTowerWall,createRightStairTowerGroup,openRightStairTowerWall} from './stair-tower.js';
+import {loadStairTowerBody} from './stair-tower-body.js';
+import {createDeckFrame,deckFrameReady,loadDeckFrame,CUTAWAY} from './deck-frame.js';
+import {createLoungeConsole,loadRoomPlates,LOUNGE_CONSOLE} from './room-plates.js';
 import {createEVAReadyRoom} from './eva-ready-room.js';
 import {BULKHEAD_GATE,gateWall,createBulkheadGate} from './bulkhead-gate.js';
 import {addCabinDressingSteps} from './cabin-dressing.js';
@@ -317,7 +320,7 @@ export function createDiningStation(m,action){
 
 function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDeckFloor,stairTower=false}={}) {
   const m=industrialMaterials(sourceMaterials);
-  const staticRoot=new THREE.Group(),animated=new THREE.Group(),targets=[];
+  const staticRoot=new THREE.Group(),animated=new THREE.Group(),targets=[],frame=deckFrameReady();
   // Leave clearance behind the fitted jambs: aperture reveal faces must not
   // double up with the room walls, even when the pocket doors are open.
   const wallOpenings=RECESSED_OPENINGS.map(r=>({...r,left:r.left-.015,right:r.right+.015,bottom:r.bottom-.015,top:r.top+.015}));
@@ -354,11 +357,11 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
     for(let xx=-11.8;xx<12.5;xx+=1.52){
       const opening=RECESSED_OPENINGS.some(r=>r.floor===level&&xx+.74>r.left&&xx-.74<r.right);
       if(!opening&&!(xx> -3.0&&xx<-.8))panel(staticRoot,m,xx,y+1.44,-1.70,1.48,2.70,level===DECK.OPERATIONS?m.dark:m.enamel);
-      if(Math.abs(xx)<1.265)continue;
+      if(Math.abs(xx)<1.265||frame)continue;
       box(staticRoot,m.dark,xx,y+2.96,-.25,1.43,.17,3.14,.025);
     }
     // Route behind the shaft panel; leave the rails, rungs and climb path clear.
-    for(const zz of [-1.25,-.94]){
+    if(!frame)for(const zz of [-1.25,-.94]){
       const rear=zz===-1.25?-1.92:-1.72;
       // The kitchen occupies the old exposed service route. Drop the forward
       // lines behind its liner, with the bends outside both cabinet edges.
@@ -371,7 +374,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
         .name=level===DECK.LIFE_SUPPORT?`Galley / concealed ${zz===-.94?'supply':'return'} line`:'Deck / rear service line';
     }
     for(let xx=-12;xx<=12;xx+=2.4){
-      if(Math.abs(xx)<.8)continue;
+      if(Math.abs(xx)<.8||frame)continue;
       if(level===DECK.LIFE_SUPPORT&&xx>GALLEY.x-GALLEY.width/2&&xx<GALLEY.x+GALLEY.width/2){
         box(staticRoot,m.dark,xx,y+2.60,-1.3775,.052,.29,.455).name='Galley / concealed supply clamp';
       }else box(staticRoot,m.dark,xx,y+2.60,-1.08,.052,.29,.55);
@@ -383,10 +386,11 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
       box(staticRoot,m.enamel,xx,y+1.50,-1.035,.16,2.98,.10,.02);
       box(staticRoot,m.red,xx,y+1.15,-.958,.06,.45,.04,.01);
     }
-    addIndustrialDeck(staticRoot,m,y,level,{floorDetails:floorBuilder===createDeckFloor});
+    addIndustrialDeck(staticRoot,m,y,level,{floorDetails:floorBuilder===createDeckFloor,frame});
     addWorkLights(animated,y,level);
     yield;
   }
+  if(frame)staticRoot.add(createDeckFrame(m));
   let laundryMirrorRoom=null;
   for(const g of REAR_ROOM_GATES){
     gateWall(staticRoot,m.enamel,{left:-3.435,right:-.405,bottom:g.floor+.07,top:g.floor+2.81,z:-1.68,depth:.12,openingClearance:.02,gates:[g]});
@@ -418,12 +422,12 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const loungeProps=lounge.userData.loungeProps;
   staticRoot.updateMatrixWorld(true);for(const prop of Object.values(loungeProps))animated.attach(prop);
   cupboard(staticRoot,m,11.55,habitation,-1.11,1.35,2.35);
-  panel(staticRoot,m,4.06,habitation+1.5,-1.38,1.37,1.26,m.white);
-  const wallLogo=new THREE.Mesh(new THREE.PlaneGeometry(1.13,1.13*754/1427),m.taraironLogo);
-  wallLogo.name='TARAIRON panel logo';wallLogo.position.set(4.06,habitation+1.5,-1.255);staticRoot.add(wallLogo);
+  const consoleScreens=new ConsoleScreens(),loungeConsole=createLoungeConsole(m,consoleScreens,habitation);
+  if(loungeConsole)staticRoot.add(loungeConsole);
+  else panel(staticRoot,m,LOUNGE_CONSOLE.x,habitation+1.5,-1.38,1.37,1.26,m.white);
 
   yield;
-  const consoleMaterials=createConsoleMaterials(),consoleScreens=new ConsoleScreens();
+  const consoleMaterials=createConsoleMaterials();
   for(let i=0;i<3;i++)consoleUnit(staticRoot,m,consoleMaterials,consoleScreens,-10.2+i*1.63,operations,1.56,i);
   chair(staticRoot,m,-8.8,operations,.82,Math.PI);
   const aiRack=createAIServiceRack(m);aiRack.root.position.set(-4.57,operations,-1.41);staticRoot.add(aiRack.root);
@@ -555,6 +559,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const loungeTable=lounge.getObjectByName('Lounge table');
   animated.attach(loungeTable);
   const staticMesh=mergeStatic?(yield* batchStaticSteps(staticRoot,{xrLOD:true})):staticRoot;
+  staticMesh.userData.cutaway=[];staticMesh.traverse(part=>{if(part.isMesh&&part.userData.region===CUTAWAY)staticMesh.userData.cutaway.push(part);});
   const pipes=staticRoot.getObjectByName('Rear wall pipe bundle / 運動区画と機関部の間').clone();pipes.position.set(0,0,0);
   staticMesh.userData.viewingWallFixtures={...dressing.userData.viewingWallFixtures,pipes};
   // The character view's window wall continues across the stair tower.
@@ -568,6 +573,8 @@ export function buildShip(sourceMaterials,options){
   let step;do{step=steps.next();}while(!step.done);return step.value;
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
+  // Without their files the towers and decks keep their plain shapes: the cabin works either way.
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates()].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

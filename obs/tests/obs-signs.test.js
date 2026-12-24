@@ -45,9 +45,9 @@ test('front-facing signs stay clear of fixtures, ceiling beams and one another',
       objects.push(mesh);
     });
   }
-  const signs=objects.filter(mesh=>mesh.material.name.startsWith('Sign:')||mesh.name==='TARAIRON panel logo'||mesh.userData.plantLabel==='rack'),ray=new Raycaster();let checked=0;
+  const signs=objects.filter(mesh=>mesh.material.name.startsWith('Sign:')||mesh.userData.plantLabel==='rack'),ray=new Raycaster();let checked=0;
   const names=signs.map(sign=>sign.name);
-  assert.ok(names.includes('TARAIRON panel logo'));
+  assert.ok(!objects.some(mesh=>mesh.name==='TARAIRON panel logo'),'the lounge wall carries a console, not a logo');
   assert.ok(!names.includes('Sign: TARAIRON CREW 01'));
   assert.ok(names.includes('Sign: SUPPLY HATCH'));
   for(const text of ['LEVEL 1','LEVEL 2','LEVEL 3'])assert.ok(!names.includes('Sign: '+text),text+' belongs on the floor');

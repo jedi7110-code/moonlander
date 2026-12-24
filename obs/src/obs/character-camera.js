@@ -96,6 +96,7 @@ export class CharacterCamera {
   pointerEnd(event){if(this.touch?.id===event.pointerId)this.touch=null;return this.active;}
   update(dt,{actor,brain,catRoutine}){
     this.wall.visible=this.active;
+    for(const part of this.view.ship?.staticMesh.userData.cutaway??[])part.visible=!this.wall.visible;
     this.view.deckStyle?.setFootlightsVisible(this.wall.visible);
     if(this.transition)this.transition.age+=this.view.reducedMotion?1:dt;
     if(!this.active){this.rest=inactiveRest();this.view.onFirstPersonFrame?.(this.rest,false);return;}

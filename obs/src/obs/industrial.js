@@ -151,13 +151,13 @@ export function cableRun(root,m,left,right,y,z,count=4,sag=.42,ceilingY=null){
   }
 }
 
-function chain(root,m,x,top,bottom,z){
+function chain(root,m,x,top,bottom,z,region){
   const geometry=new THREE.TorusGeometry(.064,.018,6,12);
   geometry.scale(1,1.43,1);
   let last;
   for(let i=0,y=top;y>bottom;y-=.123,i++){
     const mesh=new THREE.Mesh(geometry,m.wetSteel);mesh.position.set(x+Math.sin(i*.17)*.012,y,z);
-    mesh.rotation.y=i%2?Math.PI/2:.12;mesh.castShadow=true;root.add(mesh);
+    mesh.rotation.y=i%2?Math.PI/2:.12;mesh.castShadow=true;if(region)mesh.userData.region=region;root.add(mesh);
     last=mesh.position.clone();
   }
   return last;
@@ -222,8 +222,11 @@ function hoist(root,m,x,y){
   liftingHook(root,m,loadEnd);
 }
 
-export function addIndustrialDeck(root,m,y,level,{floorDetails=true}={}){
+// `frame`: the baked deck frame (deck-frame.js) brings the edge beams, ceiling services and lamp trays itself.
+export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false}={}){
   const front=CABIN_AISLE.deckFront+.19;
+  // The frame's two chains hang on lugs of its great post: they come and go with it.
+  const chainZ=frame?front+.29:null,chainRegion=frame?'cutaway':undefined;
   if(level===DECK.HABITATION)for(const x of LOUNGE_LIGHTS){
     for(const dx of [-.47,.47])rod(root,m.dark,[x+dx,y+2.98,-.08],[x+dx,y+2.69,-.08],.022);
     box(root,m.dark,x,y+2.68,-.08,1.26,.13,.43,.025).name='Lounge overhead light housing';
@@ -235,6 +238,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true}={}){
     // housing reaches 1 mm into it. Where the plate is cut away (beside the ladder, and over
     // the lounge's right side), it hangs from the structure above on two rods.
     const lift=WORK_LIGHT_LIFT;
+    if(frame){box(root,level===DECK.OPERATIONS?m.coolLamp:m.lamp,x,y+2.66+lift,.37,.71,.024,.32,.008).name='Ceiling work light diffuser';continue;}
     box(root,m.dark,x,y+2.775+lift,.37,.89,.13,.49,.03).name='Ceiling work light housing';
     box(root,m.metal,x,y+2.70+lift,.37,.80,.055,.41,.015);
     box(root,level===DECK.OPERATIONS?m.coolLamp:m.lamp,x,y+2.66+lift,.37,.71,.024,.32,.008).name='Ceiling work light diffuser';
@@ -245,7 +249,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true}={}){
     }
   }
   // Deep front fascia and overhead trunking flank the open ladder shaft.
-  for(const side of [-1,1]){
+  if(!frame)for(const side of [-1,1]){
     const center=side*6.88;
     box(root,m.dark,center,y-.23,front,12.56,.31,.22,.02);
     box(root,m.pipeSteel,center,y-.10,front+.03,12.58,.055,.27);
@@ -267,13 +271,15 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true}={}){
   }
   // Mount the loops beneath the solid ceiling, clear of both the cutaway edge
   // and head height. Lower decks use the underside of the floor above them.
-  const serviceZ=CABIN_AISLE.deckFront-.34,ceilingY=level===DECK.OPERATIONS?10.18:y+3.062;
-  cableRun(root,m,-12.87,-9.45+level*.32,y+3.18,serviceZ+.13,5,.40-level*.035,ceilingY);
-  cableRun(root,m,-6.15,-3.37-level*.23,y+3.13,serviceZ+.08,3,.24+level*.045,ceilingY);
-  cableRun(root,m,3.39+level*.19,7.07,y+3.18,serviceZ+.09,5,.41+level*.045,ceilingY);
-  cableRun(root,m,10.68-level*.13,12.96,y+3.10,serviceZ+.10,3,.30+level*.05,ceilingY);
+  if(!frame){
+    const serviceZ=CABIN_AISLE.deckFront-.34,ceilingY=level===DECK.OPERATIONS?10.18:y+3.062;
+    cableRun(root,m,-12.87,-9.45+level*.32,y+3.18,serviceZ+.13,5,.40-level*.035,ceilingY);
+    cableRun(root,m,-6.15,-3.37-level*.23,y+3.13,serviceZ+.08,3,.24+level*.045,ceilingY);
+    cableRun(root,m,3.39+level*.19,7.07,y+3.18,serviceZ+.09,5,.41+level*.045,ceilingY);
+    cableRun(root,m,10.68-level*.13,12.96,y+3.10,serviceZ+.10,3,.30+level*.05,ceilingY);
+  }
   // Front-facing knee braces give the removed wall a substantial section edge.
-  for(const side of [-1,1]){
+  if(!frame)for(const side of [-1,1]){
     const x=side*12.94;
     box(root,m.dark,x,y+1.48,front,.17,2.98,.29,.025);
     box(root,m.pipeSteel,x,y+1.48,front+.17,.075,2.98,.065);
@@ -315,7 +321,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true}={}){
     run.position.set(spec.x,y,spec.z);root.add(run);
   }
   // Recessed cable trays and service panels between the ceiling ribs.
-  for(const x of [-10.4,-7.25,-3.35,2.13,5.24,8.37,11.47]){
+  if(!frame)for(const x of [-10.4,-7.25,-3.35,2.13,5.24,8.37,11.47]){
     box(root,m.dark,x,y+2.74,-1.14,1.06,.27,.32,.025);
     for(let i=0;i<7;i++)box(root,m.pipeSteel,x-.45+i*.15,y+2.75,-.94,.025,.20,.045);
     cableRun(root,m,x-.60,x+.62,y+2.52,-1.19,2,.12);
@@ -342,7 +348,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true}={}){
   }
   if(level===2){
     hoist(root,m,11.36,y);
-    chain(root,m,-12.77,y+3.09,y+.18,front+.16);
+    chain(root,m,-12.77,y+3.09,y+.18,chainZ??front+.16,chainRegion);
     // Condensation sheen belongs beside coolant equipment, not the galley.
     if(floorDetails)for(const [x,width] of [[5.69,1.76],[11.43,1.32]]){
       box(root,m.wetFloor,x,y+.024,1.49,width,.009,1.87,.003);
@@ -357,7 +363,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true}={}){
       for(let i=0;i<12;i++)ball(root,m.wetSteel,x+.04*Math.sin(i*4),y+.35+i*.17,-.425,.013,.024,.009);
     }
   }else if(level===DECK.OPERATIONS){
-    chain(root,m,-12.68,y+3.12,y+1.66,front+.14);
+    chain(root,m,-12.68,y+3.12,y+1.66,chainZ??front+.14,chainRegion);
   }
 }
 

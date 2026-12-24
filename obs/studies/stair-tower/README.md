@@ -1,0 +1,53 @@
+# 左右の階段室
+
+2026-12-24に作り直し。以前は角材・棒・円柱だけの骨組みで、右は左の鏡写しだった。
+目標の雰囲気は、ユーザーが示した最初期の生成イメージ [reference-first-concept.webp](../cabin/reference-first-concept.webp)（使い込んだクリーム色の厚板、リベット、暗めで温かい光、生活の跡）。
+
+新旧の比較（左が以前）: [左の全体](review/before-after-left.jpg)、[右の全体](review/before-after-right.jpg)、[左の入口](review/before-after-leftEntry.jpg)、[左の2階](review/before-after-leftMiddle.jpg)
+
+## 変えていないもの
+
+段の高さ・幅・踏面、手すりの高さと位置、踊り場、各階の床、入口の広さ、手前のヘキサ型の壁、ガード付きの直管ライト。寸法の元は `src/obs/stair-route.js`。`tests/obs-stair-tower-body.test.js` が、焼き込んだ形そのもので確かめる。
+
+## 形の考え方
+
+- 壁は大きく静かな板。奥の角は丸い（気密壁）。細部は配管の溝に集める。
+- 腰の高さの塗り分けと壁の手すりは、床・階段・踊り場を歩く高さに沿って続く。
+- 床の前縁はリベット留めのクリーム色の箱桁、柱との継ぎ目は大きな鋳物。参考画像から取った。
+- 船内で宙に切れていた配管とケーブルは、溝か箱につないだ。
+- 左は厨房と温室の隣で「暮らしの階段」（ルーシーの箱、ギター、苗、掲示板）。右は貨物と運動場所の隣で「作業の階段」（ケース、ボンベ、台車、マット）。
+
+## 仕組み
+
+| ファイル | 役割 |
+|---|---|
+| `build/shop.py` | 船の道具（`../ship-exterior/build/kit.py`）に足した室内用の色と形 |
+| `build/tower.py` | 壁・階段・踊り場・配管の溝・天井 |
+| `build/dress.py` | 置いてある物、掛けてある物 |
+| `build/build.py` | 形を `public/assets/obs/stairs/tower.bin` へ書き出す |
+| `build/check.py` | 浮いた部品と裏返しの形の検査。0件になるまで直す |
+| `look.js` | 決まった角度の撮影、描画時間の測定、新旧の並べ比べ |
+| `src/obs/stair-tower-body.js` | 階段室の形を本編に置く |
+| `src/obs/cabin-plate.js` | 船内の焼き込んだ形すべての読み込みと材質。模様の画像2枚は船の外観と共用 |
+| `src/obs/stair-tower-signs.js` | 番号・案内板・札・掲示板の文字 |
+
+右は左の下2階分の鏡写し（小道具と最上部だけ別）。文字は右でも正しく読める向きに描く。
+`tower.bin` が読めないときは、`stair-tower.js` の以前の形に戻る。
+
+## 作り直し方
+
+`obs/` で実行する。Blender 4.4 が必要。約40秒。
+
+```bash
+B=/Applications/Blender.app/Contents/MacOS/Blender; W=作業用フォルダー
+$B -b --factory-startup --python studies/stair-tower/build/build.py -- $W --shade
+$B -b --factory-startup --python studies/stair-tower/build/check.py
+node --test tests/obs-stair-tower-body.test.js tests/obs-stair-tower-fit.test.js tests/obs-right-stair-tower.test.js
+```
+
+気をつけること：
+
+- 掲示板の紙の位置は `dress.py` の `NOTICES` と `stair-tower-signs.js` の `NOTES` の両方にある。
+- 標準の材質（MeshStandardMaterial）のままだと、壁が画面を占めたとき描画時間が倍になる。`cabin-plate.js` の軽い照明計算を外さない。
+- 灯りの色を壁にそのまま掛けない。船内の漫画風の塗りは光の強さだけを使うので、階段だけ黄色く染まって見える（ユーザー指摘「明かりが着色っぽすぎる」）。色味は2割だけ残し、直管の管は白に近くしてある。
+- 開発用ページは、ほかの作業がファイルを保存すると再読み込みされる。撮影と測定は `look.js` の `stage()` を使う。

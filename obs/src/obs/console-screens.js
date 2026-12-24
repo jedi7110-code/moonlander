@@ -2,7 +2,7 @@ import {CanvasTexture,SRGBColorSpace,Mesh,MeshBasicMaterial,PlaneGeometry} from 
 
 const W=768,H=470;
 const C={background:'#07110e',panel:'#0d1c16',line:'#294c39',muted:'#688c70',text:'#accda6',bright:'#d1e6b7',green:'#90cc9e',amber:'#dbbf79',red:'#f19077'};
-export const CONSOLE_CHANNELS=['FLIGHT','ATMOSPHERE','POWER'];
+export const CONSOLE_CHANNELS=['FLIGHT','ATMOSPHERE','POWER','COMMON ROOM','LINK','OUTSIDE CAMERA'];
 export const CONSOLE_REFRESH_SECONDS=1;
 const finite=(value,fallback)=>Number.isFinite(value)?value:fallback;
 
@@ -151,9 +151,49 @@ function power(ctx,t){
   footer(ctx,`CARGO / ${freightLabels[t.freight]??'STANDBY'}`,`F:${t.stock.food} W:${t.stock.water} C:${t.stock.catfood}`,t.freight==='idle'?C.green:C.amber);
 }
 
+// ---- the lounge console: what people off duty want to know
+function common(ctx,t){
+  header(ctx,3,'COMMON ROOM / TODAY',t);
+  text(ctx,t.shipTime,24,176,92,C.bright);text(ctx,'SHIP TIME',24,206,17,C.muted);
+  text(ctx,t.temperature.toFixed(1),330,150,46,C.bright);text(ctx,'°C',452,148,24,C.text);text(ctx,`${t.pressure.toFixed(1)} kPa`,330,180,20,C.muted);
+  const hour=Number(t.shipTime.slice(0,2)),quiet=hour>=22||hour<6;
+  box(ctx,520,104,224,88,quiet?C.amber:C.line,C.panel);text(ctx,quiet?'QUIET HOURS':'NEXT QUIET HOURS',632,136,18,quiet?C.amber:C.muted,'center');text(ctx,'22:00 - 06:00',632,170,24,C.bright,'center');
+  line(ctx,24,224,744,224);text(ctx,'GALLEY STORES',24,254,18,C.muted);
+  for(const [i,[label,count,full]]of [['MEALS',t.stock.food,3],['WATER',t.stock.water,4],['LUCY',t.stock.catfood,3]].entries()){
+    const y=286+i*36,low=count<=1;text(ctx,label,24,y+6,20,C.text);
+    for(let k=0;k<full;k++)box(ctx,124+k*46,y-12,38,20,low?C.amber:C.green,k<count?(low?C.amber:C.green):null);
+  }
+  line(ctx,372,240,372,382);text(ctx,'ON THE BOARD',396,254,18,C.muted);
+  ['SUN  LOSER OF THE STAIRS COOKS','FRI  FILM, 20:00, BRING CUSHION','ALL  MUGS GO BACK. ALL OF THEM.'].forEach((row,i)=>text(ctx,row,396,292+i*36,18,i===2?C.amber:C.text));
+  footer(ctx,'3817 / HOUSEKEEPING',freightLabels[t.freight]==='STANDBY'?'NO DELIVERY DUE':`CARGO / ${freightLabels[t.freight]}`,t.freight==='idle'?C.green:C.amber);
+}
+function link(ctx,t){
+  header(ctx,4,'HOME LINK',t);
+  const sending=t.freight==='transmitting';
+  for(const [row,amplitude,color]of [[0,sending?46:20,C.green],[1,12,C.muted]]){
+    const y=170+row*120;line(ctx,24,y,744,y,C.line,1);ctx.strokeStyle=color;ctx.lineWidth=5;ctx.beginPath();
+    for(let i=0;i<=120;i++){const u=i/120,v=Math.sin(u*41+t.clock*.7+row*2)*Math.sin(u*9+row)*Math.sin(u*Math.PI);const x=24+720*u;if(i)ctx.lineTo(x,y+v*amplitude);else ctx.moveTo(x,y+v*amplitude);}ctx.stroke();
+  }
+  text(ctx,'2 LETTERS',24,372,44,C.bright);text(ctx,sending?'SENDING':'DELAY 1.3 s',744,372,36,sending?C.amber:C.text,'right');
+  footer(ctx,'RECEIVING','CH 07');
+}
+function outside(ctx,t){
+  header(ctx,5,'CAM 4 / AFT',t);
+  // The limb of the moon and the far section coming round once a minute.
+  ctx.save();ctx.beginPath();ctx.rect(24,92,720,296);ctx.clip();
+  ctx.strokeStyle=C.muted;ctx.lineWidth=4;for(let i=0;i<7;i++){ctx.beginPath();ctx.arc(250,760+i*34,520,0,Math.PI*2);ctx.stroke();}
+  ctx.strokeStyle=C.bright;ctx.lineWidth=6;ctx.beginPath();ctx.arc(250,740,520,0,Math.PI*2);ctx.stroke();
+  for(let i=0;i<26;i++){ctx.fillStyle=i%4?C.muted:C.bright;ctx.fillRect(24+(i*197)%720,96+(i*83)%120,5,5);}
+  const turn=t.clock/60*Math.PI*2,x=560+Math.cos(turn)*110;ctx.fillStyle=C.panel;ctx.strokeStyle=C.text;ctx.lineWidth=5;
+  ctx.fillRect(x-70,150,140,64);ctx.strokeRect(x-70,150,140,64);ctx.beginPath();ctx.moveTo(x,214);ctx.lineTo(x+30*Math.sin(turn),388);ctx.stroke();
+  ctx.restore();
+  for(const [px,py,sx,sy]of [[40,108,1,1],[728,108,-1,1],[40,372,1,-1],[728,372,-1,-1]]){line(ctx,px,py,px+46*sx,py,C.green,5);line(ctx,px,py,px,py+46*sy,C.green,5);}
+  footer(ctx,'LIVE','x1.0');
+}
+
 export function drawConsoleScreen(canvas,index,telemetry,history=[]){
   const ctx=canvas.getContext('2d');ctx.save();ctx.scale(canvas.width/W,canvas.height/H);
-  [flight,atmosphere,power][index](ctx,telemetry,history);
+  [flight,atmosphere,power,common,link,outside][index](ctx,telemetry,history);
   // Restrained phosphor raster; labels remain sharp when the camera approaches.
   ctx.fillStyle='#00000018';for(let y=0;y<H;y+=4)ctx.fillRect(9,y,W-18,1);
   ctx.restore();
@@ -161,8 +201,8 @@ export function drawConsoleScreen(canvas,index,telemetry,history=[]){
 
 export class ConsoleScreens {
   constructor(){this.displays=[];this.history=[];this.lastClock=null;}
-  add(parent,x,y,z,w,h,index){
-    const canvas=document.createElement('canvas');canvas.width=768;canvas.height=Math.round(canvas.width*h/w);
+  add(parent,x,y,z,w,h,index,pixels=768){
+    const canvas=document.createElement('canvas');canvas.width=pixels;canvas.height=Math.round(canvas.width*h/w);
     drawConsoleScreen(canvas,index,consoleTelemetry());
     const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;texture.anisotropy=4;
     const material=new MeshBasicMaterial({name:`Console / ${CONSOLE_CHANNELS[index]}`,map:texture,toneMapped:false});

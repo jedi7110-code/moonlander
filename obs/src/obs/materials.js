@@ -204,11 +204,13 @@ export function* batchStaticSteps(root,{xrLOD=false}={}) {
   let batchStart=performance.now();
   for(const mesh of sources){
     if(performance.now()-batchStart>=4){yield;batchStart=performance.now();}
-    const geometry=indexedCopy(mesh.geometry);geometry.applyMatrix4(mesh.matrixWorld);geometry.deleteAttribute('uv2');const key=mesh.material.uuid;
+    const geometry=indexedCopy(mesh.geometry);geometry.applyMatrix4(mesh.matrixWorld);geometry.deleteAttribute('uv2');
+    // (parts with a region of their own stay a mesh of their own: it can be culled, or hidden)
+    const region=mesh.userData.region??'',key=mesh.material.uuid+region;
     // A mirrored part (negative scale) turns its triangles inside out once its
     // matrix is baked in; restore their winding so front faces stay in front.
     if(mesh.matrixWorld.determinant()<0){const index=geometry.index.array;for(let i=0;i+2<index.length;i+=3){const t=index[i+1];index[i+1]=index[i+2];index[i+2]=t;}}
-    if(!grouped.has(key))grouped.set(key,{mat:mesh.material,geometries:[],wide:[]});
+    if(!grouped.has(key))grouped.set(key,{mat:mesh.material,region,geometries:[],wide:[]});
     const group=grouped.get(key);group.geometries.push(geometry);
     if(xrLOD){
       geometry.computeBoundingBox();
@@ -219,8 +221,10 @@ export function* batchStaticSteps(root,{xrLOD=false}={}) {
   }
   yield;
   batchStart=performance.now();
-  const merged=new THREE.Group();for(const {mat,geometries,wide} of grouped.values()){
-    if(performance.now()-batchStart>=4){yield;batchStart=performance.now();}const geometry=mergeGeometries(geometries,false);if(!geometry)throw new Error('Invalid ship geometry');const mesh=new THREE.Mesh(geometry,mat);mesh.name=mat.name;mesh.castShadow=!mat.name.startsWith('Sign:')&&mat.userData.castShadow!==false;mesh.receiveShadow=mesh.castShadow;
+  const merged=new THREE.Group();for(const {mat,region,geometries,wide} of grouped.values()){
+    if(performance.now()-batchStart>=4){yield;batchStart=performance.now();}const geometry=mergeGeometries(geometries,false);if(!geometry)throw new Error('Invalid ship geometry');const mesh=new THREE.Mesh(geometry,mat);mesh.name=region?`${mat.name} / ${region}`:mat.name;if(region)mesh.userData.region=region;mesh.castShadow=!mat.name.startsWith('Sign:')&&mat.userData.castShadow!==false;mesh.receiveShadow=mesh.castShadow;
+    // The posts of the cutaway view come and go with the front wall: no shadow of theirs may stay behind.
+    if(region==='cutaway')mesh.castShadow=false;
     registerMirrorSections(geometry,geometries);
     if(xrLOD)deferXRWideGeometry(mesh,wide);
     merged.add(mesh);geometries.forEach(g=>g.dispose());}return merged;

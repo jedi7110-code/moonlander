@@ -4,6 +4,8 @@ import {STAIRS,STAIR_RAIL} from './stair-route.js';
 import {CABIN_AISLE} from './layout.js';
 import {CABIN_LIGHT_COLOR} from './lighting.js';
 import {cableRun} from './industrial.js';
+import {createStairTowerBody} from './stair-tower-body.js';
+import {createStairTowerSigns} from './stair-tower-signs.js';
 
 function beam(parent,mat,a,b,w=.10,d=.14){
   const from=new THREE.Vector3(...a),to=new THREE.Vector3(...b),mesh=box(parent,mat,...from.clone().add(to).multiplyScalar(.5).toArray(),w,from.distanceTo(to),d);
@@ -41,8 +43,17 @@ function towerLevels(levels){
 // Unbatched tower, for a ship builder that batches its whole static root.
 // `levels`: 3 = the left tower between all decks; 2 = between LEVEL 3 and
 // LEVEL 2 only (built on the left and mirrored to the right end).
+// With the baked shape loaded (stair-tower-body.js) that is what stands here; the plain
+// one below keeps the same measures for checks and studies that load no files.
 export function createStairTowerGroup(materials,{levels=3}={}){
   const root=new THREE.Group();root.name=levels===3?'Left pressure stair tower / 20 risers per deck':'Two-deck pressure stair tower / 20 risers per deck';
+  const body=createStairTowerBody(levels===3?'left':'right');
+  if(body){
+    const services=new THREE.Group();services.name='Stair tower services';root.add(body,services,createStairTowerSigns(levels===3?'left':'right'));
+    addTowerRoof(root,materials,levels);
+    addTowerLamps(services,materials,levels,{entranceX:-13.03});
+    return root;
+  }
   const {deckY:DECK_Y,topLevel,topY,full,ceiling:wallTop,roofFloor}=towerLevels(levels);
   // A deck: structure with the walking surface on top of it (stacked, not
   // sunk into it, and a few millimetres inside its edges where they show).
@@ -69,19 +80,7 @@ export function createStairTowerGroup(materials,{levels=3}={}){
   box(root,paint,(liningOuter+liningRight)/2,wallMid,rearWallZ-.09,liningRight-liningOuter,wallHeight,.18);
   box(root,dark,liningOuter-.09,wallMid,(rearWallZ-.37+deckFront-.006)/2,.18,wallHeight,deckFront-.006-rearWallZ+.37);
   box(root,paint,outerLeft+.015,wallMid,(rearWallZ+deckFront)/2,.10,wallHeight,deckFront-rearWallZ);
-  const roofLeft=outerLeft-.225,roofBack=-1.92,roofFront=deckFront,roofZ=(roofBack+roofFront)/2;
-  if(full){
-    // Continue the cabin's structural roof and ivory skin at their exact heights.
-    // Their left edges differ in the original roof; meet each layer separately.
-    box(root,dark,(roofLeft-13.45)/2,10.31,roofZ,-13.45-roofLeft,.26,roofFront-roofBack,.05);
-    // (the skin overhangs the structure's end by 12 mm, so their end faces are not in one plane)
-    box(root,paint,(roofLeft-.012-13.30)/2,10.48,(roofFront-1.87)/2,-13.30-roofLeft+.012,.19,roofFront+1.87,.035);
-  }else{
-    // The deck slab above closes the tower: the same structure as a landing,
-    // from the cabin edge to the outer wall, over the full aisle depth.
-    // (it meets the cabin's own deck slab at x=slabEdge and leaves the top 3.6 cm to the deck plates)
-    box(root,dark,(roofLeft+slabEdge)/2,roofFloor-.183,roofZ,slabEdge-roofLeft,.294,roofFront-roofBack,.025).name='Tower roof slab';
-  }
+  addTowerRoof(root,m,levels);
   // Corner columns at the outer wall only: the cabin side stays fully open.
   const columnX=outerLeft+.16;
   for(const z of [rearWallZ+.09,2.42]){
@@ -171,15 +170,31 @@ export function createStairTowerGroup(materials,{levels=3}={}){
   return root;
 }
 
+// Over the tower: the cabin's own roof, or the slab of the operations deck.
+function addTowerRoof(root,m,levels){
+  const {outerLeft}=STAIRS,{deckFront}=STAIR_TOWER,{full,roofFloor}=towerLevels(levels),slabEdge=-12.915;
+  const roofLeft=outerLeft-.225,roofBack=-1.92,roofFront=deckFront,roofZ=(roofBack+roofFront)/2;
+  if(full){
+    // Continue the cabin's structural roof and ivory skin at their exact heights.
+    // Their left edges differ in the original roof; meet each layer separately.
+    box(root,m.dark,(roofLeft-13.45)/2,10.31,roofZ,-13.45-roofLeft,.26,roofFront-roofBack,.05);
+    // (the skin overhangs the structure's end by 12 mm, so their end faces are not in one plane)
+    box(root,m.enamel,(roofLeft-.012-13.30)/2,10.48,(roofFront-1.87)/2,-13.30-roofLeft+.012,.19,roofFront+1.87,.035);
+  }else{
+    // The deck slab above closes the tower: the same structure as a landing,
+    // from the cabin edge to the outer wall, over the full aisle depth.
+    // (it meets the cabin's own deck slab at x=slabEdge and leaves the top 3.6 cm to the deck plates)
+    box(root,m.dark,(roofLeft+slabEdge)/2,roofFloor-.183,roofZ,slabEdge-roofLeft,.294,roofFront-roofBack,.025).name='Tower roof slab';
+  }
+}
+
 // Industrial fit-out: ribs, seams, pipe and cable runs and caged wall lamps.
 // Everything stays outside the walking paths (stair flights, turn landings and
 // the entrance arcs reach z>-1.09 and x>-17.2).
 function addTowerServices(root,m,levels){
-  const {rise,outerLeft,right,left}=STAIRS;
+  const {rise}=STAIRS;
   const {rearWallZ:wall,innerLeft,deckFront}=STAIR_TOWER;
   const {deckY:DECK_Y,topLevel,ceiling:top}=towerLevels(levels),turnLandings=DECK_Y.slice(0,topLevel).map(y=>y+rise*10);
-  const lens=new THREE.MeshBasicMaterial({name:'Stair tower lamp lens',color:CABIN_LIGHT_COLOR,toneMapped:false});
-  lens.userData.castShadow=false;
   // Rear wall: frame ribs, seams and a deck band at every level.
   for(const x of [-14.62,-16.38]){
     box(root,m.dark,x,(top-.18)/2,wall+.13,.22,top+.22,.26).name='Stair tower rear rib';
@@ -238,11 +253,19 @@ function addTowerServices(root,m,levels){
       pipe(root,m.cable,[[x,yy,z0],[x+.02,yy-.03,(z0*2+z1)/3],[x+.02,yy-.02,(z0+z1*2)/3],[x,yy,z1]],.02+(i%2)*.006);
     }
   });
-  // Guarded tube lights: upright beside each entrance, level over each rear
-  // flight and on the outer wall above each turn landing. They are fittings
-  // only: their tubes glow, but they add no light source and no pool of light.
+  addTowerLamps(root,m,levels,{entranceX:-13.45});
+}
+
+// Guarded tube lights: upright beside each entrance, level over each rear
+// flight and on the outer wall above each turn landing. They are fittings
+// only: their tubes glow, but they add no light source and no pool of light.
+function addTowerLamps(root,m,levels,{entranceX}){
+  const {rise,right,left}=STAIRS,{rearWallZ:wall,innerLeft}=STAIR_TOWER,{deckY:DECK_Y,topLevel}=towerLevels(levels);
+  // A lit tube is nearly white; the cabin's lamp colour only tints it.
+  const lens=new THREE.MeshBasicMaterial({name:'Stair tower lamp lens',color:new THREE.Color(0xffffff).lerp(new THREE.Color(CABIN_LIGHT_COLOR),.28),toneMapped:false});
+  lens.userData.castShadow=false;
   const lamps=[];
-  for(const y of DECK_Y)lamps.push({x:-13.45,y:y+1.72,z:wall,upright:true});
+  for(const y of DECK_Y)lamps.push({x:entranceX,y:y+1.72,z:wall,upright:true});
   for(const y of DECK_Y.slice(0,topLevel)){
     const x=-15.275,flight=y+rise*10+rise*10*(x-left)/(right-left);
     lamps.push({x,y:flight+2.25,z:wall});
@@ -281,8 +304,9 @@ function guardedTubeLight(parent,m,lens,{upright=false}={}){
     box(group,m.metal,0,Math.cos(angle)*guardRadius,guardZ+Math.sin(angle)*guardRadius,guardHalf*2+.07,.009,.009).name='Tube light guard wire';
   // Supply conduit runs up the wall: from the right-hand cap of a level
   // light, straight on from the top cap of an upright one.
-  if(upright){box(group,m.pipeSteel,length/2+.13,0,.03,.26,.03,.03).name='Tube light conduit';group.rotation.z=Math.PI/2;}
-  else box(group,m.pipeSteel,capX,.31,.03,.03,.50,.03).name='Tube light conduit';
+  // (its other end is a small box on the wall: it never stops in mid air)
+  if(upright){box(group,m.pipeSteel,length/2+.13,0,.03,.26,.03,.03).name='Tube light conduit';box(group,m.dark,length/2+.29,0,.035,.10,.13,.07).name='Tube light wall box';group.rotation.z=Math.PI/2;}
+  else{box(group,m.pipeSteel,capX,.31,.03,.03,.50,.03).name='Tube light conduit';box(group,m.dark,capX,.60,.035,.13,.10,.07).name='Tube light wall box';}
   return group;
 }
 
@@ -327,7 +351,9 @@ function openTowerWall(staticRoot,side,maxY=Infinity){
       /pipe casing|brushed steel/i.test(object.material?.name??'');
     // The hanging chain beside the doorway stays whole (its links straddle the cut line).
     const chain=/chain/i.test(object.material?.name??'');
-    if((oldWall||hose||hoseClamp||braceRod||ribBracket)&&!chain){staticRoot.remove(object);removed.push(object.name||object.type);}
+    // So does the thick brace in front of it, in the cutaway edge.
+    const kneeBrace=far<13.1&&near>12.2&&bounds.min.z>2.6&&height>.6&&height<.95;
+    if((oldWall||hose||hoseClamp||braceRod||kneeBrace||ribBracket)&&!chain){staticRoot.remove(object);removed.push(object.name||object.type);}
   }
   return removed;
 }

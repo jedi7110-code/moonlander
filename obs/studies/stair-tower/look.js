@@ -1,0 +1,86 @@
+// Pictures of the stair towers in the running cabin, always from the same places.
+// From any plain page of the development server (a text file under /obs/assets/ will do):
+//   const m=await import('/obs/@fs/…/obs/studies/stair-tower/look.js'); const w=await m.stage(); await m.look({port,view:w.cabinView});
+// The cabin then runs in a frame that ignores other people's saves; stage({plain:true}) shows the towers without their baked shape.
+// The pictures go to a receiver on this computer that writes what it is sent.
+const VIEWS={
+  wide:{at:[0,5,34],to:[0,5,0],fov:22,w:2000,h:700},
+  left:{at:[-9,5.1,20],to:[-15.2,5.1,0],fov:30,w:1100,h:1700},
+  right:{at:[9,3.6,18],to:[15.2,3.3,0],fov:24,w:1300,h:1300},
+  leftEntry:{at:[-10.6,1.62,1.3],to:[-15.5,1.5,.2],fov:62},
+  leftLanding:{at:[-17.0,3.35,.9],to:[-13.5,3.1,.0],fov:70},
+  leftMiddle:{at:[-11.4,5.0,1.7],to:[-16.4,4.9,-.4],fov:62},
+  leftTop:{at:[-11.6,8.4,1.6],to:[-16.6,7.8,-.4],fov:65},
+  leftUnder:{at:[-13.6,1.5,2.3],to:[-17.2,.75,-.6],fov:62},
+  rightEntry:{at:[10.6,1.62,1.3],to:[15.5,1.5,.2],fov:62},
+  rightTop:{at:[11.4,5.0,1.7],to:[16.4,4.6,-.4],fov:62},
+  rightUnder:{at:[13.6,1.5,2.3],to:[17.2,.75,-.6],fov:62},
+  tread:{at:[-14.3,1.75,2.15],to:[-15.1,1.0,1.4],fov:45},
+  povLeft:{at:[-10.9,1.62,.9],to:[-16.4,1.75,1.3],fov:72,wall:true},
+  povLanding:{at:[-16.7,3.30,.1],to:[-14.6,3.0,2.6],fov:72,wall:true},
+  povTop:{at:[-12.0,8.40,.4],to:[-16.2,7.9,1.9],fov:72,wall:true},
+  // deck fronts and ceilings
+  bandLeft:{at:[-5.5,4.4,11],to:[-6.5,3.5,2],fov:30,w:2000,h:1000},
+  bandRight:{at:[5.5,7.8,11],to:[6.5,6.9,2],fov:30,w:2000,h:1000},
+  bandMiddle:{at:[0,3.9,9],to:[0,3.5,2],fov:34,w:2000,h:1000},
+  keel:{at:[-5,.6,11],to:[-5.5,-.4,2],fov:30,w:2000,h:1000},
+  roofline:{at:[-6,9.6,10],to:[-6.5,9.4,1],fov:34,w:2000,h:1000},
+  aisleUp:{at:[-9.5,1.45,1.35],to:[-3,2.7,.5],fov:74},
+  aisleUp2:{at:[3.2,4.95,1.35],to:[9.5,6.2,.5],fov:74},
+  aisleUp1:{at:[-3.5,8.3,1.35],to:[-9.5,9.7,.4],fov:74},
+  lounge:{at:[4.9,5.0,1.5],to:[4.1,4.9,-1.4],fov:46},
+  loungeWide:{at:[6.2,5.0,8],to:[6.2,4.7,0],fov:36,w:2000,h:1000},
+  aislePov:{at:[-9.5,1.62,.8],to:[-2,1.7,1.7],fov:72,wall:true},
+  trunk:{at:[-13.1,1.6,.6],to:[-14.1,1.7,-1.7],fov:55},
+};
+export async function look({port,only=Object.keys(VIEWS),tag='',view=globalThis.cabinView,wall=false}){
+  const Camera=view.camera.constructor,renderer=view.renderer,size=renderer.getSize(new view.pointer.constructor()),ratio=renderer.getPixelRatio(),out=[];
+  view.startupLighting.activate();view.startupLighting.update(60);
+  const front=view.characterCamera?.wall,was=front?.visible;
+  for(const name of only){
+    const {at,to,fov,w=1600,h=1000,wall:front_=wall}=VIEWS[name],camera=new Camera(fov,w/h,.05,150);
+    camera.position.set(...at);camera.lookAt(...to);camera.updateMatrixWorld();
+    renderer.setPixelRatio(1);renderer.setSize(w,h,false);if(front)front.visible=front_;for(const part of view.ship.staticMesh.userData.cutaway??[])part.visible=!front_;
+    view.cabinToon.update(w,h,fov>40?5:15,15);
+    renderer.render(view.scene,camera);
+    const picture=renderer.domElement.toDataURL('image/jpeg',.92);
+    out.push(`${name} ${renderer.info.render.calls} draws ${renderer.info.render.triangles} triangles`);
+    await fetch(`http://127.0.0.1:${port}/${tag}${name}.jpg`,{method:'POST',body:picture});
+  }
+  if(front)front.visible=was;renderer.setPixelRatio(ratio);renderer.setSize(size.x,size.y,false);
+  return out;
+}
+
+// Milliseconds to draw one picture, the graphics card made to finish each time.
+export function cost({view=globalThis.cabinView,only=['wide','left','leftEntry','rightUnder'],rounds=40}={}){
+  const Camera=view.camera.constructor,renderer=view.renderer,gl=renderer.getContext(),pixel=new Uint8Array(4),size=renderer.getSize(new view.pointer.constructor()),ratio=renderer.getPixelRatio(),out={};
+  view.startupLighting.activate();view.startupLighting.update(60);renderer.setPixelRatio(1);
+  for(const name of only){
+    const {at,to,fov}=VIEWS[name],w=1920,h=1080,camera=new Camera(fov,w/h,.05,150),times=[];
+    camera.position.set(...at);camera.lookAt(...to);camera.updateMatrixWorld();renderer.setSize(w,h,false);view.cabinToon.update(w,h,fov>40?5:15,15);
+    for(let i=0;i<rounds+8;i++){const start=performance.now();renderer.render(view.scene,camera);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);if(i>=8)times.push(performance.now()-start);}
+    times.sort((a,b)=>a-b);out[name]={ms:+times[rounds>>1].toFixed(2),draws:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+  }
+  renderer.setPixelRatio(ratio);renderer.setSize(size.x,size.y,false);return out;
+}
+
+export async function stage({plain=false}={}){
+  const frame=document.createElement('iframe');frame.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0';frame.src=`/obs/obs.html?debug&opening=0&stage=${plain?'plain':'baked'}`;document.body.append(frame);
+  const tick=()=>new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=done;c.port2.postMessage(0);});
+  while(!frame.contentWindow.location.search.includes('stage'))await tick();
+  const w=frame.contentWindow,real=w.fetch.bind(w);
+  w.WebSocket=class{addEventListener(){}send(){}close(){}};
+  if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
+  for(let i=0;i<170&&!(w.cabinView?.startupLighting&&w.document.getElementById('lighting-hint')?.hidden===false);i++)await new Promise(done=>setTimeout(done,200));
+  return w;
+}
+
+// The same view of two cabins in one picture, before on the left.
+export async function pair({port,name,before,after,file=`pair-${name}`}){
+  const {at,to,fov,w=1600,h=1000}=VIEWS[name],sheet=document.createElement('canvas');sheet.width=w*2+16;sheet.height=h;const c=sheet.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,sheet.width,h);
+  for(const [i,view]of [before,after].entries()){
+    const camera=new view.camera.constructor(fov,w/h,.05,150),{renderer}=view;camera.position.set(...at);camera.lookAt(...to);camera.updateMatrixWorld();
+    view.startupLighting.activate();view.startupLighting.update(60);renderer.setPixelRatio(1);renderer.setSize(w,h,false);view.cabinToon.update(w,h,fov>40?5:15,15);renderer.render(view.scene,camera);c.drawImage(renderer.domElement,i*(w+16),0);
+  }
+  await fetch(`http://127.0.0.1:${port}/${file}.jpg`,{method:'POST',body:sheet.toDataURL('image/jpeg',.88)});return file;
+}

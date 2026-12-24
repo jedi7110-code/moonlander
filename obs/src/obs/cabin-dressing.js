@@ -14,6 +14,7 @@ import {addEquipmentLabelPlate} from './equipment-labels.js';
 import {createUnderdeckServiceTank} from './underdeck-tank.js';
 import {createCoffeeMachine} from './coffee-machine.js';
 import {createMaintenanceSprayCan} from './maintenance-spray.js';
+import {deckFrameReady} from './deck-frame.js';
 
 function tin(root,m,x,y,z,h=.22,r=.09,paint=m.enamel){
   cylinder(root,paint,x,y+h/2,z,r,h,r,12);
@@ -156,7 +157,8 @@ export function* addCabinDressingSteps(parent,m,floors){
   yield;
   finishWallPrints(parent,m,habitation);
   yield;
-  for(const y of floors){heavyServices(root,m,y);yield;}underdeck(root,m);
+  // (the baked deck frame has its own lines under the beams and its own keel)
+  if(!deckFrameReady()){for(const y of floors){heavyServices(root,m,y);yield;}underdeck(root,m);}
   yield;
   const extinguishers=addFireExtinguishers(root,m,floors);
   const switches=addWallSwitchPanels(root,floors);
