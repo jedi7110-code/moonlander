@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export function createExteriorCameraLimit({ship,camera,controls,clearance=2,minDistance=8,minShipDistance=0}){
   const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide}),colliders=[];
   ship.root.traverse(source=>{
-    if(!source.isMesh||source.isInstancedMesh||![].concat(source.material).some(m=>m.depthWrite&&m.opacity>0))return;
+    if(!source.isMesh||source.isInstancedMesh||source.userData.craftBody||![].concat(source.material).some(m=>m.depthWrite&&m.opacity>0))return;
     const proxy=new THREE.Mesh(source.geometry,material);proxy.matrixAutoUpdate=false;
     colliders.push({source,proxy});
   });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {EXTERIOR,rotationGravity,exteriorAngle} from './obs/exterior-mothership.js';
-import {createProductionExterior,EXTERIOR_SOFT_PANEL_LINES} from './obs/exterior-production.js';
+import {createProductionExterior,prepareExteriorCraft,EXTERIOR_SOFT_PANEL_LINES} from './obs/exterior-production.js';
 import {createExteriorOptics} from './obs/exterior-optics.js';
 import {createExteriorCruise} from './obs/exterior-cruise.js';
 import {createDistantStars} from './obs/exterior-stars.js';
@@ -25,6 +25,7 @@ document.addEventListener('keydown',event=>{if(embedded&&event.key==='Escape'){e
 let cleanup=()=>{},closed=false;
 window.addEventListener('pagehide',event=>{if(!event.persisted){closed=true;cleanup();}});
 try{
+  await prepareExteriorCraft({names:['tarairon','barramundi']});if(closed)throw new Error('Exterior view closed during loading');
   const scene=new THREE.Scene();scene.background=new THREE.Color('#030609');
   const renderer=new THREE.WebGLRenderer({canvas,antialias:!compactRenderer,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio,compactRenderer?1.25:1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;

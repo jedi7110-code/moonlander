@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {CRAFT_UNDER_LAYER} from './exterior-craft-dress.js';
 import {EXTERIOR_SUN_LENS,SUN_GHOST_COUNT,sunLensGhosts} from './exterior-sun-lens.js';
 
 // An angular sky proxy: the nearby directional-light helper is only for the
@@ -86,7 +87,9 @@ export function createExteriorSun(light,{ship=null,distance=1200,visibility=()=>
   glare.frustumCulled=false;glare.renderOrder=1000;glare.userData.lens={...EXTERIOR_SUN_LENS,paths:lens.paths.length,visibleGhosts:lens.ghosts.length};
   const direction=new THREE.Vector3(),target=new THREE.Vector3(),view=new THREE.Vector3();
   const right=new THREE.Vector3(),up=new THREE.Vector3(),rayDirection=new THREE.Vector3(),ray=new THREE.Raycaster();
-  const surfaces=[];ship?.root.traverse(object=>{if(object.isMesh&&object.castShadow&&!Array.isArray(object.material)&&!object.material.transparent)surfaces.push(object);});
+  // The simple hull answers for the detailed one; under it, the simple hull is on a layer of its own.
+  ray.layers.enable(CRAFT_UNDER_LAYER);
+  const surfaces=[];ship?.root.traverse(object=>{if(object.isMesh&&!object.userData.craftBody&&object.castShadow&&!Array.isArray(object.material)&&!object.material.transparent)surfaces.push(object);});
   const samples=[[0,0],[-1,0],[1,0],[0,-1],[0,1]];
   return{mesh,glare,
     update(camera){

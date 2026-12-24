@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {EXTERIOR} from './obs/exterior-mothership.js';
-import {createProductionExterior,EXTERIOR_SOFT_PANEL_LINES} from './obs/exterior-production.js';
+import {createProductionExterior,prepareExteriorCraft,EXTERIOR_SOFT_PANEL_LINES} from './obs/exterior-production.js';
 import {createExteriorOptics} from './obs/exterior-optics.js';
 import {createDistantStars} from './obs/exterior-stars.js';
 import {createExteriorPlanet} from './obs/exterior-planet.js';
@@ -20,6 +20,8 @@ if(embedded)$('cabin').hidden=true;
 $('scene-number').hidden=embedded;
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();tell('exit');}});
 let cleanup=()=>{};
+// The hull is on screen from the first second: fetch it now, and hold the sky until it is here (or has clearly failed).
+const craftHere=['original','simple'].includes(query.get('finish'))?null:prepareExteriorCraft();
 // The inline lightweight sky must reach the screen before model construction.
 await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 try{
@@ -29,6 +31,7 @@ try{
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   const dissolve=createExteriorDissolve(renderer,{samples:EXTERIOR_SOFT_PANEL_LINES.samples});
+  await craftHere;
   const ship=createProductionExterior({original:query.get('finish')==='original',panelLines:EXTERIOR_SOFT_PANEL_LINES});ship.setCoreScale(Number(query.get('core'))||2.6);scene.add(ship.root);
   document.documentElement.dataset.exteriorFinish=JSON.stringify(ship.finish??{mothership:'A',probe:'A'});
   let gasPass=null;

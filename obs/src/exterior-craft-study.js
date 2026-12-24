@@ -12,6 +12,9 @@ import {createDockingClearanceStudy} from './obs/exterior-docking-study.js';
 import {createCargoHatchStudy} from './obs/exterior-cargo-hatch-study.js';
 import {sampleExteriorProbeFlight,applyExteriorProbePose} from './obs/exterior-probe-flight.js';
 import {DOCK_CAPTURE} from './obs/exterior-docking-lock.js';
+import {prepareExteriorCraft} from './obs/exterior-production.js';
+import {craft,craftReady} from './obs/exterior-craft-body.js';
+import {dressMothership,dressProbe} from './obs/exterior-craft-dress.js';
 const $=id=>document.getElementById(id),query=new URLSearchParams(location.search),probe=query.get('craft')==='probe';
 let cleanup=()=>{};window.addEventListener('pagehide',()=>cleanup(),{once:true});
 try{
@@ -22,6 +25,7 @@ try{
   const ambient=new THREE.HemisphereLight(0xe3edf5,0x6e7480,1.25);scene.add(ambient);
   const key=new THREE.DirectionalLight(0xfff6e8,2.8);key.position.set(35,50,40);scene.add(key);
   const fill=new THREE.DirectionalLight(0xbacfe2,1);fill.position.set(-35,15,-30);scene.add(fill);
+  await prepareExteriorCraft({names:['tarairon','barramundi']});
   const ship=createExteriorShip();ship.setCoreScale(2.6);ship.setAngle(55*Math.PI/180);
   const shadows=createExteriorShadow(key,ship);scene.add(key.target,fill.target);
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -47,7 +51,6 @@ try{
   if(probe){model.removeFromParent();scene.add(model);}else{ship.probeDock.visible=true;ship.dockedLander.visible=false;scene.add(model);}
   const panelStudy=probe?null:createExteriorPanelStudy(ship);
   const probeLines=probe?createProbeLineStudy(ship):null;
-  const dockingClearance=probe?null:createDockingClearanceStudy(ship);
   $('probe-lines-control').hidden=!probe;$('probe-lines').checked=query.get('lines')!=='0';
   const applyProbeLines=()=>{
     probeLines?.setEnabled($('probe-lines').checked);
@@ -84,6 +87,21 @@ try{
     history.replaceState(null,'',`?${params}`);
   };
   $('cargo-hatch').onchange=()=>{applyCargoHatch();if(!probe)view('eva-hatch');};applyCargoHatch();
+  // The detailed bodies go over everything the older studies built; untick to see what they replaced.
+  const bodies=[craftReady('tarairon')&&dressMothership(ship,craft()),craftReady('barramundi')&&dressProbe(ship,craft())].filter(Boolean);
+  $('craft-body').checked=bodies.length>0&&query.get('body')!=='0';$('craft-body').disabled=!bodies.length;
+  const applyBody=()=>{
+    const on=$('craft-body').checked;for(const body of bodies)body.setEnabled(on);if(bodies.length)craft().material.userData.craftWear.value=$('panel-wear').checked?1:0;
+    for(const id of ['probe-lines-control','cargo-hatch-control'])if(on)$(id).hidden=true;
+    if(on)$('detail-note').textContent='作り込み版 / 装甲と機構';
+    const params=new URLSearchParams(location.search);params.set('body',on?'1':'0');history.replaceState(null,'',`?${params}`);
+    for(const link of document.querySelectorAll('[data-craft]')){const url=new URL(link.href);url.searchParams.set('body',on?'1':'0');link.href=url;}
+  };
+  applyBody();
+  // Collects the materials in use, so it comes after the bodies are on.
+  const dockingClearance=probe?null:createDockingClearanceStudy(ship);
+  $('craft-body').onchange=()=>{const url=new URL(location.href);url.searchParams.set('body',$('craft-body').checked?'1':'0');location.href=url;};
+  $('panel-wear').addEventListener('change',applyBody);
   const camera=new THREE.PerspectiveCamera(38,1,.05,2000),controls=new OrbitControls(camera,$('view'));
   $('ladder-controls').hidden=!probe;
   const applyLadder=value=>{
@@ -236,7 +254,7 @@ try{
   $('habitat-face-view').hidden=probe;$('bow-face-view').hidden=probe;
   for(const id of ['service-top-view','service-under-view','service-side-view','service-cartridges-view','pressurant-tanks-view','service-cover-view','service-cover-left-view','eva-hatch-view','habitat-mount-view','habitat-mount-rear-view','hub-mount-view','engine-base-view','engine-mount-view','docking-view','docking-lock-view','docking-section-view','docking-undocked-view'])$(id).hidden=probe;
   $('probe-port-view').hidden=!probe;
-  $('nozzle-bounce').onchange=()=>ship.setNozzleBounce($('nozzle-bounce').checked);
+  $('nozzle-bounce').onchange=()=>{ship.setNozzleBounce($('nozzle-bounce').checked);if(bodies.length)craft().material.userData.craftHeat.value=$('nozzle-bounce').checked?1:0;};
   $('gas-control').hidden=!probe;$('nozzle-view').hidden=false;$('nozzle-view').textContent=probe?'姿勢制御ノズル':'主エンジン内側';$('foot-view').hidden=!probe;$('bridge-view').hidden=probe;$('front-windows-view').hidden=probe;$('skylights-view').hidden=probe;
   $('note').textContent=probe?'姿勢制御ノズルと取付台を拡大して確認できます。ガスは減速中の噴射を表示します。':'オープニングと同じ母艦モデル。台座は常時表示。「ドッキング部」で小型船も表示します。';
   for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>view(button.dataset.view);

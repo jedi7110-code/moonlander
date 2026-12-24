@@ -19,19 +19,20 @@ export const EXTERIOR_MARKINGS=Object.freeze({
 });
 // Local model metres: enough depth separation without a visibly floating label.
 export const EXTERIOR_DECAL_CLEARANCE=.003;
+// One plate of the warning sheet, 512 by 192 pixels.
+export function drawExteriorMarking(c,key,x,y){
+  const [heading,line1,line2,kind]=EXTERIOR_MARKINGS[key],accent=kind==='danger'?'#8c332c':kind==='caution'?'#c2a450':'#d4d0ba';
+  c.fillStyle=accent;c.fillRect(x+10,y+10,492,56);c.strokeStyle='#353a35';c.lineWidth=3;c.strokeRect(x+10,y+10,492,172);
+  c.fillStyle=kind==='danger'?'#e8e1c9':'#242d2d';c.font='bold 43px monospace';c.textBaseline='middle';c.textAlign='center';c.fillText(heading,x+256,y+39,470);
+  c.fillStyle='#d9d5bd';c.fillRect(x+12,y+69,488,110);c.fillStyle='#303932';c.font='bold 35px monospace';c.fillText(line1,x+256,y+104,460);c.font='bold 28px monospace';c.fillText(line2,x+256,y+151,460);
+}
 export function createExteriorDecals(){
   const keys=Object.keys(EXTERIOR_MARKINGS),columns=4,cellW=512,cellH=192;
   let texture=null;
   if(typeof document!=='undefined'){
     const canvas=document.createElement('canvas');canvas.width=columns*cellW;canvas.height=Math.ceil(keys.length/columns)*cellH;
     const c=canvas.getContext('2d');
-    for(const [index,key]of keys.entries()){
-      const [heading,line1,line2,kind]=EXTERIOR_MARKINGS[key],x=index%columns*cellW,y=Math.floor(index/columns)*cellH;
-      const accent=kind==='danger'?'#8c332c':kind==='caution'?'#c2a450':'#d4d0ba';
-      c.fillStyle=accent;c.fillRect(x+10,y+10,492,56);c.strokeStyle='#353a35';c.lineWidth=3;c.strokeRect(x+10,y+10,492,172);
-      c.fillStyle=kind==='danger'?'#e8e1c9':'#242d2d';c.font='bold 43px monospace';c.textBaseline='middle';c.textAlign='center';c.fillText(heading,x+256,y+39,470);
-      c.fillStyle='#d9d5bd';c.fillRect(x+12,y+69,488,110);c.fillStyle='#303932';c.font='bold 35px monospace';c.fillText(line1,x+256,y+104,460);c.font='bold 28px monospace';c.fillText(line2,x+256,y+151,460);
-    }
+    for(const [index,key]of keys.entries())drawExteriorMarking(c,key,index%columns*cellW,Math.floor(index/columns)*cellH);
     texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;texture.name='Exterior equipment warnings atlas';
   }
   const material=new THREE.MeshStandardMaterial({map:texture,color:texture?0xffffff:0xc2a450,transparent:true,roughness:.92,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});

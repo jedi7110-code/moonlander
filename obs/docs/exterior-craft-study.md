@@ -1,5 +1,8 @@
 # 母艦・小型船の単独スタディー
 
+2026-12-23から、本編とこの画面は作り直した外装（C / armour）を表示する。形・仕組み・作り直し方は [studies/ship-exterior/README.md](../studies/ship-exterior/README.md)。
+以下は、その下で骨格として残っている以前のモデルの記録。「作り込み版」のチェックを外すと表示できる。
+
 - `/obs/exterior-craft-study.html?craft=mothership`: 母艦のみ
 - `/obs/exterior-craft-study.html?craft=probe`: 小型船のみ
 

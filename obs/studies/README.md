@@ -7,6 +7,7 @@
 - [ルーシーの確認画面](lucy/local/lucy-preview.html): ローカルで生成済みの場合に開けます。
 - [宇宙服スタディー](eva/README.md): 本編共通の白・赤の宇宙服、ヘルメット・首・手袋・ブーツの形状確認。起動後は <http://127.0.0.1:8769/>。
 - [生活支援ドロイド](droid/README.md): 発光管表示の顔、鋳物の骨組みと防護板、逆関節の脚。[新旧の比較](http://127.0.0.1:8768/obs/studies/droid/lite.html)、[形状・待機・歩行](http://127.0.0.1:8768/obs/studies/droid/index.html) と [船内での運搬・収穫・洗濯・清掃・料理・給餌](http://127.0.0.1:8768/obs/studies/droid/service.html) を確認。
+- [タライロン号と着陸船の外観](ship-exterior/README.md): 装甲と機構の作り直し、新旧の比較、部品の接合検査。
 
 調整コードと説明資料はGitで管理します。
 元モデルを含む素材、編集ファイル、モデルを埋め込んだ確認HTMLは各スタディの `local/` に置き、
