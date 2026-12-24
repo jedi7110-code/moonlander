@@ -13,6 +13,7 @@ import {industrialMaterials,addIndustrialDeck,addWorkLights} from './industrial.
 import {createStairTowerGroup,openStairTowerWall,createRightStairTowerGroup,openRightStairTowerWall} from './stair-tower.js';
 import {loadStairTowerBody} from './stair-tower-body.js';
 import {createDeckFrame,deckFrameReady,loadDeckFrame,CUTAWAY} from './deck-frame.js';
+import {cabinShellReady,createCabinWalls,loadCabinShell} from './cabin-shell.js';
 import {createLoungeConsole,loadRoomPlates,LOUNGE_CONSOLE} from './room-plates.js';
 import {createEVAReadyRoom} from './eva-ready-room.js';
 import {BULKHEAD_GATE,gateWall,createBulkheadGate} from './bulkhead-gate.js';
@@ -320,14 +321,14 @@ export function createDiningStation(m,action){
 
 function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDeckFloor,stairTower=false}={}) {
   const m=industrialMaterials(sourceMaterials);
-  const staticRoot=new THREE.Group(),animated=new THREE.Group(),targets=[],frame=deckFrameReady();
+  const staticRoot=new THREE.Group(),animated=new THREE.Group(),targets=[],frame=deckFrameReady(),shell=cabinShellReady();
   // Leave clearance behind the fitted jambs: aperture reveal faces must not
   // double up with the room walls, even when the pocket doors are open.
   const wallOpenings=RECESSED_OPENINGS.map(r=>({...r,left:r.left-.015,right:r.right+.015,bottom:r.bottom-.015,top:r.top+.015}));
   // Recess the dark hull behind the lining so their aperture walls cannot coincide.
   gateWall(staticRoot,m.dark,{left:-13.4,right:13.4,bottom:-.405,top:10.285,z:-2.30,depth:.19,gates:REAR_ROOM_GATES,rectangles:wallOpenings});
   // Interior faces sit in front of the hull's back surface; the viewing wall is removed.
-  gateWall(staticRoot,m.enamel,{left:-13.15,right:13.15,bottom:-.10,top:10.10,z:-2.09,depth:.22,gates:REAR_ROOM_GATES,rectangles:wallOpenings});
+  if(!shell)gateWall(staticRoot,m.enamel,{left:-13.15,right:13.15,bottom:-.10,top:10.10,z:-2.09,depth:.22,gates:REAR_ROOM_GATES,rectangles:wallOpenings});
   // Carry the roof over the full forward aisle, matching the deck below.
   const roofFront=CABIN_AISLE.deckFront,roofBridgeBack=ACCESS_LADDER.wellEdge;
   for(const side of [-1,1]){
@@ -356,7 +357,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
     paintFloorLevel(floor,FLOORS[level].name,y);staticRoot.add(floor);
     for(let xx=-11.8;xx<12.5;xx+=1.52){
       const opening=RECESSED_OPENINGS.some(r=>r.floor===level&&xx+.74>r.left&&xx-.74<r.right);
-      if(!opening&&!(xx> -3.0&&xx<-.8))panel(staticRoot,m,xx,y+1.44,-1.70,1.48,2.70,level===DECK.OPERATIONS?m.dark:m.enamel);
+      if(!shell&&!opening&&!(xx> -3.0&&xx<-.8))panel(staticRoot,m,xx,y+1.44,-1.70,1.48,2.70,level===DECK.OPERATIONS?m.dark:m.enamel);
       if(Math.abs(xx)<1.265||frame)continue;
       box(staticRoot,m.dark,xx,y+2.96,-.25,1.43,.17,3.14,.025);
     }
@@ -379,21 +380,22 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
         box(staticRoot,m.dark,xx,y+2.60,-1.3775,.052,.29,.455).name='Galley / concealed supply clamp';
       }else box(staticRoot,m.dark,xx,y+2.60,-1.08,.052,.29,.55);
     }
-    for(const xx of [-12.83,-3.1,7.1,12.83]){
+    if(!shell)for(const xx of [-12.83,-3.1,7.1,12.83]){
       // Both pressure-hatch assemblies occupy these former trim/rib positions.
       if(level===DECK.OPERATIONS&&(xx===7.1||xx===12.83))continue;
       box(staticRoot,m.dark,xx,y+1.5,-1.32,.10,2.98,.48);
       box(staticRoot,m.enamel,xx,y+1.50,-1.035,.16,2.98,.10,.02);
       box(staticRoot,m.red,xx,y+1.15,-.958,.06,.45,.04,.01);
     }
-    addIndustrialDeck(staticRoot,m,y,level,{floorDetails:floorBuilder===createDeckFloor,frame});
+    addIndustrialDeck(staticRoot,m,y,level,{floorDetails:floorBuilder===createDeckFloor,frame,shell});
     addWorkLights(animated,y,level);
     yield;
   }
   if(frame)staticRoot.add(createDeckFrame(m));
+  if(shell)staticRoot.add(createCabinWalls());
   let laundryMirrorRoom=null;
   for(const g of REAR_ROOM_GATES){
-    gateWall(staticRoot,m.enamel,{left:-3.435,right:-.405,bottom:g.floor+.07,top:g.floor+2.81,z:-1.68,depth:.12,openingClearance:.02,gates:[g]});
+    if(!shell)gateWall(staticRoot,m.enamel,{left:-3.435,right:-.405,bottom:g.floor+.07,top:g.floor+2.81,z:-1.68,depth:.12,openingClearance:.02,gates:[g]});
     const gate=createBulkheadGate(m,g,sourceMaterials);staticRoot.add(gate.root);animated.add(gate.lights);
     if(gate.mirrorRoom)laundryMirrorRoom=gate.mirrorRoom;
     yield;
@@ -574,7 +576,7 @@ export function buildShip(sourceMaterials,options){
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
   // Without their files the towers and decks keep their plain shapes: the cabin works either way.
-  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates()].map(part=>part.catch(error=>console.warn(error))));
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell()].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

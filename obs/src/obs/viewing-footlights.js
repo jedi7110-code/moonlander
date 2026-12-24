@@ -4,7 +4,12 @@ import {CABIN_AISLE} from './layout.js';
 export const FOOTLIGHT={firstX:-11.8,spacing:1.52,count:16,width:1.34,height:.018,y:.105,inset:.045,wallFaceZ:CABIN_AISLE.deckFront-.098};
 
 export function addFootlightWash(material,enabled){
-  material.onBeforeCompile=shader=>{
+  material.onBeforeCompile=footlightWash(enabled);
+  material.customProgramCacheKey=()=>FOOTLIGHT_KEY;
+}
+export const FOOTLIGHT_KEY='pov-recessed-footlight-wash-v1';
+export function footlightWash(enabled){
+  return shader=>{
     shader.uniforms.povFootlights=enabled;
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vPovDeckPosition;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvPovDeckPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -17,5 +22,4 @@ export function addFootlightWash(material,enabled){
         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.85, 0.56, 0.30) * across * away * away * povFootlights;
       `);
   };
-  material.customProgramCacheKey=()=> 'pov-recessed-footlight-wash-v1';
 }

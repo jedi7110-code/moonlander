@@ -2,6 +2,7 @@ import {Group,CanvasTexture,MeshStandardMaterial,RepeatWrapping,SRGBColorSpace} 
 import {box,cylinder} from './materials.js';
 import {CABIN_AISLE,ACCESS_LADDER} from './layout.js';
 import {addFootlightWash} from './viewing-footlights.js';
+import {cabinShellReady,createCabinFloor} from './cabin-shell.js';
 
 export const DECK_TONES={
   grey:{panel:0x505655,frame:0x6a7371,grille:0x35403f},
@@ -60,6 +61,8 @@ export function createMetalDeckStyle({tone='brown'}={}){
     const bridgeBack=level===2?back:ACCESS_LADDER.wellEdge;
     plate('Bridge structure',m.dark,0,(front+bridgeBack)/2,1.12,front-bridgeBack,-.09,.24);
     plate('Deck front fascia',m.dark,0,front-.01,26.22,.20,-.025,.305);
+    // The baked plates bring their own gratings and joints; the plan below is what stands in for them.
+    if(cabinShellReady()){root.add(createCabinFloor(level,footlights));return root;}
     for(const tile of metalDeckPlan(level)){
       const{x,z,w,d,grate}=tile;
       if(!grate){plate('Solid service plate',materials.panel,x,z,w,d);continue;}

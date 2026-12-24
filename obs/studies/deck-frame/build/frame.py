@@ -352,16 +352,6 @@ def gable(b, s):
             b.add(box(.030, .050, .10, .004, base=True), 'girder', q @ move(dx, 0, -.10))
 
 
-def padeye(b, x, y, z=2.896):
-    """Lug on a post's joint that a chain can really hang from."""
-    m = front(x, y, z)
-    b.add(box(.12, .15, .016, .005), 'girder', m, wear=.3)
-    b.add(plate([(.0, -.050), (.105, -.044), (.146, -.020), (.146, .020), (.105, .044), (.0, .050)], .024, .003, holes=[circle(.017, 9, (.104, .001))], closed=True), 'girder', m @ move(.012, 0, .010) @ turn('y', -90), wear=.35)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            b.add(nut(.011, .009), 'steel', m @ move(sx * .042, sy * .055, .016))
-
-
 def bodies():
     out = []
 
@@ -396,8 +386,6 @@ def bodies():
     b = body('gables', 53)
     for s in (-1, 1):
         gable(b, s)
-    padeye(b, -12.77, DECK - .22)                        # the two chains that hang in front of the left stairs
-    padeye(b, -12.68, 9.99)
     return out
 
 

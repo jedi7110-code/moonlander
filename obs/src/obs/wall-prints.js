@@ -1,4 +1,4 @@
-import {Raycaster,Vector2,Vector3,TextureLoader,SRGBColorSpace} from 'three';
+import {Mesh,MeshStandardMaterial,PlaneGeometry,Raycaster,Vector2,Vector3,TextureLoader,SRGBColorSpace} from 'three';
 import {createCautionLabelTexture} from './caution-label.js';
 
 export const LOCKER_CALENDAR={x:11.21925,height:1.68,width:.48,angle:4*Math.PI/180};
@@ -56,6 +56,15 @@ export function applyWallPrintSurface(material,prints){
   material.customProgramCacheKey=()=>`${cacheKey}/bunk-prints-v2/${prints.length}`;
 }
 
+// On the baked wall a print is a sheet of paper of its own, a hair off the plate.
+const BAKED_WALL='Cabin plate / wall';
+function hangSheet(root,point,width,height,angle,name){
+  const material=new MeshStandardMaterial({name:`Wall print / ${name}`,color:0xc9c6bd,roughness:.8,metalness:0,transparent:true,alphaTest:.5});
+  material.userData.castShadow=false;material.userData.cabinNoOutline=true;
+  const sheet=new Mesh(new PlaneGeometry(width,height),material);sheet.name=`Wall print / ${name}`;
+  sheet.position.copy(point);sheet.position.z+=.003;sheet.rotation.z=angle;sheet.receiveShadow=true;root.add(sheet);return sheet;
+}
+
 export function finishWallPrints(root,m,floor){
   if(typeof Image==='undefined')return;
   root.updateMatrixWorld(true);
@@ -71,13 +80,15 @@ export function finishWallPrints(root,m,floor){
   for(const {x,height,width,angle,file,aspect,map:artwork,floor:printFloor=floor} of prints){
     const ray=new Raycaster(new Vector3(x,printFloor+height,0),new Vector3(0,0,-1));
     const hit=ray.intersectObject(root,true).find(({object,face})=>
-      object.material===m.enamel&&face.normal.z>.999);
+      (object.material===m.enamel||object.name.startsWith(BAKED_WALL))&&face.normal.z>.999);
     if(!hit)continue;
+    const sheet=hit.object.name.startsWith(BAKED_WALL)?hangSheet(root,hit.point,width,width*aspect,angle,file??'cargo caution'):null;
     const size=new Vector2(width,width*aspect);
     const map=artwork??new TextureLoader().load(`${base}assets/obs/${file}`,texture=>{
       size.y=width*texture.image.height/texture.image.width;
     });
     map.colorSpace=SRGBColorSpace;map.anisotropy=4;if(file)map.name=file;
+    if(sheet){sheet.material.map=map;continue;}
     if(!walls.has(hit.object))walls.set(hit.object,[]);
     walls.get(hit.object).push({map,center:hit.point.clone(),size,angle});
   }

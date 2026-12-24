@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import {createCraftMaterial,unpackCraft} from './exterior-craft-body.js';
 
-const FILES={stairs:'stairs/tower.bin',deck:'deck/frame.bin',rooms:'rooms/rooms.bin'};
-let material=null,sheets=null;
+const FILES={stairs:'stairs/tower.bin',deck:'deck/frame.bin',rooms:'rooms/rooms.bin',shell:'shell/shell.bin'};
+let material=null,sheets=null,painted=null;
 const shapes={},loading={};
 
 // Whole numbers in the file, plain metres here: the cabin merges its fixed parts by material.
@@ -47,24 +47,30 @@ const SURROUNDINGS=`
   vec3 plateRoom=mix(vec3(.057,.057,.057),vec3(.255,.255,.250),smoothstep(-.35,.8,plateSeen.y))+vec3(1.0,.97,.91)*smoothstep(.55+.3*material.roughness,1.05,plateSeen.y+.25*abs(plateSeen.z))*(1.-material.roughness*.6);
   reflectedLight.indirectSpecular+=plateRoom*(material.specularColor*plateGloss.x+material.specularF90*plateGloss.y);
 `;
-function createPlateMaterial(maps){
+// `also`: a further change to the shader (the floor's lettering and light strips hook on to the emptied includes).
+function createPlateMaterial(maps,{also=null,key=''}={}){
   const plate=createCraftMaterial(maps),craft=plate.onBeforeCompile;
   plate.envMap?.dispose();plate.envMap=null;
   plate.onBeforeCompile=function(shader,renderer){
     craft.call(this,shader,renderer);
     shader.fragmentShader='#undef USE_ENVMAP\n'+shader.fragmentShader
       .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+LAMPS)
-      .replace('#include <lights_fragment_end>',SURROUNDINGS);
+      .replace('#include <lights_fragment_end>',SURROUNDINGS)
+      .replace('diffuseColor.rgb=craftBase;','diffuseColor.rgb=craftBase;\n#include <map_fragment>')
+      .replace('*craftHeat;','*craftHeat;\n#include <emissivemap_fragment>');
+    also?.call(this,shader,renderer);
   };
-  plate.customProgramCacheKey=()=>'cabin-plate-v2';
-  plate.name='Cabin plate / baked casting and pipe';plate.userData.cabinKeepSurface=true;
+  plate.customProgramCacheKey=()=>'cabin-plate-v3'+key;
+  plate.name='Cabin plate / baked casting and pipe';plate.userData.cabinKeepSurface=plate.userData.cabinBaked=true;
   return plate;
 }
 // Tests hand over the shapes alone; the page brings the painted sheets with them.
 export function useCabinPlate(name,data,maps){
-  material??=createPlateMaterial(maps);
+  painted??=maps;material??=createPlateMaterial(maps);
   shapes[name]=Object.fromEntries(Object.entries(data.nodes).map(([node,pieces])=>[node,pieces.map(metres)]));
 }
+// A plate material of its own for one part of the ship, with its own change to the shader.
+export const createOwnPlateMaterial=options=>createPlateMaterial(painted,options);
 export const cabinPlateReady=name=>Boolean(shapes[name]);
 export function loadCabinPlate(name,{base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,anisotropy=4}={}){
   if(shapes[name])return Promise.resolve();
@@ -79,11 +85,11 @@ export function loadCabinPlate(name,{base=`${import.meta.env?.BASE_URL??'/obs/'}
   })().catch(error=>{delete loading[name];sheets=null;throw error;});
 }
 // `region`: parts of one region stay one mesh of their own when the ship is merged, so what is out of sight is skipped.
-export function cabinPlate(name,nodes,region){
+export function cabinPlate(name,nodes,region,{surface=material,castShadow=true}={}){
   if(!shapes[name])return null;
   const root=new THREE.Group();
   for(const node of nodes)for(const geometry of shapes[name][node]??[]){
-    const mesh=new THREE.Mesh(geometry,material);mesh.name=`Cabin plate / ${node}`;mesh.userData.region=region;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
+    const mesh=new THREE.Mesh(geometry,surface);mesh.name=`Cabin plate / ${node}`;mesh.userData.region=region;mesh.castShadow=castShadow;mesh.receiveShadow=true;if(!castShadow)mesh.userData.castShadow=false;root.add(mesh);
   }
   return root;
 }

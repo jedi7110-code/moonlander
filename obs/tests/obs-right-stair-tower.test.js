@@ -58,7 +58,7 @@ test('nothing of the right tower or the old wall narrows its entrance',t=>{
     const doorway=new Box3(new Vector3(12.80,y+.10,-1.10),new Vector3(13.30,y+2.30,2.40));
     for(const {mesh,box} of meshes)if(!parts.some(p=>p.box===box)&&box.intersectsBox(doorway)){
       let inTower=false;for(let o=mesh;o;o=o.parent)if(o===tower(ship))inTower=true;
-      assert.ok(inTower||/chain/i.test(mesh.material?.name??''),`deck ${level}: ${mesh.name||mesh.material?.name||'cabin part'} left in the doorway (${box.min.toArray().map(v=>v.toFixed(2))} .. ${box.max.toArray().map(v=>v.toFixed(2))})`);
+      assert.ok(inTower,`deck ${level}: ${mesh.name||mesh.material?.name||'cabin part'} left in the doorway (${box.min.toArray().map(v=>v.toFixed(2))} .. ${box.max.toArray().map(v=>v.toFixed(2))})`);
     }
   });
 });

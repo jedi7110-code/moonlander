@@ -146,6 +146,11 @@ const fragmentHeader=`
   #endif
 `;
 
+// Baked walls and floors: orange as long as only the emergency lamps burn, nearly white once the cabin is lit.
+const BAKED_SPILL=`vec3 bakedSpill = cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));
+            float bakedLit = cabinBootActive > 0.5 ? clamp(cabinBootPower(), 0.0, 1.0) : 1.0;
+            gl_FragColor.rgb += diffuseColor.rgb * mix(bakedSpill, mix(vec3(dot(bakedSpill, vec3(0.2126, 0.7152, 0.0722))), bakedSpill, 0.2), bakedLit);`;
+
 // Short-range point lights (see limitCabinLights) evaluated in the material's own
 // RE_Direct, exactly like three's PointLight, but only by pixels within range:
 // three's forward loop charges every lit pixel of the ship for every light.
@@ -234,7 +239,7 @@ export class CabinStartupLighting {
         shader.fragmentShader=(fixture?'#define CABIN_BOOT_FIXTURE\n':'')+(spill?'#define CABIN_PRACTICAL_SPILL\n':'')+fragmentHeader+shader.fragmentShader.replace('#include <tonemapping_fragment>',
           `if (cabinBootActive > 0.5) gl_FragColor.rgb *= cabinBootPower();
           #ifdef CABIN_PRACTICAL_SPILL
-            gl_FragColor.rgb += diffuseColor.rgb * cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));
+            ${material.userData.cabinBaked?BAKED_SPILL:'gl_FragColor.rgb += diffuseColor.rgb * cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));'}
           #endif
           #include <tonemapping_fragment>`);
         if(spill)applyBathroomLightingShader(shader,bathrooms);

@@ -151,13 +151,13 @@ export function cableRun(root,m,left,right,y,z,count=4,sag=.42,ceilingY=null){
   }
 }
 
-function chain(root,m,x,top,bottom,z,region){
+function chain(root,m,x,top,bottom,z){
   const geometry=new THREE.TorusGeometry(.064,.018,6,12);
   geometry.scale(1,1.43,1);
   let last;
   for(let i=0,y=top;y>bottom;y-=.123,i++){
     const mesh=new THREE.Mesh(geometry,m.wetSteel);mesh.position.set(x+Math.sin(i*.17)*.012,y,z);
-    mesh.rotation.y=i%2?Math.PI/2:.12;mesh.castShadow=true;if(region)mesh.userData.region=region;root.add(mesh);
+    mesh.rotation.y=i%2?Math.PI/2:.12;mesh.castShadow=true;root.add(mesh);
     last=mesh.position.clone();
   }
   return last;
@@ -223,10 +223,8 @@ function hoist(root,m,x,y){
 }
 
 // `frame`: the baked deck frame (deck-frame.js) brings the edge beams, ceiling services and lamp trays itself.
-export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false}={}){
+export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false,shell=false}={}){
   const front=CABIN_AISLE.deckFront+.19;
-  // The frame's two chains hang on lugs of its great post: they come and go with it.
-  const chainZ=frame?front+.29:null,chainRegion=frame?'cutaway':undefined;
   if(level===DECK.HABITATION)for(const x of LOUNGE_LIGHTS){
     for(const dx of [-.47,.47])rod(root,m.dark,[x+dx,y+2.98,-.08],[x+dx,y+2.69,-.08],.022);
     box(root,m.dark,x,y+2.68,-.08,1.26,.13,.43,.025).name='Lounge overhead light housing';
@@ -261,7 +259,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false}
     }
   }
   // Reinforced rear ribs leave the two movement lanes unobstructed.
-  for(const x of [-12.62,-6.24,3.12,12.61]){
+  if(!shell)for(const x of [-12.62,-6.24,3.12,12.61]){
     box(root,m.dark,x,y+1.48,-1.05,.22,2.96,.43,.035);
     box(root,m.enamel,x,y+1.46,-.81,.12,2.89,.08,.015);
     for(const h of [.24,1.10,2.62]){
@@ -348,7 +346,6 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false}
   }
   if(level===2){
     hoist(root,m,11.36,y);
-    chain(root,m,-12.77,y+3.09,y+.18,chainZ??front+.16,chainRegion);
     // Condensation sheen belongs beside coolant equipment, not the galley.
     if(floorDetails)for(const [x,width] of [[5.69,1.76],[11.43,1.32]]){
       box(root,m.wetFloor,x,y+.024,1.49,width,.009,1.87,.003);
@@ -362,8 +359,6 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false}
       }
       for(let i=0;i<12;i++)ball(root,m.wetSteel,x+.04*Math.sin(i*4),y+.35+i*.17,-.425,.013,.024,.009);
     }
-  }else if(level===DECK.OPERATIONS){
-    chain(root,m,-12.68,y+3.12,y+1.66,chainZ??front+.14,chainRegion);
   }
 }
 

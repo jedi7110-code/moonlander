@@ -349,11 +349,9 @@ function openTowerWall(staticRoot,side,maxY=Infinity){
     // stick out of it toward the aisle would brush walkers on the turn landing.
     const ribBracket=far<12.8&&near>12.44&&bounds.min.z>-.8&&bounds.max.z<-.6&&
       /pipe casing|brushed steel/i.test(object.material?.name??'');
-    // The hanging chain beside the doorway stays whole (its links straddle the cut line).
-    const chain=/chain/i.test(object.material?.name??'');
-    // So does the thick brace in front of it, in the cutaway edge.
+    // The thick brace in the cutaway edge goes with that wall.
     const kneeBrace=far<13.1&&near>12.2&&bounds.min.z>2.6&&height>.6&&height<.95;
-    if((oldWall||hose||hoseClamp||braceRod||kneeBrace||ribBracket)&&!chain){staticRoot.remove(object);removed.push(object.name||object.type);}
+    if(oldWall||hose||hoseClamp||braceRod||kneeBrace||ribBracket){staticRoot.remove(object);removed.push(object.name||object.type);}
   }
   return removed;
 }

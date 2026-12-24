@@ -29,6 +29,10 @@ const VIEWS={
   aisleUp2:{at:[3.2,4.95,1.35],to:[9.5,6.2,.5],fov:74},
   aisleUp1:{at:[-3.5,8.3,1.35],to:[-9.5,9.7,.4],fov:74},
   lounge:{at:[4.9,5.0,1.5],to:[4.1,4.9,-1.4],fov:46},
+  ops:{at:[-8.4,8.6,8],to:[-8.0,8.1,0],fov:36,w:2000,h:1000},
+  cargo:{at:[8.6,1.9,8],to:[8.4,1.4,0],fov:38,w:2000,h:1000},
+  bunk:{at:[-9.6,4.95,1.5],to:[-4.6,4.6,-1.0],fov:66,wall:true},
+  floorNear:{at:[3.6,1.5,2.1],to:[7.2,0,.6],fov:58,wall:true},
   loungeWide:{at:[6.2,5.0,8],to:[6.2,4.7,0],fov:36,w:2000,h:1000},
   aislePov:{at:[-9.5,1.62,.8],to:[-2,1.7,1.7],fov:72,wall:true},
   trunk:{at:[-13.1,1.6,.6],to:[-14.1,1.7,-1.7],fov:55},
@@ -70,7 +74,7 @@ export async function stage({plain=false}={}){
   while(!frame.contentWindow.location.search.includes('stage'))await tick();
   const w=frame.contentWindow,real=w.fetch.bind(w);
   w.WebSocket=class{addEventListener(){}send(){}close(){}};
-  if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
+  if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin|shell\/shell\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
   for(let i=0;i<170&&!(w.cabinView?.startupLighting&&w.document.getElementById('lighting-hint')?.hidden===false);i++)await new Promise(done=>setTimeout(done,200));
   return w;
 }

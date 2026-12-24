@@ -58,9 +58,11 @@ test('the great posts are there only for the viewer outside, and leave no shadow
   merged.traverse(mesh=>mesh.geometry?.dispose());
 });
 
-test('the chains that hang on the left post go away with it',()=>{
-  const links=[];ship.staticMesh.traverse(mesh=>{if(mesh.isMesh&&/wet chain/i.test(mesh.material.name??'')&&mesh.getWorldPosition(new Vector3()).x<-12)links.push(mesh);});
-  assert.ok(links.length>20,`${links.length} links`);assert.ok(links.every(mesh=>mesh.userData.region===CUTAWAY));
+test('only the cargo hoist hangs on chains: none dangle outside on the stair posts',()=>{
+  for(const cabin of [ship,plain]){
+    const links=[];cabin.staticMesh.traverse(mesh=>{if(mesh.isMesh&&mesh.geometry.type==='TorusGeometry'&&/wet chain/i.test(mesh.material.name??''))links.push(mesh.getWorldPosition(new Vector3()).x);});
+    assert.ok(links.length>10&&links.every(x=>x>11&&x<11.7),`${links.length} links, x ${Math.min(...links).toFixed(2)}..${Math.max(...links).toFixed(2)}`);
+  }
 });
 
 test('the frame stays inside the hull and takes the place of the plain parts',()=>{
