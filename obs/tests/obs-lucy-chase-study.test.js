@@ -58,7 +58,7 @@ test('the mouse surveys, walks slowly until noticed, then runs away',()=>{
   for(const direction of [-1,1]){
     const sim=new MouseChase({random:()=>.5,direction});sim.appear(0);
     const phases=[];let minLook=0,maxLook=0,maxUpright=0,previousPose={upright:0},runStarted=false;
-    for(let i=0;i<1800;i++){
+    for(let i=0;i<2160;i++){
       sim.update(1/120);const m=sim.mouse,pose=mousePose(m);
       if(!m.spotted)assert.ok(m.speed<=MOUSE_WALK_SPEED+1e-9,'unseen mice never sprint, including emergence');
       if(phases.at(-1)!==m.phase)phases.push(m.phase);
@@ -121,18 +121,18 @@ test('a mouse keeps walking until Lucy notices it, even after the original escap
   assert.equal(sim.cat.phase,'notice');assert.equal(sim.mouse.phase,'run');assert.equal(sim.mouse.spotted,true);
   assert.ok(sim.mouse.x-before<.01,'noticing never teleports the mouse');
   const paused=JSON.stringify(sim);sim.update(0);assert.equal(JSON.stringify(sim),paused);
-  sim.update(.5);assert.ok(sim.mouse.speed>2,'the escape accelerates from walking');
+  sim.update(.5);assert.ok(sim.mouse.speed>.85*MOUSE_RUN_SPEED,'the escape accelerates from walking');
 });
 test('same-floor pursuit accelerates, keeps clearance, brakes and returns to rare appearances',()=>{
   for(const direction of [-1,1]){
     const sim=new MouseChase({random:()=>.5,direction});sim.appear(0);let fastest=0,mouseFastest=0,prior=0,travel=0;
-    for(let i=0;i<900;i++){
+    for(let i=0;i<1080;i++){
       sim.update(1/60);const c=sim.cat;fastest=Math.max(fastest,c.speed);mouseFastest=Math.max(mouseFastest,sim.mouse.speed);travel=c.distance;
       assert.ok(Math.abs(c.speed-prior)<=7/60+1e-9);prior=c.speed;
       assert.ok(Math.abs(c.x)<3.8);assert.equal(c.floor,0);
       if(c.speed>.1&&sim.mouse.visible)assert.ok((sim.mouse.x-c.x)*direction>.38,'no overlapping bodies');
     }
-    assert.ok(fastest>2.5,'Lucy actually reaches the faster pace');assert.ok(mouseFastest>2.8,'the mouse also crosses faster');
+    assert.ok(fastest>1.8&&fastest<=RUN_SPEED,'Lucy runs as fast as the mouse lets her');assert.ok(mouseFastest>1.9&&mouseFastest<=MOUSE_RUN_SPEED+1e-9,'the mouse runs at the pace of a real bound, never above it');
     assert.ok(travel>5);assert.equal(sim.cat.phase,'idle');assert.equal(sim.cat.speed,0);
     assert.equal(sim.events,1);assert.ok(sim.wait>60);
     const frozen=JSON.stringify(sim);sim.update(0);assert.equal(JSON.stringify(sim),frozen);
@@ -141,7 +141,7 @@ test('same-floor pursuit accelerates, keeps clearance, brakes and returns to rar
 test('faster travel comes from longer steps at the existing running cadence',()=>{
   assert.ok(RUN_STRIDE>.9&&MOUSE_STRIDE>.18,'each cycle covers more ground');
   assert.ok(Math.abs(RUN_SPEED/RUN_STRIDE-1.65/.58)<1e-10,'Lucy keeps the approved cycle tempo');
-  assert.ok(Math.abs(MOUSE_RUN_SPEED/MOUSE_STRIDE-1.70/.116)<1e-10,'the mouse does not spin its legs faster');
+  assert.ok(Math.abs(MOUSE_RUN_SPEED/MOUSE_STRIDE-10)<1e-10,'ten strides a second, as real mice bound');
 });
 test('gallop plants forefeet then hindfeet and stance cancels world travel',()=>{
   for(const [key,offset]of Object.entries({frontL:0,frontR:.08,rearR:.5,rearL:.58})){

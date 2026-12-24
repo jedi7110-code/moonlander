@@ -38,7 +38,7 @@ import {createLucyToon} from './lucy-toon.js';
 import {lucyLook} from './lucy-look.js';
 import {loadLucyFur,dressLucy} from './lucy-fur.js';
 import {createLucyRunRigSteps} from './lucy-run-rig.js';
-import {createCabinMouse} from './mouse.js';
+import {loadMouseBody,createMouseBody,CABIN_TONE} from './mouse-body.js';
 import {createMiloToonSteps} from './milo-toon.js';
 import {createCabinToon} from './cabin-toon.js';
 import {createCabinSignage} from './cabin-signage.js';
@@ -94,10 +94,10 @@ export class ObservationView {
       onProgress(.92);
       await nextFrame();
       // Practical lighting also exists in studies that don't replay startup.
-      view.startupLighting=new CabinStartupLighting([...roots,view.milo,view.cat,view.mouse.root],{reducedMotion:view.reducedMotion,start:false});
+      view.startupLighting=new CabinStartupLighting([...roots,view.milo,view.cat],{reducedMotion:view.reducedMotion,start:false});
       const workCenter=new THREE.Vector3(OUTER_HATCH_SERVICE_POINT.x-.12,positionY(FLOORS[getStation('airlock').floor].y)+OUTER_HATCH_SERVICE_POINT.y,OUTER_HATCH_SERVICE_POINT.z);
       await nextFrame();
-      view.emergencyLighting=new CabinEmergencyLighting([...roots,view.milo,view.cat,view.mouse.root],{reducedMotion:view.reducedMotion,workCenter});
+      view.emergencyLighting=new CabinEmergencyLighting([...roots,view.milo,view.cat],{reducedMotion:view.reducedMotion,workCenter});
       onProgress(.97);
       await nextFrame();
       if(characterViews)view.characterCamera=new CharacterCamera(view);
@@ -150,8 +150,6 @@ export class ObservationView {
     if(deferOptional){
       this.catRunPreparation=createLucyRunRigSteps(this.cat);this.catRunPreparation.next();
     }else this.catRun=yield* createLucyRunRigSteps(this.cat);
-    this.mouse=createCabinMouse({clipAtStudyWalls:false});this.mouse.root.visible=false;this.scene.add(this.mouse.root);
-    yield;
     this.harvestDelivery=createHarvestDelivery(m,this.scene);
     yield;
     this.groomingTools=createGroomingTools(this.milo.userData.body,m,createMachinedMetals());
@@ -200,7 +198,16 @@ export class ObservationView {
     this.groomingMirror=createDirectMirror({room:this.ship.groomingStation.mirrorRoom});
     this.ship.groomingStation.mirror.add(this.groomingMirror);
   }
+  // She is rare and small, so the cabin is shown first and fetches her afterwards; compilePrograms then readies her with the rest.
+  async prepareMouse(assets){
+    if(this.mouse||this.disposed)return;
+    const mouse=createMouseBody(await assets,{tone:CABIN_TONE});if(this.disposed){mouse.dispose();return;}
+    mouse.root.visible=false;limitShadowCasters(mouse.root);
+    this.startupLighting?.addRoots([mouse.root]);this.emergencyLighting?.addRoots([mouse.root]);
+    this.scene.add(mouse.root);this.mouse=mouse;
+  }
   async prepareDeferredDetails(nextFrame=nextPreparationFrame){
+    const mouse=loadMouseBody();mouse.catch(()=>{});
     if(this.catRunPreparation){
       const rig=await runPreparationSteps(this.catRunPreparation,{nextFrame});
       if(this.disposed){rig.dispose();return;}
@@ -208,6 +215,8 @@ export class ObservationView {
     }
     await nextFrame();if(this.disposed)return;
     this.prepareGroomingMotion();
+    await nextFrame();
+    try{await this.prepareMouse(mouse);}catch(error){console.warn('The mouse could not be loaded; none will appear.',error);}
   }
   bind(type,fn,options){this.canvas.addEventListener(type,fn,options);this.listeners.push([type,fn,options]);}
   // Shader submission is synchronous even with compileAsync. Pace submission
@@ -224,7 +233,7 @@ export class ObservationView {
     scene.traverse(object=>{if(object.material&&included(object)){const count=planeCount(object.material);if(count)group(clipped,count,object);}});
     // The characters toggle eyelids, eyes and tools per frame, so all of their
     // parts count as shadow casters; elsewhere only visible casters do.
-    const characters=new Set([this.milo,this.cat].filter(Boolean));
+    const characters=new Set([this.milo,this.cat,this.mouse?.root].filter(Boolean));
     const underCharacter=object=>{for(let o=object;o;o=o.parent)if(characters.has(o))return true;return false;};
     const casting=object=>included(object)&&(underCharacter(object)||visibleInScene(object));
     for(const probe of this.shadowDepthProbes(casting))group(depth,probe.userData.clippingCount,probe);
@@ -357,7 +366,7 @@ export class ObservationView {
   }
   startLighting({waitForActivation=false}={}){
     if(this.startupLighting){this.startupLighting.restart(this.reducedMotion,{waitForActivation});return;}
-    this.startupLighting=new CabinStartupLighting([this.ship.staticMesh,this.ship.animated,this.droidBay.root,this.droidService.root,this.harvestDelivery.root,this.milo,this.cat,this.mouse.root],{reducedMotion:this.reducedMotion,waitForActivation});
+    this.startupLighting=new CabinStartupLighting([this.ship.staticMesh,this.ship.animated,this.droidBay.root,this.droidService.root,this.harvestDelivery.root,this.milo,this.cat,this.mouse?.root],{reducedMotion:this.reducedMotion,waitForActivation});
   }
   targetAt(event){
     const rect=this.canvas.getBoundingClientRect();this.pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);this.raycaster.setFromCamera(this.pointer,this.camera);
@@ -558,8 +567,8 @@ export class ObservationView {
     const pursuit=catRoutine.mouseChase,run=catRoutine.curtisEncounter?.run??pursuit?.pose,mouse=pursuit?.mouse;
     if(!paused&&!catStairs&&catMotion.laneYaw===null&&run&&run.speed>.45)this.catRun?.update({distance:run.distance,speed:run.speed});
     this.catDress?.update({...catPose,onStairs:Boolean(catStairs)});
-    this.mouse.root.visible=Boolean(mouse?.visible);
-    if(mouse?.visible){
+    if(this.mouse)this.mouse.root.visible=Boolean(mouse?.visible);
+    if(this.mouse&&mouse?.visible){
       this.mouse.root.position.set(mouse.x,positionY(FLOORS[mouse.floor].y),mouse.z);this.mouse.root.rotation.y=mouse.yaw;
       this.mouse.update(mouse);
     }
@@ -631,5 +640,5 @@ export class ObservationView {
     try{this.renderer.render(this.scene,camera);}
     finally{this.fixtureInstances?.endFrame();quality?.endFrame();}
   }
-  dispose(){this.disposed=true;this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.catDress?.dispose();this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);for(const worn of fit.worn??[]){geometries.add(worn.original);geometries.add(worn.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
+  dispose(){this.disposed=true;this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.catDress?.dispose();this.mouse?.dispose();this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);for(const worn of fit.worn??[]){geometries.add(worn.original);geometries.add(worn.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
 }

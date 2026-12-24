@@ -11,6 +11,7 @@ export class CabinMouseChase {
   constructor({random=Math.random}={}){
     this.random=random;this.sim=new MouseChase({random});this.sim.wait=Infinity;
     this.wait=75+random()*85;this.center=0;this.controlled=false;this.overtaking=false;
+    this.enabled=true;                                  // false while there is no mouse to show yet: Lucy must not chase thin air
   }
   get mouse(){return {...this.sim.mouse,x:this.center+this.sim.mouse.x};}
   get direction(){return this.sim.direction;}
@@ -27,7 +28,7 @@ export class CabinMouseChase {
     Object.assign(c,{x:toWorld(m.x)-this.center,floor:m.floor,z:m.z,yaw:cat.poseYaw??m.facing*Math.PI/2,speed:0});
   }
   appear(cat,floor=Math.min(FLOORS.length-1,Math.floor(this.random()*FLOORS.length))){
-    if(this.sim.active||!FLOORS[floor])return false;
+    if(!this.enabled||this.sim.active||!FLOORS[floor])return false;
     this.sim.route=MOUSE_ROUTES[floor];
     this.center=this.sim.route.center;this.sync(cat);
     this.sim.appear(floor);this.sim.cat.floor=-1;
@@ -47,7 +48,7 @@ export class CabinMouseChase {
     cat.mode='chase';cat.modeTime=0;cat.remaining=0;cat.restYaw=null;
   }
   appearOpening(cat){
-    if(this.sim.active||cat.motion.floor!==DECK.HABITATION||cat.mode!=='walk'||cat.motion.facing!==1||!this.canReact(cat))return false;
+    if(!this.enabled||this.sim.active||cat.motion.floor!==DECK.HABITATION||cat.mode!=='walk'||cat.motion.facing!==1||!this.canReact(cat))return false;
     this.sim.route=OPENING_MOUSE_ROUTE;this.center=this.sim.route.center;this.sync(cat);
     this.sim.appear(DECK.HABITATION,{overtake:true});this.sim.cat.floor=-1;
     this.overtaking=true;

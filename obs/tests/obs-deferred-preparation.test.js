@@ -88,7 +88,8 @@ test('OBS starts optional preparation after its loop is live and gates the openi
   const main=await readFile(new URL('../src/obs/main.js',import.meta.url),'utf8');
   assert.ok(main.indexOf('runDeferredPreparation([',main.indexOf('async function start()'))>main.indexOf('view.renderer.setAnimationLoop(tick)'));
   assert.match(main,/deferOptional:true/);
-  assert.match(main,/view\.catRun&&openingMousePending/);
+  assert.match(main,/view\.catRun&&view\.mouse&&openingMousePending/);
+  assert.match(main,/cat\.mouseChase\.enabled=Boolean\(view\.mouse\)/,'no mouse is chased before her body is here');
   assert.match(main,/compilePrograms\(\{visibleOnly:true,nextFrame:nextStartupFrame,onProgress:[^}]*\}\)/);
   assert.doesNotMatch(main,/await view\.warmDraws\(/);
 });

@@ -195,6 +195,13 @@ export class CabinStartupLighting {
       colors:{value:lights.map(light=>new Color().copy(light.color).multiplyScalar(light.intensity))},
       falloff:{value:lights.map(light=>new Vector2(light.distance,light.decay))},
     };
+    this.bathrooms=bathrooms;
+    this.addRoots(roots);
+    if(!start)this.update(STARTUP_TOTAL_SECONDS);
+  }
+  // Whatever joins the cabin later stands under the same lamps.
+  addRoots(roots){
+    const lights=this.shaderLights.positions.value,{bathrooms}=this;
     const materials=new Set();
     for(const root of roots)root?.traverse(mesh=>{
       if(!mesh.isMesh||/toon outline$/.test(mesh.name))return;
@@ -235,7 +242,6 @@ export class CabinStartupLighting {
       material.onBeforeCompile=wrapped;material.customProgramCacheKey=()=>baseKey+'-cabin-boot-v11-'+Number(fixture)+'-'+Number(spill)+'-'+(lit?lights.length:0)+'-'+bathrooms.length;material.needsUpdate=true;
       this.materials.push({material,compile,key,wrapped});
     }
-    if(!start)this.update(STARTUP_TOTAL_SECONDS);
   }
   restart(reducedMotion=this.reducedMotion,{waitForActivation=false}={}){
     this.reducedMotion=reducedMotion;this.time=0;this.done=false;this.waiting=waitForActivation;

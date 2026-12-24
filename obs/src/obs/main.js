@@ -489,7 +489,8 @@ async function start(){
       idleCamera.update(now,{blocked:Boolean(curtisCatPreview||incident?.gathering||incident?.active)||immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});
       if(!paused&&visible&&!games.open){
         accumulator+=dt;
-        if(view.catRun&&openingMousePending&&(cat.mouseChase.appearOpening(cat)||!brain.openingWake))openingMousePending=false;
+        cat.mouseChase.enabled=Boolean(view.mouse);
+        if(view.catRun&&view.mouse&&openingMousePending&&(cat.mouseChase.appearOpening(cat)||!brain.openingWake))openingMousePending=false;
         // The shared 2D brain uses a 60 Hz tick for its social timer.
         while(accumulator>=1/60&&!games.open){const step=1/60;
           incident?.gather();

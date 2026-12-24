@@ -1,11 +1,15 @@
+import {MOUSE_STRIDE} from './mouse-gait.js';
+
 // Shared by the cabin and its run study. Speeds/distances are authored, not measured
 // values from the papers. Forelimb landing, hindlimb propulsion and a flexible
 // trunk follow Bertram & Gutmann (2009), doi:10.1098/rsif.2008.0328.
 // Cover more ground per cycle without spinning the approved gait faster.
-const CAT_PACE=1.6,MOUSE_PACE=5/3;
+const CAT_PACE=1.6;
 export const RUN_STRIDE=.58*CAT_PACE;
 export const RUN_SPEED=1.65*CAT_PACE;
-export const MOUSE_RUN_SPEED=1.70*MOUSE_PACE;
+// Real mice bound at ten strides a second (see mouse-gait.js); at 2.83 m/s she did 14.6 and her legs blurred.
+export const MOUSE_RUN_SPEED=10*MOUSE_STRIDE;
+const MOUSE_PACE=MOUSE_RUN_SPEED/1.70;
 export const MOUSE_WALK_SPEED=.22;
 const CAT_ACCELERATION=3.0*CAT_PACE,CAT_BRAKING=4.2*CAT_PACE;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -100,7 +104,7 @@ export class MouseChase {
     // her to another deck. It is fine for a mouse to pass on a different deck.
     this.overtake=overtake;this.direction=overtake?1:this.cat.x>0?-1:1;
     const d=this.direction;
-    Object.assign(this.mouse,{x:-4.42*d,floor,z:-.67,yaw:d*Math.PI/2,visible:true,speed:0,age:0,distance:0,travel:0,phase:'emerge',phaseTime:0,spotted:false});
+    Object.assign(this.mouse,{x:-4.42*d,floor,z:-.67,yaw:d*Math.PI/2,visible:true,speed:0,age:0,distance:0,travel:0,phase:'emerge',phaseTime:0,spotted:false,runFrom:overtake?0:null});
     if(this.route)Object.assign(this.mouse,this.route.sample(0,d));
     this.active=true;this.events++;this.cat.age=0;
     this.cat.phase=this.cat.floor===floor?'watch':'idle';
@@ -136,10 +140,11 @@ export class MouseChase {
         // The cat noticing the mouse starts the escape, not elapsed time alone.
         // An unseen mouse (including one on another deck) keeps walking.
         if(!this.overtake&&!mouse.spotted&&mouse.phaseTime>=MOUSE_TIMING.notice&&mouse.travel>=(this.route?.noticeDistance??0)&&cat.floor===mouse.floor&&cat.phase==='watch'){
-          mouse.spotted=true;mouse.phase='run';mouse.phaseTime=0;cat.phase='notice';cat.age=0;
+          mouse.spotted=true;mouse.phase='run';mouse.phaseTime=0;mouse.runFrom=mouse.distance;cat.phase='notice';cat.age=0;
         }
         const beat=mouse.phaseTime%1.37;
-        const desired=mouse.spotted?(beat>1.14&&beat<1.30?.12*MOUSE_PACE:MOUSE_RUN_SPEED+.32*MOUSE_PACE*Math.sin(mouse.phaseTime*17)):this.overtake?1.25:MOUSE_WALK_SPEED;
+        // (she checks now and then but never stops: a bound broken off in the air would leave her hanging there)
+        const desired=mouse.spotted?MOUSE_RUN_SPEED*(beat>1.14&&beat<1.30?.55:.94+.06*Math.sin(mouse.phaseTime*17)):this.overtake?1.25:MOUSE_WALK_SPEED;
         mouse.speed=approach(mouse.speed,desired,dt*(mouse.spotted?9*MOUSE_PACE:this.overtake?2.4:.35));
         mouse.travel=Math.min(length,mouse.travel+mouse.speed*dt);
       }
