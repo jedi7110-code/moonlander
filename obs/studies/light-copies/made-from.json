@@ -1,0 +1,31 @@
+{
+ "boots": {
+  "boots.bin": "dd6fd0cbea10d5bc",
+  "boots-brown.webp": "9ef528f830b3e1b1",
+  "boots-black.webp": "f0aa358586f12f20",
+  "boots-normal.webp": "6ebb07cc06dc68c2",
+  "boots-orm.webp": "90926fa450468c5f"
+ },
+ "curtis": {
+  "curtis-colour.webp": "093debad742c61e1",
+  "curtis-normal.webp": "e079aaf3b9ec9513",
+  "curtis-orm.webp": "7ebbfa083665983a"
+ },
+ "droid": {
+  "droid-colour.webp": "e0ab30ef6a3d9000",
+  "droid-normal.webp": "41638776f1b7b18e",
+  "droid-orm.webp": "008b276f925aaec8"
+ },
+ "eva": {
+  "gear.bin": "25f55bf611394418",
+  "gear-colour.webp": "c4ed57361ce9d425",
+  "gear-red.webp": "208e342d4fafbca2",
+  "gear-normal.webp": "0e82c02d47d721ed",
+  "gear-orm.webp": "9af2e947611c1f0f"
+ },
+ "milo": {
+  "milo-colour.webp": "269d104a74cfe553",
+  "milo-normal.webp": "f8e8b55359a6b298",
+  "milo-orm.webp": "5b735accd946bc22"
+ }
+}

@@ -19,17 +19,24 @@ export function parseDroidBody(buffer){
 // Tests hand over the shape alone; the page brings the painted images with it.
 export function useDroidBody(data,maps={}){stock={data,maps};return stock;}
 export const droidBodyReady=()=>Boolean(stock);
-export async function loadDroidBody({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/droid/`,anisotropy=4}={}){
+// copy: '-light' for the cabin's own pictures (studies/light-copies), nothing for the originals.
+export async function loadDroidBody({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/droid/`,anisotropy=4,copy=''}={}){
   if(stock)return stock;
   const loader=new THREE.TextureLoader();
   const [data,map,normalMap,orm]=await Promise.all([
     // (also a file cut short, or a page in its place)
     fetch(base+'droid.bin').then(response=>{if(!response.ok)throw Object.assign(new Error('The droid could not be loaded'),{status:response.status});return response.arrayBuffer();})
       .then(parseDroidBody).catch(error=>{throw Object.assign(error,{assetName:'droid.bin'});}),
-    ...['colour','normal','orm'].map(name=>loader.loadAsync(`${base}droid-${name}.webp`))]);
+    ...['colour','normal','orm'].map(name=>loader.loadAsync(`${base}droid${copy}-${name}.webp`))]);
   for(const t of [map,normalMap,orm]){t.flipY=false;t.anisotropy=anisotropy;}
   map.colorSpace=THREE.SRGBColorSpace;
   return useDroidBody(data,{map,normalMap,orm});
+}
+// What close-pictures.js needs to show him in his original pictures. The small ones have 375 points to a metre.
+export function droidCloseUp(root,base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/droid/`){
+  const {map,normalMap,orm}=stock?.maps??{},at=new THREE.Vector3();if(!map)return null;
+  return {sharp:330,pictures:[[map,'colour'],[normalMap,'normal'],[orm,'orm']].map(([texture,name])=>[texture,`${base}droid-${name}.webp`]),
+    place(box){root.getWorldPosition(at);box.min.set(at.x-.35,at.y,at.z-.35);box.max.set(at.x+.35,at.y+1.85,at.z+.35);return true;}};
 }
 
 const group=(parent,name,p=[0,0,0])=>{const g=new THREE.Group();g.name=name;g.position.set(...p);parent.add(g);return g;};

@@ -56,9 +56,9 @@ export async function loadEVAGear({base=`${import.meta.env?.BASE_URL??'/obs/'}as
 // What close-pictures.js needs to show the hanging gear in its original pictures. The small ones have 228 points
 // to a metre of suit; the shapes stay the light ones, which cannot be told apart even at the closest zoom.
 export function evaGearCloseUp(root,base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/eva/`){
-  const {white,red}=stock?.materials??{},meshes=[];if(!white?.map)return null;
-  root.traverse(mesh=>{if(mesh.isMesh&&(mesh.material===white||mesh.material===red))meshes.push(mesh);});
-  return {meshes,sharp:200,pictures:[[white.map,'colour'],[red.map,'red'],[white.normalMap,'normal'],[white.aoMap,'orm']].map(([texture,name])=>[texture,`${base}gear-${name}.webp`])};
+  const {white,red}=stock?.materials??{},round=new THREE.Box3();if(!white?.map)return null;
+  root.updateWorldMatrix(true,true);root.traverse(mesh=>{if(mesh.isMesh&&(mesh.material===white||mesh.material===red))round.expandByObject(mesh);});
+  return {sharp:200,place:box=>Boolean(box.copy(round)),pictures:[[white.map,'colour'],[red.map,'red'],[white.normalMap,'normal'],[white.aoMap,'orm']].map(([texture,name])=>[texture,`${base}gear-${name}.webp`])};
 }
 
 // Pages and checks that never load the gear get the named groups without a shape.

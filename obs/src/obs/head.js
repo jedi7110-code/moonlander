@@ -14,8 +14,8 @@ export const MILO_HAIR_STYLES={
   reference:{label:'伸びた髪',description:'15日後の長さ',length:1},
 };
 // `onProgress` reports this loader's own 0..1; the connection gauge otherwise waits through it.
-export async function loadMiloHead(base,{onProgress=()=>{}}={}){
-  const head=await loadCrewHead('milo',{onProgress}),user=head.userData;
+export async function loadMiloHead(base,{copy,onProgress=()=>{}}={}){
+  const head=await loadCrewHead('milo',{copy,onProgress}),user=head.userData;
   user.appearance={hair:'crop',beard:'none'};
   user.setAppearance=({hair=user.appearance.hair,beard=user.appearance.beard}={})=>{
     if(!MILO_HAIR_STYLES[hair])hair='crop';if(!MILO_BEARD_STYLES[beard])beard='none';

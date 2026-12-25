@@ -69,7 +69,7 @@ export async function createIncidentCast(view){
   const [root,creature]=await Promise.all([createCurtis(),loadCreature({anisotropy:Math.min(8,view.renderer.capabilities.getMaxAnisotropy())})]);
   const carrier=new THREE.Group(),actor=new CreatureActor(creature);
   carrier.name='Curtis / infection';carrier.add(root,actor.group);
-  const change=createCurtisChange(root,actor);
+  const change=createCurtisChange(root,actor);view.closePictures?.add(root.userData.head.userData.closeUp);
   // The same light and outline as the visitor he takes over from (curtis-view.js).
   const toon=await runPreparationSteps(createMiloToonSteps(root));
   // Keep the same floor anchors through growth and every combat pose.

@@ -54,6 +54,7 @@ Blender -b --factory-startup --python studies/crew-figures/body.py
 
 ## 本編側
 
+- 本編が最初に読む顔の絵は [軽い版](../light-copies/README.md)。`build.py` で作り直したら、軽い版も必ず作り直す。
 - `src/obs/figure-size.js`：骨格の寸法と身長。肩、ひじ、手首、首の位置はここだけで決める。
 - `src/obs/figure-scale.js`：188 cmのカーティス。姿勢は182 cmで計算し、靴と手が触れている場所を動かさずに全身を大きくする。
 - `src/obs/crew-head.js` `crew-eyes.js` `crew-hair.js` `crew-skin.js`：頭、目、髪、肌の描画。

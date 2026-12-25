@@ -9,7 +9,7 @@ import {runPreparationSteps,nextPreparationFrame} from './background-preparation
 import {limitShadowCasters} from './lighting.js';
 
 export async function createCurtis(){
-  const [m,head,,map]=await Promise.all([materials(),loadCrewHead('curtis'),loadMiloBody(),
+  const [m,head,,map]=await Promise.all([materials(),loadCrewHead('curtis',{copy:'-light'}),loadMiloBody(),
     new THREE.TextureLoader().loadAsync(`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/curtis-space-print-no-rockets.png`)]);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=8;

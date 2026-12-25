@@ -120,17 +120,32 @@ export function createCrewHead(data,textures={}){
 }
 
 const files=new Map();
-export async function loadCrewHead(who,{base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,onProgress=()=>{}}={}){
+// What close-pictures.js needs to show a face in its original pictures. The small ones have 1,700 points to a
+// metre of it: enough for every camera that films the crew, not for Lucy's eyes on the pillow.
+function headCloseUp(head,who,textures,base){
+  const {face}=head.userData,at=new Vector3(),size=new Vector3().setScalar(.28);
+  return {sharp:1200,pictures:['colour','normal','orm'].map(name=>[textures[name],`${base}crew/${who}-${name}.webp`]),
+    place(box,eye){
+      for(let o=face;o;o=o.parent)if(!o.visible)return false;
+      box.setFromCenterAndSize(at.copy(face.geometry.boundingSphere.center).applyMatrix4(face.matrixWorld),size);
+      return !box.containsPoint(eye); // (who looks out of it does not see it)
+    }};
+}
+
+// copy: '-light' for the cabin's own pictures (studies/light-copies), nothing for the originals.
+export async function loadCrewHead(who,{base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,copy='',onProgress=()=>{}}={}){
   const loader=new TextureLoader(),load=(name,colour)=>loader.loadAsync(base+name).then(texture=>{texture.flipY=true;texture.colorSpace=colour?SRGBColorSpace:NoColorSpace;texture.anisotropy=8;return texture;});
-  if(!files.has(who)){
+  const key=who+copy;
+  if(!files.has(key)){
     const url=`${base}crew/${who}.bin`;
-    files.set(who,Promise.all([fetch(url).then(async response=>{
+    files.set(key,Promise.all([fetch(url).then(async response=>{
       if(!response.ok)throw Object.assign(new Error('A crew head could not be loaded'),{assetName:`${who}.bin`,status:response.status});
       return parseCrewHead(await response.arrayBuffer());
-    }),load(`crew/${who}-colour.webp`,true),load(`crew/${who}-normal.webp`),load(`crew/${who}-orm.webp`),load('crew/hair-straight.webp'),who==='milo'?load('head/tattoo-naval-barcode.webp'):load('crew/hair-curly.webp')]));
-    files.get(who).catch(()=>files.delete(who));
+    }),load(`crew/${who}${copy}-colour.webp`,true),load(`crew/${who}${copy}-normal.webp`),load(`crew/${who}${copy}-orm.webp`),load('crew/hair-straight.webp'),who==='milo'?load('head/tattoo-naval-barcode.webp'):load('crew/hair-curly.webp')]));
+    files.get(key).catch(()=>files.delete(key));
   }
-  const [data,colour,normal,orm,straight,other]=await files.get(who);onProgress(.7);
+  const [data,colour,normal,orm,straight,other]=await files.get(key);onProgress(.7);
   const head=createCrewHead(data,{colour,normal,orm,straight,...(who==='milo'?{nape:other}:{curly:other})});onProgress(1);
+  if(copy)head.userData.closeUp=headCloseUp(head,who,{colour,normal,orm},base);
   return head;
 }

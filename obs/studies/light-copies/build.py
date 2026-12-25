@@ -1,9 +1,11 @@
 """Light copies of finished models, for the views in which their detail is smaller than a pixel.
 
-  Blender -b --factory-startup --python studies/light-copies/build.py -- WORK [eva] [boots]
+  Blender -b --factory-startup --python studies/light-copies/build.py -- WORK [eva] [boots] [droid] [milo] [curtis]
 
-Reads the originals the cabin already has and leaves them as they are. Writes beside them `<name>-light.bin`, the
-same parts with fewer triangles, and the pictures at half the width and height, `<name>-light-*.webp`.
+Reads the originals the cabin already has and leaves them as they are. Writes beside them the pictures at half the
+width and height, `<name>-light-*.webp`, and of the EVA gear and the boots the same parts with fewer triangles,
+`<name>-light.bin`. made-from.json keeps a mark of every original, so that a test can tell when one was changed
+and this was not run.
 """
 import hashlib
 import json
@@ -34,7 +36,10 @@ WITHIN = dict(eva=.0010, boots=.0004)
 RATIOS = (.10, .14, .20, .28, .40, .56, .75)
 # name: folder, and the pictures with the quality they are written in
 PICTURES = dict(eva=('eva', 'gear', dict(colour=84, red=82, normal=88, orm=80)),
-                boots=('crew', 'boots', dict(brown=84, black=84, normal=88, orm=82)))
+                boots=('crew', 'boots', dict(brown=84, black=84, normal=88, orm=82)),
+                droid=('droid', 'droid', dict(colour=84, normal=88, orm=82)),
+                milo=('crew', 'milo', dict(colour=86, normal=88, orm=82)),
+                curtis=('crew', 'curtis', dict(colour=86, normal=88, orm=82)))
 
 
 # --------------------------------------------------------------------------- shapes
@@ -152,9 +157,9 @@ def lighter(name, p, uv, n, t, within):
 
 
 def sources(name):
-    """A mark of every original, kept in the light copy: a test tells when one was changed and this was not run."""
+    """A mark of every original the light copy was made from."""
     folder, stem, kinds = PICTURES[name]
-    files = [stem + '.bin'] + [f'{stem}-{k}.webp' for k in kinds]
+    files = [stem + '.bin'] * (name in SHAPES) + [f'{stem}-{k}.webp' for k in kinds]
     return {f: hashlib.sha256(open(os.path.join(ASSETS, folder, f), 'rb').read()).hexdigest()[:16] for f in files}
 
 
@@ -181,7 +186,7 @@ def eva(path, out):
             blob += np.ascontiguousarray(a).astype(kind).tobytes()
             blob += b'\0' * (-len(blob) % 4)
         head.append(dict(part, vertices=len(p), triangles=len(t), wide=wide, at=start))
-    text = json.dumps(dict(spec, parts=head, made_from=sources('eva')), separators=(',', ':')).encode()
+    text = json.dumps(dict(spec, parts=head), separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     open(out, 'wb').write(raw[:4] + struct.pack('<I', len(text)) + text + blob)
 
@@ -208,7 +213,7 @@ def boots(path, out):
             a = np.round((a - np.array(e['low'])) / np.array(e['step']))
         blob += np.ascontiguousarray(a).astype(TYPES[e['type']]).tobytes()
         list_.append(e)
-    text = json.dumps(dict(info, meshes=dict(boot=list_), made_from=sources('boots')), separators=(',', ':')).encode()
+    text = json.dumps(dict(info, meshes=dict(boot=list_)), separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     open(out, 'wb').write(raw[:4] + struct.pack('<I', len(text)) + text + blob)
 
@@ -245,12 +250,18 @@ def half(source, out, kind, quality):
     log(os.path.basename(out), f'{w // 2}x{h // 2}', os.path.getsize(source) // 1024, '->', os.path.getsize(out) // 1024, 'KB')
 
 
+SHAPES = dict(eva=eva, boots=boots)
+MARKS = os.path.join(HERE, 'made-from.json')
+marks = json.load(open(MARKS)) if os.path.exists(MARKS) else {}
 os.makedirs(WORK, exist_ok=True)
 for name, (folder, stem, kinds) in PICTURES.items():
     if ONLY and name not in ONLY:
         continue
     at = os.path.join(ASSETS, folder, stem)
-    dict(eva=eva, boots=boots)[name](at + '.bin', at + '-light.bin')
-    log(stem + '-light.bin', os.path.getsize(at + '.bin') // 1024, '->', os.path.getsize(at + '-light.bin') // 1024, 'KB')
+    if name in SHAPES:
+        SHAPES[name](at + '.bin', at + '-light.bin')
+        log(stem + '-light.bin', os.path.getsize(at + '.bin') // 1024, '->', os.path.getsize(at + '-light.bin') // 1024, 'KB')
     for kind, quality in kinds.items():
         half(f'{at}-{kind}.webp', f'{at}-light-{kind}.webp', kind, quality)
+    marks[name] = sources(name)
+json.dump(dict(sorted(marks.items())), open(MARKS, 'w'), indent=1)

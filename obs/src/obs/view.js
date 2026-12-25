@@ -46,7 +46,7 @@ import {finishCabinFixtures} from './cabin-fixtures.js';
 import {updateMiloBandage} from './milo-bandage.js';
 import {createDroidChargingBaySteps,DROID_DOCK} from './droid-charging.js';
 import {createDroidServiceRig} from './droid-service.js';
-import {loadDroidBody} from './droid-body.js';
+import {droidCloseUp,loadDroidBody} from './droid-body.js';
 import {CabinStartupLighting} from './startup-lighting.js';
 import {CabinEmergencyLighting} from './emergency-lighting.js';
 import {isMiloMirrorView} from './cabin-mirror.js';
@@ -69,7 +69,7 @@ export class ObservationView {
     // it weighs more and reports its own stages; the rest count when resolved.
     const assetNames=['materials','head','lucy','eva','body','droid'],weights=[1,6,1,1,1,1],done=[0,0,0,0,0,0],assetTimes={},assetStart=performance.now();
     const total=weights.reduce((a,b)=>a+b,0),report=()=>onProgress(.4*done.reduce((sum,fraction,i)=>sum+fraction*weights[i],0)/total);
-    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),ObservationView.loadCat(catLook,deferGroomCache),loadEVAGear({copy:'-light'}),loadMiloBody(),loadDroidBody()];
+    const assets=[materials(),loadMiloHead(undefined,{copy:'-light',onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),ObservationView.loadCat(catLook,deferGroomCache),loadEVAGear({copy:'-light'}),loadMiloBody(),loadDroidBody({copy:'-light'})];
     const [m,head,lucy]=await Promise.all(assets.map((asset,i)=>asset.then(value=>{done[i]=1;report();assetTimes[assetNames[i]]=Math.round(performance.now()-assetStart);if(globalThis.document?.documentElement)document.documentElement.dataset.cabinAssetsMs=JSON.stringify(assetTimes);return value;})));
     const deckStyle=floorBuilder?null:createMetalDeckStyle();
     Object.values(m).forEach(mat=>{if(mat.isMeshStandardMaterial)mat.envMapIntensity=CABIN_AMBIENCE.environment;});
@@ -89,7 +89,8 @@ export class ObservationView {
       view.cabinSignage=await createCabinSignage(roots);
       onProgress(.86);
       await nextFrame();
-      const closeUp=evaGearCloseUp(view.ship.staticMesh);if(closeUp)view.closePictures=new ClosePictures(view.renderer,[closeUp]);
+      view.closePictures=new ClosePictures(view.renderer);
+      for(const closeUp of [evaGearCloseUp(view.ship.staticMesh),droidCloseUp(view.droidBay.droid.root),head.userData.closeUp])view.closePictures.add(closeUp);
       view.cabinToon=createCabinToon(roots);
       view.cabinToon.setStyle(cabinStyle);
       onProgress(.92);
@@ -186,7 +187,7 @@ export class ObservationView {
     if(this.disposed)return;
     const visitor=await CurtisView.create(this);
     if(this.disposed){visitor.dispose();return;}
-    this.curtis=visitor;this.scene.add(visitor.root);
+    this.curtis=visitor;this.scene.add(visitor.root);this.closePictures?.add(visitor.root.userData.head.userData.closeUp);
   }
   prepareGroomingMotion(){
     this.groomingMotion??=prepareGroomingMotion(this.milo,this.ship.groomingStation,this.groomingTools,{origin:this.ship.groomingStation.origin});
@@ -625,8 +626,8 @@ export class ObservationView {
     this.catDress?.setDetail(this.camera,height*(eye?1:this.renderer.getPixelRatio()),this.immersive?.active?8:this.touchScreen?12:undefined);
     this.cabinToon?.update(width,height,this.viewHeight,this.fitHeight);
     if(prepareOnly)return;
-    this.closePictures?.update(eye?this.renderer.xr.getCamera().cameras[0]:this.camera,height*(eye?1:this.renderer.getPixelRatio()));
     if(this.incident?.active)this.incidentScene.render();
+    this.closePictures?.update(eye?this.renderer.xr.getCamera().cameras[0]:this.camera,height*(eye?1:this.renderer.getPixelRatio()));
     this.renderScene(this.camera,this.immersive?.active?this.immersive.quality:null);
   }
   // Every draw of the cabin, including studies that render the scene
