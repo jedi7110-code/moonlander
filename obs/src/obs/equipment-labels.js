@@ -176,13 +176,14 @@ export function addEquipmentLabelPlate(parent,materials,key,{x=0,y=0,z=0,width=.
   return addEquipmentLabel(parent,materials,key,{x,y,z,width,height});
 }
 
-export function addTankCaution(parent,materials){
+// `sides`: of the whole tank. The sheet must have the tank's own flats, or the middle of each of its faces sinks into the shell.
+export function addTankCaution(parent,materials,{sides=16,radius=.282}={}){
   if(!stencilCache.has(materials)){
     const ink=equipmentLabelMaterial(materials).clone();ink.name='Cabin equipment / yellow tank stencil';
     ink.alphaTest=.35;ink.roughness=.94;stencilCache.set(materials,ink);
   }
-  // Four faces exactly follow the front quarter of the 16-sided tank.
-  const geometry=new CylinderGeometry(.282,.282,1.06,4,1,true,-Math.PI/4,Math.PI/2);
+  // Its faces exactly follow the front quarter of the tank.
+  const geometry=new CylinderGeometry(radius,radius,1.06,sides/4,1,true,-Math.PI/4,Math.PI/2);
   geometry.rotateZ(Math.PI/2);
   const uv=geometry.attributes.uv;
   for(let i=0;i<uv.count;i++){const u=uv.getX(i),v=uv.getY(i);uv.setXY(i,1-v,u);}

@@ -48,3 +48,4 @@ node --test tests/obs-deck-frame.test.js
 - 通路の上は床から2.35 mより下へ何も出さない。ケーブルのたるみ `drop` を増やすとテストで落ちる。
 - 天井は灯りに近く、白く飛びやすい。`cabin-plate.js` の `plateLight` が近くの光を抑えている。
 - タンクの注意書きは `SERVICE_TANKS` と `TANK_LINE` の位置に貼る。`frame.py` の `vessel` を動かしたら両方直す。
+- タンクの注意書きは丸い面に沿う薄いシート（`equipment-labels.js` の `addTankCaution`）。面の数と太さを `vessel` と同じにする。2026-12-25まで、32面のタンクに16面のシートを貼っていて、文字が帯状に隠れていた。

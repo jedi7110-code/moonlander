@@ -12,7 +12,8 @@ export const loadDeckFrame=options=>loadCabinPlate('deck',options);
 // The posts stand in front of the sloped window wall, so they are only there while that wall is taken away for the viewer.
 export const CUTAWAY='cutaway';
 const REGIONS=[['deck edges',['edge1','edge2','edge3','crown']],['ceiling 1',['ceil1']],['ceiling 2',['ceil2']],['ceiling 3',['ceil3']],['keel',['keel']],[CUTAWAY,['gables']]];
-export const SERVICE_TANKS=[[-10.6,2.6],[-6.7,2.8],[3.3,2.4],[7.45,2.5]],TANK_LINE={y:-.91,z:.74};
+// (sides and girth of `vessel` in studies/deck-frame/build/frame.py; the stencil lies 4 mm off it, clear of the file's rounding)
+export const SERVICE_TANKS=[[-10.6,2.6],[-6.7,2.8],[3.3,2.4],[7.45,2.5]],TANK_LINE={y:-.91,z:.74,sides:32,radius:.28};
 
 const SHEET={width:2048,height:1024,cells:{
   wordmark:[0,0,1440,136],section:[0,150,1440,110],
@@ -51,6 +52,6 @@ export function createDeckFrame(m){
   ink??=createSignInk({name:'Deck frame / lettering',...SHEET,draw});
   root.add(createSignMesh(SIGNS.map(([key,x,y,z,width])=>({key,width,frame:new THREE.Matrix4().makeTranslation(x,y,z)})),{name:'Deck frame signs',...SHEET,ink}));
   // The tanks keep their caution stencil; its sheet follows the curve of the shell.
-  for(const [x]of SERVICE_TANKS){const print=new THREE.Group();print.position.set(x,TANK_LINE.y,TANK_LINE.z);addTankCaution(print,m);root.add(print);}
+  for(const [x]of SERVICE_TANKS){const print=new THREE.Group();print.position.set(x,TANK_LINE.y,TANK_LINE.z);addTankCaution(print,m,{sides:TANK_LINE.sides,radius:TANK_LINE.radius+.004});root.add(print);}
   return root;
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Box3,Vector3} from 'three';
+import {Box3,Raycaster,Vector3} from 'three';
 import {unpackCraft} from '../src/obs/exterior-craft-body.js';
 import {CUTAWAY,createDeckFrame,deckFrameReady,useDeckFrame,SERVICE_TANKS,TANK_LINE} from '../src/obs/deck-frame.js';
 import {VIEWING_WALL as WALL,viewingWallFaceZ} from '../src/obs/viewing-wall-profile.js';
@@ -81,4 +81,19 @@ test('each tank keeps its caution stencil, just over the shell',()=>{
     let widest=0;for(const p of points(mesh=>mesh.userData.region==='keel'))if(Math.abs(p.x-x)<.53&&Math.abs(p.y-TANK_LINE.y)<=p.z-TANK_LINE.z){const r=Math.hypot(p.y-TANK_LINE.y,p.z-TANK_LINE.z);if(r<.32&&r>.2)widest=Math.max(widest,r);}
     assert.ok(widest<=.2815,`tank at ${x}: ${widest.toFixed(3)} m`);
   }
+});
+
+test('no line of the caution stencil sinks into its tank',()=>{
+  // Every point of the sheet, not only its corners: flats that do not match the shell's dip under it between them.
+  const keel=parts.filter(mesh=>mesh.name==='Cabin plate / keel'),ray=new Raycaster(),sheets=[],off=[];
+  frame.traverse(mesh=>{if(mesh.userData.equipmentLabel==='underdeck')sheets.push(mesh);});assert.equal(sheets.length,SERVICE_TANKS.length);
+  for(const sheet of sheets){
+    const middle=sheet.getWorldPosition(new Vector3());
+    for(const along of [-.5,-.2,.1,.4])for(let angle=-44;angle<=44;angle+=1.6){
+      const a=angle*Math.PI/180,out=new Vector3(0,Math.sin(a),Math.cos(a)),from=middle.clone().addScaledVector(out,.5);from.x+=along;ray.set(from,out.clone().negate());
+      const ink=ray.intersectObject(sheet,false)[0]?.distance,shell=ray.intersectObjects(keel,false)[0]?.distance,lift=(shell-ink)*1000;
+      if(!(lift>1.5&&lift<7))off.push(`tank at ${middle.x}, ${angle.toFixed(0)}°: ${lift.toFixed(1)} mm`);
+    }
+  }
+  assert.deepEqual(off,[]);
 });
