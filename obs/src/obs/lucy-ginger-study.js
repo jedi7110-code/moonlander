@@ -166,10 +166,10 @@ try{
   heads.push(...[dress,...trials].map(c=>eyesOf(c.eyes)));
   const driver=createDriver(today,{skin:dress.skin,shapes:fur.shapes});motion=createGingerMotion(trials[2],driver,SIZE);motion.update(0);
   // The driver, held for a moment in the poses the trial's flesh is shaped for.
-  const look=(mode,t,fright=0)=>{dress.release();const o={mode,actionTime:t,remaining:60,fright};animateCabinLucy(today,{time:clock+=1/60,dt:fright?1/60:1e-4,yaw:0,headingControlled:true,facing:1,walkDistance:distance,...o});dress.update(o);return driver();};
-  const start=()=>{let out;for(let t=1/60;t<=FEAR.recoil.at;t+=1/60)out=look('idle',0,smooth(0,.22,t));return out;};
+  const posed=(mode,t,fright=0)=>{dress.release();const o={mode,actionTime:t,remaining:60,fright};animateCabinLucy(today,{time:clock+=1/60,dt:fright?1/60:1e-4,yaw:0,headingControlled:true,facing:1,walkDistance:distance,...o});dress.update(o);return driver();};
+  const start=()=>{let out;for(let t=1/60;t<=FEAR.recoil.at;t+=1/60)out=posed('idle',0,smooth(0,.22,t));return out;};
   const began=performance.now();const stride=()=>{for(let i=0;i<60;i++){dress.release();const o={mode:'idle',moving:true,actionTime:i/30,remaining:60};animateCabinLucy(today,{time:clock+=1/30,dt:1/30,yaw:0,headingControlled:true,facing:1,walkDistance:WALK*i/30,...o});dress.update(o);}return driver();};
-  motion.learn({sit:look('look',6),sleep:look('sleep',5),dip:look('stretch',DIP.at),flinch:start(),walk:stride()});const learnt=performance.now()-began;
+  motion.learn({sit:posed('look',6),sleep:posed('sleep',5),dip:posed('stretch',DIP.at),flinch:start(),walk:stride()});const learnt=performance.now()-began;
   for(let i=0;i<30;i++)stand(1/30);
   place();look();
   layered.push(n=>dress.setLayers(n??20),...trials.map(t=>n=>t.setLayers(n??24)));layers();

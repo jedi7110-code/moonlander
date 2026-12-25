@@ -71,18 +71,19 @@ export const FEAR={hip:[-.034,-.044],pitch:{'pelvis':20,'Bone.001':-8,'neck':-28
 const DOOR={sink:.012,neck:6,rise:.75};
 const WALK={forward:.012,sink:.005};                        // the fore paws land under the shoulder; she goes a little lower
 
+const noseOf=skin=>{const pos=skin.geometry.attributes.position;let k=0;for(let i=0;i<pos.count;i++)if(pos.getZ(i)>pos.getZ(k))k=i;return out=>skin.getVertexPosition(k,out).applyMatrix4(skin.matrixWorld);};
 // The bones of today's Lucy, in metres on board, seen from the spot she stands on and facing the way she does;
-// and how far she is into each rest. Her fur (skin, and the names of its shapes) knows how deep she lies.
-export function createDriver(today,{skin,shapes}){
+// and how far she is into each rest. How deep she lies, and where her nose is, her fur knows (skin, and the names of its
+// shapes) or whoever moves her without it: worn(shape) and nose(out), a point of the world.
+export function createDriver(today,{skin,shapes,worn=name=>skin.morphTargetInfluences[shapes[name]],nose=noseOf(skin)}){
   const bones={},m=new Matrix4(),inverse=new Matrix4(),size=new Vector3(),turn=new Quaternion(),one=V(1,1,1);
-  today.traverse(b=>{if(b.isBone&&!b.name.startsWith('Lucy contact'))bones[b.name.replace(/^Bone0/,'Bone.0')]=b;});
-  const pos=skin.geometry.attributes.position;let nose=0;for(let i=0;i<pos.count;i++)if(pos.getZ(i)>pos.getZ(nose))nose=i;
+  today.userData.model.traverse(b=>{if(b.isBone&&!b.name.startsWith('Lucy contact'))bones[b.name.replace(/^Bone0/,'Bone.0')]=b;});
   return ()=>{
     today.updateWorldMatrix(true,true);
-    const out={at:today.position.clone(),yaw:today.rotation.y,pitch:today.rotation.x},w=today.userData.weights,worn=name=>skin.morphTargetInfluences[shapes[name]];
+    const out={at:today.position.clone(),yaw:today.rotation.y,pitch:today.rotation.x},w=today.userData.weights;
     inverse.compose(out.at,turn.setFromAxisAngle(UP,out.yaw),one).premultiply(today.parent.matrixWorld).invert();
     for(const name in bones){const o=out[name]={p:new Vector3(),q:new Quaternion()};m.multiplyMatrices(inverse,bones[name].matrixWorld).decompose(o.p,o.q,size);}
-    out.nose={p:skin.getVertexPosition(nose,new Vector3()).applyMatrix4(skin.matrixWorld).applyMatrix4(inverse)};
+    out.nose={p:nose(new Vector3()).applyMatrix4(inverse)};
     return Object.assign(out,{sit:Math.min(1,(w.Sit??0)+(w.Groom??0)+(w.Play??0)),busy:(w.Groom??0)+(w.Play??0),eat:w.Eat??0,walk:today.userData.walkAmount??0,
       lie:worn('Lying'),side:worn('Sleeping'),blink:Math.min(1,worn('Blink')/.94)});
   };
@@ -415,8 +416,15 @@ export function createGingerMotion(cat,driver,size){
     shapes.Blink=parts.map(i=>i===cat.face?shutEyes(cat,i):null);
     const ears=layEars(cat,cat.face);shapes.Ears=Object.assign(parts.map(i=>i===cat.face?ears.skin:null),{tufts:ears.tufts});
     cat.addShapes(shapes);
+    // All of it, in plain numbers, for a cat that need not learn it again.
+    const plain=s=>Object.fromEntries(Object.entries(s).filter(([,b])=>b.q).map(([n,{p,q}])=>[n,[...p.toArray(),...q.toArray()]]));
+    return {shapes,stood:plain(stood),sat:plain(sit),dipped};
   }
-  return {learn,posing,update(dt,options){
+  function recall(known){
+    const own=s=>Object.fromEntries(Object.entries(s).map(([n,v])=>[n,{p:new Vector3().fromArray(v),q:new Quaternion().fromArray(v,3)}]));
+    stood=own(known.stood);seatedDriver=own(known.sat);({dipped}=known);sunk=PRESSED;cat.addShapes(known.shapes);
+  }
+  return {learn,recall,posing,update(dt,options){
     const out=update(dt,options),{seat,lie,side,driver:s}=out;
     cat.setShape('Seated',smooth(SEAT.late,1,seat));cat.setShape('Lying',smooth(LIE.late,1,lie));cat.setShape('Sleeping',smooth(.6,1,side));
     cat.setShape('Cowering',state.cower*(1-state.recoil));cat.setShape('Recoiling',state.recoil);cat.setShape('Bowed',Math.min(1,state.bow+out.duck*(1-lie)*(1-state.cower))*(1-state.recoil));cat.setShape('Ears',state.ears);cat.pupil.value=FEAR.pupil[0]+(FEAR.pupil[1]-FEAR.pupil[0])*state.wide;cat.setShape('Dipped',out.span*smooth(DIP.from,dipped,out.lower)*(1-smooth(dipped,dipped+DIP.over,out.lower)));cat.setLids(s.blink);

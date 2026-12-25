@@ -1,4 +1,4 @@
-// A standing trial of Lucy on a new body (studies/lucy-ginger). Nothing in the cabin uses it.
+// Lucy's body, coat, eyes and whiskers (studies/lucy-ginger). lucy-ginger.js puts it into the cabin.
 import * as THREE from 'three';
 
 const TYPES={float32:Float32Array,uint8:Uint8Array,uint32:Uint32Array};
@@ -18,7 +18,7 @@ export async function loadGingerLucy({body,coat,anisotropy=8}){
 }
 
 // A tile of hair tips. Red: how tall the hair here is. Green: its own shade.
-function strandMap(anisotropy,size=512,count=6200){
+export function strandMap(anisotropy,size=512,count=6200){
   const height=new Float32Array(size*size),tone=new Float32Array(size*size);
   let seed=7;const random=()=>{seed=seed*1664525+1013904223>>>0;return seed/4294967296;};
   for(let i=0;i<count;i++){
@@ -42,6 +42,7 @@ const MATT={
   lamps:THREE.ShaderChunk.lights_physical_pars_fragment.replace(/reflectedLight\.directSpecular \+= irradiance \* BRDF_GGX\w*\([^;]*;/,''),
   room:THREE.ShaderChunk.lights_fragment_maps.replace(/radiance \+= getIBLRadiance\([^;]*;/g,''),
 };
+const LIGHT_NET=12;                                           // up to so many layers she is small enough for the lighter net
 const TILE=.034;                                             // metres of skin under one tile of strands
 function furMaterial(asset,shell,{layers,breath,coatLight,bounce,planes}){
   const m=new THREE.MeshStandardMaterial({name:shell?'Ginger fur':'Ginger skin',map:asset.map,roughness:shell?.82:.66,metalness:0,envMapIntensity:.30,clippingPlanes:planes,clipShadows:!!planes});
@@ -201,5 +202,8 @@ export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],planes=
   const setShape=(name,w)=>worn[name]?.forEach(([m,k])=>{m.morphTargetInfluences[k]=w;});
   // Half shut, a lid takes the short way through the ball: the ball makes room for it.
   const setLids=w=>{setShape('Blink',w);eyes.forEach((e,i)=>e.scale.setScalar(facts.eyes['LR'[i]].r*(1-.60*w*(1-w))));};
-  return {root,rig,floor:facts.floor,nose,face:headPart,tufts,pupil,breath,coatLight,floorLight,addShapes,setShape,setLids,skins,furs,eyes,eyeMat,hair,setCoat(on){furs.forEach(f=>f.visible=on);},setLayers(n){count.value=n;furs.forEach(f=>{f.geometry.instanceCount=n;});}};
+  return {root,rig,floor:facts.floor,nose,face:headPart,tufts,pupil,breath,coatLight,floorLight,addShapes,setShape,setLids,skins,furs,eyes,eyeMat,hair,setCoat(on){furs.forEach(f=>f.visible=on);},setLayers(n){
+      count.value=n;
+      furs.forEach((f,i)=>{f.geometry.instanceCount=n;const {near,far}=parts[i];if(!far)return;const index=n<=LIGHT_NET?far:near;if(f.geometry.index!==index){f.geometry.setIndex(index);skins[i].geometry.setIndex(index);}});
+    }};
 }

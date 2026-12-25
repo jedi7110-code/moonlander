@@ -32,7 +32,7 @@ function heights({dress},only=()=>true){
 }
 
 test('one word chooses the cat, and the address can bring the first one back',()=>{
-  assert.equal(LUCY_LOOK,'fur');assert.equal(lucyLook(''),'fur');assert.equal(lucyLook('?cat=toon'),'toon');
+  assert.equal(LUCY_LOOK,'ginger');assert.equal(lucyLook(''),'ginger');assert.equal(lucyLook('?cat=fur'),'fur');assert.equal(lucyLook('?cat=toon'),'toon');
   assert.equal(lucyLook('?cat=nonsense'),LUCY_LOOK);
   for(const name of ['lucy-cabin.glb','lucy-groom.bin'])assert.ok(fs.existsSync(new URL(name,directory)),'the first cat stays complete');
 });

@@ -4,8 +4,7 @@
 import * as THREE from 'three';
 import {animateCabinLucy} from './lucy-cabin.js';
 import {loadLucyFur,furLayers} from './lucy-fur.js';
-import {LUCY} from './lucy.js';
-import {sampleCatPath} from './cat-stair-gait.js';
+import {SIZE,stairsAhead,alarmOf,sillOf} from './lucy-ginger.js';
 import {loadGingerLucy,createGingerLucy} from './lucy-ginger-body.js';
 import {createDriver,createGingerMotion,DIP,FEAR} from './lucy-ginger-motion.js';
 import {smooth} from './lucy-ginger-shapes.js';
@@ -15,16 +14,12 @@ import mixedBodyCoat from '../../studies/lucy/local/mixed/lucy-mixed-body-coat.w
 import mixedHead from '../../studies/lucy/local/mixed/lucy-mixed-head.bin?url';
 import mixedHeadCoat from '../../studies/lucy/local/mixed/lucy-mixed-head-coat.webp?url';
 
-const SIZE=1.65;
 // Where she can be set down: x, deck, z. The names are those the page shows.
 export const SPOTS={
   操縦席の前:[-8.6,0,1.9],医療区画:[4.66,0,1.6],宇宙服の前:[9.04,0,1.2],
   ラウンジ:[7.4,1,2.1],寝台の前:[-4.2,1,1.9],シャワーの前:[-10.1,1,1.6],
   調理室:[-8.6,2,1.5],栽培棚:[-6.93,2,.85],はしごの下:[0,2,1.3],ジム:[3.1,2,2.0],
 };
-// The far tower is the near one in a mirror; her own gait reckons in the places she really goes to.
-const mirrored=s=>({...s,center:{...s.center,x:-s.center.x,yaw:-s.center.yaw},body:{...s.body,flight:s.body.flight&&{...s.body.flight,sign:-s.body.flight.sign,a:[-s.body.flight.a[0],...s.body.flight.a.slice(1)],b:[-s.body.flight.b[0],...s.body.flight.b.slice(1)]}},
-  feet:s.feet.map(f=>({...f,leg:f.leg.real,x:-f.x,...(f.next?{next:{...f.next,x:-f.next.x}}:{})}))});
 
 // light and bounce are matched here against today's Lucy (studies/lucy-ginger/README.md).
 export async function moveIn(view,sim,{light=.58,bounce=[.110,.086,.068]}={}){
@@ -51,15 +46,9 @@ export async function moveIn(view,sim,{light=.58,bounce=[.110,.086,.068]}={}){
     }else{
       // Before a passage today's Lucy crouches, and her paws slide over the floor. The trial walks on, and ducks in her own way.
       const p=o.passage;if(p?.crouch){options={...o,passage:{...p,crouch:0}};animateCabinLucy(today,{...options,dt:Math.max(1e-4,(o.dt??0)*.02)});}
-      wear(options);if(p&&!o.turn)options={...options,low:p.crouch,sill:{way:Math.cos(p.yaw)<0?-1:1,stride:LUCY.stride*LUCY.modelScale*today.scale.x}};
+      wear(options);if(p&&!o.turn)options={...options,...sillOf(today,p)};
     }
-    const on=!staged&&sim.cat.motion.onStairs;let stairs=null;
-    if(on){
-      const {trip,t}=on,rig=today.userData.stairRig?.mirror,at=u=>trip.mirrorOf?mirrored(sampleCatPath(today,trip.mirrorOf,u,{rig})):sampleCatPath(today,trip,u);
-      if(!trip.mirrorOf||rig)stairs={plan:at(t),later:at(t+.02),up:(trip.mirrorOf??trip).direction>0};
-    }
-    // While she runs from Curtis and hides she is still afraid (the cabin's own number only says how she stands before him).
-    const event=staged?null:sim.cat.curtisEncounter,alarm=event?.active?{startle:event.fear,flee:1,hide:1,watch:.6}[event.phase]??0:undefined;
+    const stairs=stairsAhead(today,!staged&&sim.cat.motion.onStairs),alarm=alarmOf(staged?null:sim.cat.curtisEncounter);
     const out=motion.update(options.dt??1/60,{...options,stairs,alarm:alarm??options.alarm});cat.root.visible=shown&&today.visible;return out;
   };
   // A camera of our own, close to her: the cabin draws through it instead of its own.

@@ -37,6 +37,7 @@ import {updateTableLeisureProps} from './lounge-table-props.js';
 import {createLucyToon} from './lucy-toon.js';
 import {lucyLook} from './lucy-look.js';
 import {loadLucyFur,dressLucy} from './lucy-fur.js';
+import {loadGinger,wearGinger} from './lucy-ginger.js';
 import {createLucyRunRigSteps} from './lucy-run-rig.js';
 import {loadMouseBody,createMouseBody,CABIN_TONE} from './mouse-body.js';
 import {createMiloToonSteps} from './milo-toon.js';
@@ -107,11 +108,11 @@ export class ObservationView {
       return view;
     }catch(error){view.dispose();throw error;}
   }
-  // The rebuilt cat needs no grooming correction: it was fitted to the first one's skin.
+  // The rebuilt cats need no grooming correction: it was fitted to the first one's skin.
   static async loadCat(look,deferGroomCache){
-    if(look!=='fur')return loadLucy({deferGroomCache});
-    const [lucy,fur]=await Promise.all([loadLucy({deferGroomCache:true}),loadLucyFur()]);
-    return {...lucy,fur};
+    const wear={ginger:loadGinger,fur:loadLucyFur}[look];if(!wear)return loadLucy({deferGroomCache});
+    const [lucy,body]=await Promise.all([loadLucy({deferGroomCache:true}),wear()]);
+    return {...lucy,[look]:body};
   }
   constructor(canvas,m,head,lucy,{deferSetup=false,...options}={}){
     const steps=this.setupSteps(canvas,m,head,lucy,options);
@@ -157,7 +158,8 @@ export class ObservationView {
     yield;
     this.characterToon=[yield* createMiloToonSteps(this.milo)];
     yield;
-    if(lucy.fur)this.catDress=dressLucy(this.cat,lucy.fur,{light:.62});
+    if(lucy.ginger)this.catDress=wearGinger(this.cat,lucy.ginger);
+    else if(lucy.fur)this.catDress=dressLucy(this.cat,lucy.fur,{light:.62});
     else this.characterToon.push(createLucyToon(this.cat));
     yield;
     for(const tool of Object.values(this.groomingTools)){
@@ -532,7 +534,8 @@ export class ObservationView {
     animateHatchFault(this.ship.outerSignal,brain.environment,{hatchId:'airlock'});
     this.evaLeak?.update(brain.environment);
     const turn=catMotion.turnPose,passage=catMotion.passagePose,catMoving=!turn&&!catMotion.waitingForCrew&&!catMotion.waitingForDroid&&(catMotion.chase?catMotion.chase.speed>.03:passage?['enter','exit'].includes(passage.phase):catMotion.busy);
-    const hop=catMotion.hop&&!turn?{...catMotion.hop,yaw:Math.atan2((positionX(CAT_SOFA.seatX)-positionX(CAT_SOFA.floorX))*(catMotion.hop.up?1:-1),(LOUNGE_SEAT.centerDepth-CAT_SOFA.approachZ)*(catMotion.hop.up?1:-1))}:null;
+    // (she turns before she hops: until the hop has started she still looks where she looked)
+    const hop=catMotion.hop?.started&&!turn?{...catMotion.hop,yaw:Math.atan2((positionX(CAT_SOFA.seatX)-positionX(CAT_SOFA.floorX))*(catMotion.hop.up?1:-1),(LOUNGE_SEAT.centerDepth-CAT_SOFA.approachZ)*(catMotion.hop.up?1:-1))}:null;
     this.cat.position.set(positionX(catMotion.x),positionY(catMotion.y)+catMotion.elevation,catMotion.z);this.cat.visible=!catMotion.hidden;
     const wakeHop=catRoutine.bunkHop;
     const wake=catRoutine.bunkWake?.visit;
@@ -561,11 +564,11 @@ export class ObservationView {
     }else{
       if(this.catStairTrip){this.catStairTrip=null;this.catWalkOffset=(this.catWalkOffset??0)+(this.catStairWalk?.stair??catWalk)-(this.catStairWalk?.cabin??catWalk);}
       catPose.walkDistance=positionX(catMotion.walkDistance)-positionX(0)+catMotion.portalWalkDistance+catMotion.depthWalkDistance+(this.catWalkOffset??0);
-      animateLucy(this.cat,catPose);
+      animateLucy(this.cat,this.catDress?.leading?.(catPose)??catPose);
     }
     const pursuit=catRoutine.mouseChase,run=catRoutine.curtisEncounter?.run??pursuit?.pose,mouse=pursuit?.mouse;
     if(!paused&&!catStairs&&catMotion.laneYaw===null&&run&&run.speed>.45)this.catRun?.update({distance:run.distance,speed:run.speed});
-    this.catDress?.update({...catPose,onStairs:Boolean(catStairs)});
+    this.catDress?.update({...catPose,onStairs:catStairs||null,encounter:catRoutine.curtisEncounter});
     if(this.mouse)this.mouse.root.visible=Boolean(mouse?.visible);
     if(this.mouse&&mouse?.visible){
       this.mouse.root.position.set(mouse.x,positionY(FLOORS[mouse.floor].y),mouse.z);this.mouse.root.rotation.y=mouse.yaw;

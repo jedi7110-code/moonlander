@@ -136,8 +136,9 @@ function eyeMaterial(clippingPlanes){
 // Where a pointer meets her: rods along the bones, not 33,000 triangles posed for every move of a mouse.
 const RODS=[['pelvis','Bone001',.047],['Bone001','Bone002',.047],['Bone002','Bone004',.038],['Bone004',null,.041],['tail1','tail2',.012],['tail2','tail3',.011],['tail3','tail4',.010],['tail4','tail5',.010],
   ...['L','R'].flatMap(s=>[['paw1_'+s,'paw2_'+s,.021],['paw2_'+s,'paw3_'+s,.013],['leg1_'+s,'leg2_'+s,.031],['leg2_'+s,'leg3_'+s,.014],['leg3_'+s,'feet_'+s,.010]])];
-function touchable(mesh,face){
-  const bones=new Map(mesh.skeleton.bones.map(b=>[b.name.replace('.',''),b])),a=new THREE.Vector3(),b=new THREE.Vector3(),on=new THREE.Vector3(),near=new THREE.Vector3(),size=new THREE.Vector3(),ball=new THREE.Sphere();
+// face, tip: the point the skull reaches forward to, and what it hangs on.
+export function touchable(mesh,face,tip=[0,.172,.240],prefix=''){
+  const bones=new Map(mesh.skeleton.bones.map(b=>[b.name.slice(prefix.length).replace('.',''),b])),a=new THREE.Vector3(),b=new THREE.Vector3(),on=new THREE.Vector3(),near=new THREE.Vector3(),size=new THREE.Vector3(),ball=new THREE.Sphere();
   return (raycaster,hits)=>{
     const ray=raycaster.ray,scale=mesh.getWorldScale(size).y;
     if(!ray.intersectsSphere(ball.copy(mesh.boundingSphere).applyMatrix4(mesh.matrixWorld)))return;
@@ -145,7 +146,7 @@ function touchable(mesh,face){
     for(const [from,to,radius] of RODS){
       a.setFromMatrixPosition(bones.get(from).matrixWorld);
       // The skull reaches forward from its joint.
-      if(to)b.setFromMatrixPosition(bones.get(to).matrixWorld);else b.set(0,.172,.240).applyMatrix4(face.matrixWorld);
+      if(to)b.setFromMatrixPosition(bones.get(to).matrixWorld);else b.fromArray(tip).applyMatrix4(face.matrixWorld);
       const r=radius*scale,off=ray.distanceSqToSegment(a,b,on,near);
       if(off>r*r)continue;
       const distance=Math.max(0,ray.origin.distanceTo(on)-Math.sqrt(r*r-off));
@@ -194,13 +195,17 @@ function whiskers(roots){
   return {out,tufts};
 }
 
+// Takes the first cat out of the picture and leaves her bones, clips and clock at work.
+export function undress(root){
+  const old=[];root.traverse(m=>{if(m.isMesh)old.push(m);});
+  const coat=old.find(m=>m.isSkinnedMesh&&m.material.name==='Lucy calico coat'),before=old.map(m=>({m,mask:m.layers.mask,shadow:m.castShadow}));
+  old.forEach(m=>{m.layers.set(31);m.castShadow=false;});  // no camera looks at layer 31
+  return {old,coat,planes:coat.material.clippingPlanes,back(){before.forEach(({m,mask,shadow})=>{m.layers.mask=mask;m.castShadow=shadow;});}};
+}
 // light: how much of the room's light the coat takes. A studio shows it all; under
 // the ship's strong lamps white fur would burn out to a flat patch.
 export function dressLucy(root,asset,{layers=LAYERS,light=1}={}){
-  const old=[];root.traverse(m=>{if(m.isMesh)old.push(m);});
-  const coat=old.find(m=>m.isSkinnedMesh&&m.material.name==='Lucy calico coat'),planes=coat.material.clippingPlanes;
-  const before=old.map(m=>({m,mask:m.layers.mask,shadow:m.castShadow}));
-  old.forEach(m=>{m.layers.set(31);m.castShadow=false;});  // no camera looks at layer 31
+  const {old,coat,planes,back}=undress(root);
   const {geometry,facts}=asset;
   if(!geometry.attributes.uv1)throw new Error('The coat needs its second unwrap');
   if(!geometry.attributes.coat){geometry.setAttribute('coat',geometry.attributes.color);geometry.deleteAttribute('color');}
@@ -242,7 +247,8 @@ export function dressLucy(root,asset,{layers=LAYERS,light=1}={}){
     shells.instanceCount=n;count.value=n;
     const index=n<=12?asset.far:asset.near;if(geometry.index!==index)geometry.setIndex(index),shells.setIndex(index);
   },at=new THREE.Vector3();
-  return {skin,fur,eyes,eyeMat,head,blink,old,setLayers,coatLight,
+  const tipAt=geometry.attributes.position;let k=0;for(let i=0;i<tipAt.count;i++)if(tipAt.getZ(i)>tipAt.getZ(k))k=i;
+  return {skin,fur,eyes,eyeMat,head,blink,old,setLayers,coatLight,nose:new THREE.Vector3().fromBufferAttribute(tipAt,k).toArray(),
     // Pixels from nose to rump, as this camera sees her on a picture so many pixels high.
     setDetail(camera,height,most=LAYERS){
       skin.getWorldPosition(at);
@@ -253,7 +259,7 @@ export function dressLucy(root,asset,{layers=LAYERS,light=1}={}){
     release:posture.release,
     dispose(){
       posture.release();
-      before.forEach(({m,mask,shadow})=>{m.layers.mask=mask;m.castShadow=shadow;});
+      back();
       for(const m of [skin,fur,head])m.removeFromParent();
       const spent=new Set([skin.material,fur.material]);head.traverse(m=>{if(m.isMesh){m.geometry.dispose();spent.add(m.material);}});
       spent.forEach(m=>m.dispose());geometry.dispose();shells.dispose();asset.map?.dispose();asset.strands.dispose();

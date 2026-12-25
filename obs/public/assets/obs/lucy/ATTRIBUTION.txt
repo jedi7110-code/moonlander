@@ -19,3 +19,12 @@ Surface and rig: Domestic cat (rigged) by Pawel Walasiewicz (BlenderKit,
 Royalty Free: may be modified and built into a work, not resold or passed on
 as a model by itself). Reshaped, coloured and exported by
 obs/studies/lucy-fur. Nothing of the Free3D surface above is in these files.
+
+The cat the cabin shows (lucy-body.bin), 2026-12-25.
+Body: Ginger Cat (rigged with IK) by Pawel Walasiewicz.
+https://www.blendkit.com/asset-gallery-detail/6d772d59-15f2-4a57-a593-e664765448f1/
+Neck and head: Domestic cat (rigged) by Pawel Walasiewicz, as above.
+Both BlenderKit, Royalty Free. Joined, re-posed, coloured and shaped by
+obs/studies/lucy-ginger. The file is enciphered: the terms ask that the
+models cannot be opened or taken out of the program that shows them.
+Nothing of the Free3D surface above is in it.

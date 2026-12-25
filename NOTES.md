@@ -216,15 +216,15 @@ js/
 ### git に入っていないもの（要るときは手でコピーする）
 | 場所 | 大きさ | 無いとできないこと |
 |---|---|---|
-| `obs/studies/lucy/local/` | 約100 MB | 猫の形の作り直し、試作3の確認ページ（`lucy-ginger-study.html`・`lucy-ginger-cabin.html`）を開くこと |
+| `obs/studies/lucy/local/` | 約100 MB | 猫の形の作り直し（`pack.mjs` も）、猫の確認ページ（`lucy-ginger-study.html`・`lucy-ginger-cabin.html`）を開くこと |
 | `obs/studies/mouse/local/` | 約9 MB | ネズミの形の作り直し |
 
 本編はどちらも無くても動く。
 
 ### いまの状態
-- 公開版（`obs/dist`）は `6f6282c` の内容。猫の修正 `7b41ae1`（カーティスの事件中に姿勢が崩れる不具合）まで入っている。
+- 公開版（`obs/dist`）は `6f6282c` の内容。その後に本編へ入れた新しいルーシー（試作3）は、まだ公開版に入っていない。
 - 船内で以前の作りのまま残っている所：宇宙服の部屋の壁、医務の腕、奥の3部屋、ソファー。次は宇宙服の部屋を提案中（未決定）。作り方と決まりは `obs/studies/rooms/README.md` と `obs/studies/cabin-shell/README.md`。
-- 猫の試作3は本編につないでいない。残りは `obs/studies/lucy-ginger/README.md` の「まだのこと」。
+- 猫は 2026-12-25 に試作3へ入れ替えた（`?cat=fur` で前の体）。残りは `obs/studies/lucy-ginger/README.md` の「まだのこと」。
 - 全テストのうち2件は以前から失敗する：`obs-ship-exterior`（船の外観の部品数の上限）と `obs-pbt-droid-curtis`（CURTIS-08）。
 
 ### 決まりごと

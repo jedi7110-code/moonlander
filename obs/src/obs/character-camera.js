@@ -33,7 +33,8 @@ export function createCharacterLookRigs(view){
   robot.update(0,'idle');robot.root.updateMatrixWorld(true);
   const rigs={
     milo:new HeadLookRig(head,milo.userData.body,miloEye,{neckAnchor:new Vector3(0,-.030,.009)}),
-    cat:new HeadLookRig(skull,lucy,lucyEye),
+    // In another body she looks about with that one's own skull and eyes.
+    cat:view.catDress?.skull?new HeadLookRig(view.catDress.skull,lucy,view.catDress.eye):new HeadLookRig(skull,lucy,lucyEye),
     droid:new HeadLookRig(robot.head,robot.root,robot.face.viewpoint.clone()),
   };
   robot.update(0,'charging');
@@ -47,6 +48,7 @@ export class CharacterCamera {
     this.selected=null;this.angle='front';this.firstPerson=false;this.transition=null;this.rest=inactiveRest();this.touch=null;
     this.unmask=[];
     const headMeshes=new Set();view.milo.userData.head.traverse(mesh=>{if(mesh.isMesh)headMeshes.add(mesh);});
+    for(const mesh of view.catDress?.face??[])headMeshes.add(mesh);      // her own muzzle would stand in shreds before the lens
     for(const [id,root]of Object.entries({milo:view.milo,cat:view.cat,droid:view.droidBay.droid.root}))root.traverse(mesh=>{
       if(mesh.isMesh&&(headMeshes.has(mesh)||/ink|outline/i.test(mesh.material?.name??''))){
         this.unmask.push(maskSelfView(mesh,view.camera,()=>this.active&&this.selected===id));

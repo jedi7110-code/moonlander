@@ -4,7 +4,7 @@ const $=s=>document.querySelector(s),frame=$('#ship'),wait=ms=>new Promise(r=>se
 const query=new URLSearchParams(location.search);
 // A scene is played by the cabin's own preview of it; the wall passages, which the cabin keeps shut (CAT_PORT.open), are opened in this frame only.
 const SCENES={ふだん:'',カーティスに驚く:'curtis-cat',棚の陰へ逃げる:'curtis-infection',猫用の通り道:'ports'},scene=SCENES[query.get('scene')]??'';
-frame.src='./obs.html?debug&opening=0'+(scene&&scene!=='ports'?'&preview='+scene:'');
+frame.src='./obs.html?debug&opening=0&cat=fur'+(scene&&scene!=='ports'?'&preview='+scene:'');
 if(scene==='ports'){
   const open=()=>{const w=frame.contentWindow;if(!w||w.location.href==='about:blank'||!w.document.querySelector('script[type=module]'))return setTimeout(open,1);w.eval(`import(${JSON.stringify(new URL('./layout.js',import.meta.url).pathname)})`).then(m=>{m.CAT_PORT.open=true;});};open();
 }

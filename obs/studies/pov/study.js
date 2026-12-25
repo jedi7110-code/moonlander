@@ -53,7 +53,7 @@ function createRigs(){
   const miloEye=new THREE.Vector3();
   for(const mesh of eyes)miloEye.add(head.worldToLocal(mesh.localToWorld(new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,0))));
   miloEye.divideScalar(eyes.length);
-  const lucy=view.cat,skull=lucy.getObjectByName('Bone004');
+  const lucy=view.cat,worn=view.catDress?.skull?view.catDress:null,skull=lucy.getObjectByName('Bone004');      // worn: a body with a skull of its own
   let pupils;lucy.traverse(mesh=>{if(mesh.isSkinnedMesh&&mesh.material?.name==='Pupils and eye margin')pupils=mesh;});
   pupils.updateWorldMatrix(true,false);pupils.skeleton.update();
   const lucyEye=new THREE.Vector3(),point=new THREE.Vector3();
@@ -68,7 +68,7 @@ function createRigs(){
   robot.update(0,'idle');robot.root.updateMatrixWorld(true);
   return{
     milo:new HeadLookRig(head,milo.userData.body,miloEye,{neckAnchor:new THREE.Vector3(0,-.030,.009)}),
-    cat:new HeadLookRig(skull,lucy,lucyEye),
+    cat:worn?new HeadLookRig(worn.skull,lucy,worn.eye):new HeadLookRig(skull,lucy,lucyEye),
     droid:new HeadLookRig(robot.head,robot.root,robot.face.viewpoint.clone()),
   };
 }
@@ -177,6 +177,7 @@ async function start(){
     if(params.get('sleep')==='closing')brain.bunkVisit.update(beforeLowering+BUNK_PHASE_SECONDS.lowering+BUNK_PHASE_SECONDS.entering+BUNK_PHASE_SECONDS.closing/2);
   }
   const headMeshes=new Set();view.milo.userData.head.traverse(mesh=>{if(mesh.isMesh)headMeshes.add(mesh);});
+  for(const mesh of view.catDress?.face??[])headMeshes.add(mesh);
   for(const [id,root]of Object.entries(roots()))root.traverse(mesh=>{
     if(mesh.isMesh&&(headMeshes.has(mesh)||/ink|outline/i.test(mesh.material?.name??'')))restoreMasks.push(maskSelfView(mesh,view.camera,()=>selected===id&&!outside));
   });
