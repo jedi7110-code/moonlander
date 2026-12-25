@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>/* ?pump: files saved meanwhile must not start the page anew. */if(/[?&]pump/.test(location.search))window.WebSocket=class{addEventListener(){}removeEventListener(){}send(){}close(){}};</script>
+<title>ルーシー｜船内の灯りで見る試作3</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0e0f;color:#e8e6df;font:14px/1.6 system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}iframe{flex:1;min-height:0;width:100%;border:0;display:block;background:#0b0e0f}
+nav{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 12px;background:#14191b}
+nav div{display:flex;flex-wrap:wrap;gap:4px;align-items:center}nav span,#status{font-size:12px;color:#9aa}#status{margin:0;flex-basis:100%}
+button{font:inherit;font-size:13px;min-height:32px;padding:3px 10px;border:1px solid #4a545a;border-radius:7px;background:#20272b;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#e6dcc3;color:#1b1b18;border-color:#e6dcc3}button:focus-visible{outline:2px solid #ffc163;outline-offset:2px}
+</style>
+<iframe id="ship" title="船内"></iframe>
+<nav>
+<p id="status">船内を読み込み中…</p>
+<div id="who" aria-label="猫"><span>猫</span></div>
+<div id="scene" aria-label="場面"><span>場面</span></div>
+<div id="spot" aria-label="場所"><span>場所</span></div>
+<div id="action" aria-label="動き"><span>動き</span></div>
+<div id="view" aria-label="カメラ"><span>カメラ</span></div>
+</nav>
+<script type="module" src="./obs/lucy-ginger-cabin.js"></script>
+</html>
