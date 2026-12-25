@@ -14,9 +14,9 @@ const fill=new THREE.DirectionalLight(0xcfe0ff,.7);fill.position.set(-1,.5,.3);s
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(3,3),new THREE.MeshStandardMaterial({color:0x5b6164,roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.y=-.107;floor.receiveShadow=true;scene.add(floor);
 export const VIEWS={outside:[1,.12,0],inside:[-1,.12,0],quarter:[.75,.35,.8],front:[0,.18,1],back:[.12,.15,-1],top:[.15,1,.25],under:[.5,-.8,.35]};
 let made='';
-export async function sheet({kinds=['brown','black'],views=['outside','quarter','front','back','inside'],width=520,height=460,distance=.72,aim=[0,.005,.04],version=''}={}){
-  if(made!==version){const {useCrewBoots}=await import('../../src/obs/crew-boots.js');useCrewBoots(null);made=version;}
-  await loadCrewBoots(version?`/obs/assets/obs/crew/`:undefined);
+export async function sheet({kinds=['brown','black'],views=['outside','quarter','front','back','inside'],width=520,height=460,distance=.72,aim=[0,.005,.04],version='',copy=''}={}){
+  if(made!==version+copy){const {useCrewBoots}=await import('../../src/obs/crew-boots.js');useCrewBoots(null);made=version+copy;}
+  await loadCrewBoots({copy});
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d');canvas.width=width*views.length;canvas.height=height*kinds.length;
   const camera=new THREE.PerspectiveCamera(30,width/height,.02,10);
   kinds.forEach((kind,j)=>{

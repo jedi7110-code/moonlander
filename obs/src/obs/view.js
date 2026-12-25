@@ -22,7 +22,8 @@ import {animateGym,BIKE} from './gym.js';
 import {CAT_PORT,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE,FLOORS,getStation} from './layout.js';
 import {animateAirlock,animateHatchFault,OUTER_HATCH_SERVICE_POINT} from './eva.js';
 import {createEVALeak} from './eva-leak.js';
-import {loadEVAGear} from './eva-gear.js';
+import {evaGearCloseUp,loadEVAGear} from './eva-gear.js';
+import {ClosePictures} from './close-pictures.js';
 import {loadMiloBody} from './milo-body.js';
 import {animateMedical,medicalExitTime,medicalReadings} from './medical.js';
 import {BUNK_BED,reclineProgress,reclineExitProgress} from './recline.js';
@@ -68,7 +69,7 @@ export class ObservationView {
     // it weighs more and reports its own stages; the rest count when resolved.
     const assetNames=['materials','head','lucy','eva','body','droid'],weights=[1,6,1,1,1,1],done=[0,0,0,0,0,0],assetTimes={},assetStart=performance.now();
     const total=weights.reduce((a,b)=>a+b,0),report=()=>onProgress(.4*done.reduce((sum,fraction,i)=>sum+fraction*weights[i],0)/total);
-    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),ObservationView.loadCat(catLook,deferGroomCache),loadEVAGear(),loadMiloBody(),loadDroidBody()];
+    const assets=[materials(),loadMiloHead(undefined,{onProgress:fraction=>{done[1]=Math.max(done[1],fraction);report();}}),ObservationView.loadCat(catLook,deferGroomCache),loadEVAGear({copy:'-light'}),loadMiloBody(),loadDroidBody()];
     const [m,head,lucy]=await Promise.all(assets.map((asset,i)=>asset.then(value=>{done[i]=1;report();assetTimes[assetNames[i]]=Math.round(performance.now()-assetStart);if(globalThis.document?.documentElement)document.documentElement.dataset.cabinAssetsMs=JSON.stringify(assetTimes);return value;})));
     const deckStyle=floorBuilder?null:createMetalDeckStyle();
     Object.values(m).forEach(mat=>{if(mat.isMeshStandardMaterial)mat.envMapIntensity=CABIN_AMBIENCE.environment;});
@@ -88,6 +89,7 @@ export class ObservationView {
       view.cabinSignage=await createCabinSignage(roots);
       onProgress(.86);
       await nextFrame();
+      const closeUp=evaGearCloseUp(view.ship.staticMesh);if(closeUp)view.closePictures=new ClosePictures(view.renderer,[closeUp]);
       view.cabinToon=createCabinToon(roots);
       view.cabinToon.setStyle(cabinStyle);
       onProgress(.92);
@@ -623,6 +625,7 @@ export class ObservationView {
     this.catDress?.setDetail(this.camera,height*(eye?1:this.renderer.getPixelRatio()),this.immersive?.active?8:this.touchScreen?12:undefined);
     this.cabinToon?.update(width,height,this.viewHeight,this.fitHeight);
     if(prepareOnly)return;
+    this.closePictures?.update(eye?this.renderer.xr.getCamera().cameras[0]:this.camera,height*(eye?1:this.renderer.getPixelRatio()));
     if(this.incident?.active)this.incidentScene.render();
     this.renderScene(this.camera,this.immersive?.active?this.immersive.quality:null);
   }
@@ -636,5 +639,5 @@ export class ObservationView {
     try{this.renderer.render(this.scene,camera);}
     finally{this.fixtureInstances?.endFrame();quality?.endFrame();}
   }
-  dispose(){this.disposed=true;this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.catDress?.dispose();this.mouse?.dispose();this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);for(const worn of fit.worn??[]){geometries.add(worn.original);geometries.add(worn.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
+  dispose(){this.disposed=true;this.closePictures?.dispose();this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.catDress?.dispose();this.mouse?.dispose();this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);for(const worn of fit.worn??[]){geometries.add(worn.original);geometries.add(worn.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
 }

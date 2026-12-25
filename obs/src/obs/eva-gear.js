@@ -40,16 +40,25 @@ export function useEVAGear({unit,parts},maps={}){
   return stock;
 }
 export const evaGearReady=()=>Boolean(stock);
-export async function loadEVAGear({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/eva/`,anisotropy=4}={}){
+// copy: '-light' for the cabin's own copies (studies/light-copies), nothing for the originals.
+export async function loadEVAGear({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/eva/`,anisotropy=4,copy=''}={}){
   if(stock)return stock;
   const loader=new THREE.TextureLoader();
   const [data,map,red,normalMap,orm]=await Promise.all([
-    fetch(base+'gear.bin').then(response=>{if(!response.ok)throw Object.assign(new Error('The EVA gear could not be loaded'),{status:response.status});return response.arrayBuffer();})
-      .then(parseEVAGear).catch(error=>{throw Object.assign(error,{assetName:'gear.bin'});}),
-    ...['colour','red','normal','orm'].map(name=>loader.loadAsync(`${base}gear-${name}.webp`))]);
+    fetch(`${base}gear${copy}.bin`).then(response=>{if(!response.ok)throw Object.assign(new Error('The EVA gear could not be loaded'),{status:response.status});return response.arrayBuffer();})
+      .then(parseEVAGear).catch(error=>{throw Object.assign(error,{assetName:`gear${copy}.bin`});}),
+    ...['colour','red','normal','orm'].map(name=>loader.loadAsync(`${base}gear${copy}-${name}.webp`))]);
   for(const t of [map,red,normalMap,orm]){t.flipY=false;t.anisotropy=anisotropy;}
   map.colorSpace=red.colorSpace=THREE.SRGBColorSpace;
   return useEVAGear(data,{map,red,normalMap,orm});
+}
+
+// What close-pictures.js needs to show the hanging gear in its original pictures. The small ones have 228 points
+// to a metre of suit; the shapes stay the light ones, which cannot be told apart even at the closest zoom.
+export function evaGearCloseUp(root,base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/eva/`){
+  const {white,red}=stock?.materials??{},meshes=[];if(!white?.map)return null;
+  root.traverse(mesh=>{if(mesh.isMesh&&(mesh.material===white||mesh.material===red))meshes.push(mesh);});
+  return {meshes,sharp:200,pictures:[[white.map,'colour'],[red.map,'red'],[white.normalMap,'normal'],[white.aoMap,'orm']].map(([texture,name])=>[texture,`${base}gear-${name}.webp`])};
 }
 
 // Pages and checks that never load the gear get the named groups without a shape.

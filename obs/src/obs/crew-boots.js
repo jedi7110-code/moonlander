@@ -18,11 +18,12 @@ export function useCrewBoots(buffer,maps={}){
   }
   return stock={shapes,worn:{},maps,materials:{}};
 }
-export async function loadCrewBoots(base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/crew/`){
+// copy: '-light' for the cabin's own copies (studies/light-copies), nothing for the originals.
+export async function loadCrewBoots({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/crew/`,copy=''}={}){
   if(stock)return stock;
-  const loader=new TextureLoader(),picture=name=>loader.loadAsync(`${base}boots-${name}.webp`);
-  const [buffer,brown,black,normal,orm]=await Promise.all([fetch(base+'boots.bin').then(response=>{
-    if(!response.ok)throw Object.assign(new Error('The boots could not be loaded'),{assetName:'boots.bin',status:response.status});return response.arrayBuffer();}),...['brown','black','normal','orm'].map(picture)]);
+  const loader=new TextureLoader(),picture=name=>loader.loadAsync(`${base}boots${copy}-${name}.webp`);
+  const [buffer,brown,black,normal,orm]=await Promise.all([fetch(`${base}boots${copy}.bin`).then(response=>{
+    if(!response.ok)throw Object.assign(new Error('The boots could not be loaded'),{assetName:`boots${copy}.bin`,status:response.status});return response.arrayBuffer();}),...['brown','black','normal','orm'].map(picture)]);
   for(const map of [brown,black,normal,orm]){map.flipY=false;map.anisotropy=8;}
   brown.colorSpace=black.colorSpace=SRGBColorSpace;
   return useCrewBoots(buffer,{brown,black,normal,orm});

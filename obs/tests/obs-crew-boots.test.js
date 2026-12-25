@@ -29,7 +29,8 @@ test('a boot stands on the very ground the walk is measured against',()=>{
 
 test('the instep is long and hollow, as on the boots in the photographs',()=>{
   // Side view: the highest leather in the middle of the foot, without the laces that stand off it.
-  const points=pointsOf(createMiloBoot(new Group(),materials(),1).getObjectByName('Laced work boot')),heel=Math.min(...points.map(p=>p.z)),toe=Math.max(...points.map(p=>p.z)),long=toe-heel;
+  pullOnBoots('');const points=pointsOf(createMiloBoot(new Group(),materials(),1).getObjectByName('Laced work boot'));pullOnBoots();
+  const heel=Math.min(...points.map(p=>p.z)),toe=Math.max(...points.map(p=>p.z)),long=toe-heel;
   const front=y=>Math.max(...points.filter(p=>Math.abs(p.y-y)<.004&&Math.abs(p.x)>.022&&Math.abs(p.x)<.034).map(p=>p.z));
   const collar=front(.056),throat=front(-.034);
   assert.ok((collar-heel)/long<.46,`the shaft stands over the heel, not over the middle: ${(collar-heel)/long}`);
