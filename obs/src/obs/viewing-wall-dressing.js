@@ -1,4 +1,4 @@
-import {Box3,Group,Curve,CubicBezierCurve3,LineCurve3,TubeGeometry,Vector3} from 'three';
+import {Box3,CatmullRomCurve3,Group,Mesh,Curve,CubicBezierCurve3,LineCurve3,TubeGeometry,Vector3} from 'three';
 import {VIEWING_WALL,viewingWallWindow,viewingWallPanelX} from './viewing-wall-profile.js';
 
 // The near wall faces inward (-Z). Keep each pressure compartment independent
@@ -29,6 +29,12 @@ function wallReturnPipeGeometry(){
   return new TubeGeometry(path,16,.022,6,false);
 }
 
+// A switch box's lead: up out of its gland and back into the wall, as there is no conduit on this side.
+function boxLead([x,y,z],material){
+  const path=new CatmullRomCurve3([[0,-.010,0],[0,.060,0],[0,.125,-.006],[0,.160,-.045]].map(([dx,dy,dz])=>new Vector3(x+dx,y+dy,z+dz)));
+  const lead=new Mesh(new TubeGeometry(path,12,.0095,7,false),material);lead.name='Switch box lead';return lead;
+}
+
 export function addViewingWallDressing(parent,templates,floors){
   if(!templates)return;
   const root=new Group();root.name='POV / near wall equipment';parent.add(root);
@@ -40,6 +46,7 @@ export function addViewingWallDressing(parent,templates,floors){
       if(part.name==='Rear wall thin service pipe')part.geometry=pipeGeometry;
       else{part.position.y*=.44;part.scale.y*=.44;}
     }
+    if(item.userData.gland)item.add(boxLead(item.userData.gland,templates.pipes.getObjectByName('Rear wall thin service pipe').material));
     const rear=item.userData.wallMountZ??new Box3().setFromObject(item).min.z;
     item.rotation.y=Math.PI;
     item.position.set(x,floors[deck]+y,face-gap+rear);

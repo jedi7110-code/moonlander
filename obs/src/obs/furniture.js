@@ -98,6 +98,7 @@ const SWITCHES={
   'Engine services':['switchPump',[[-.085,.040,.092,.050,'green','run'],[-.085,-.040,.092,.050,'off','stop'],[.085,.040,.092,.050,'off','run'],[.085,-.040,.092,.050,'amber','stop']],[[.140,.250,'green']],[['pumps',-.040,.250,.165],['loopA',-.085,-.092,.060],['loopB',.085,-.092,.060],['heat',.085,-.230,.112]]],
   'Cargo lighting':['switchCargo',[[-.076,.120,.102,.084,'ivory','lights'],[.076,.120,.102,.084,'off','table'],[-.076,-.014,.102,.084,'off','hatch'],[.076,-.014,.102,.084,'green','reel']],[[-.108,-.142,'green'],[-.036,-.142,'off'],[.036,-.142,'off'],[.108,-.142,'amber']],[['cargo',0,.232,.190],['flood',.086,-.212,.096]]],
 };
+const GLANDS={switchBus:[.14,.209,.0184],switchDoor:[0,.324,.0184],switchDimmer:[.04,.234,.0184],switchCabin:[.07,.324,.0184],switchPump:[0,.344,.0184],switchCargo:[0,.324,.0184]};
 const lenses={};
 function lens(color){
   if(lenses[color])return lenses[color];
@@ -111,8 +112,8 @@ export function switchBox(name){
   if(!root)return null;
   for(const [px,py,w,h,color]of caps)lit(root,capShape,color,px,py,FACE+.0055,w,h,.0105,'Switch cap face');
   for(const [px,py,color]of lamps)lit(root,lampShape,color,px,py,FACE+.002,.0088,.0088,.0088,'Switch panel lamp');
-  // (by the back of the case, not by the gland or anything else on it)
-  root.userData.wallMountZ=-.004;return root;
+  // (by the back of the case, not by the gland or anything else on it; `gland`: top of the cable's way in)
+  root.userData.wallMountZ=-.004;root.userData.gland=GLANDS[shape];return root;
 }
 // Distribution cabinet in the width nearest to the one asked for.
 export function controlCabinet(width){

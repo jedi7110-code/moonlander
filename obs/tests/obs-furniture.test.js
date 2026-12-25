@@ -18,6 +18,8 @@ import {animatePocketShutter} from '../src/obs/shutter.js';
 import {LOCKER_CALENDAR,LOCKER_POSTER,LOUNGE_LOCKER_MAGAZINES} from '../src/obs/wall-prints.js';
 import {buildSurfaceFixture,disposeSurfaceFixture} from './helpers/cabin-surface-fixture.js';
 import {doubledFaces} from './helpers/doubled-faces.js';
+import {createViewingWall,cabinWallMaterials} from '../src/obs/viewing-wall.js';
+import {VIEWING_WALL} from '../src/obs/viewing-wall-profile.js';
 
 const plain=buildSurfaceFixture({stairTower:true});
 const file=await readFile(new URL('../public/assets/obs/rooms/rooms.bin',import.meta.url)),data=await unpackCraft(file);
@@ -238,4 +240,15 @@ test('switch boxes keep the places of the old panels, and their lit caps sit in 
 test('no two faces of a piece share one place: nothing flickers',()=>{
   const flicker=Object.entries(data.nodes).flatMap(([name,pieces])=>doubledFaces(pieces).map(({view,cm2,at})=>`${name}, ${view}: ${cm2} cm2 near ${at.join(' ')}`));
   assert.deepEqual(flicker,[]);
+});
+
+test('on the window wall every switch box has its lead, from its gland into the lining',()=>{
+  const wall=createViewingWall(cabinWallMaterials(ship.staticMesh),{mergeStatic:false}),p=new Vector3();wall.updateMatrixWorld(true);let leads=0;
+  for(const item of wall.getObjectByName('POV / near wall equipment').children){
+    if(!item.userData.gland)continue;const lead=item.getObjectByName('Switch box lead'),{position}=lead.geometry.attributes,ring=lead.geometry.parameters.radialSegments+1;leads++;
+    const at=i=>item.worldToLocal(lead.localToWorld(p.fromBufferAttribute(position,i)));
+    for(let i=0;i<ring;i++)assert.ok(at(i).y<item.userData.gland[1]-.004,`${item.name}: the lead starts inside the gland`);
+    for(let i=position.count-ring;i<position.count;i++)assert.ok(lead.localToWorld(p.fromBufferAttribute(position,i)).z>VIEWING_WALL.faceZ+.004,`${item.name}: the lead ends in the wall`);
+  }
+  assert.ok(leads>=10,`${leads} leads`);
 });
