@@ -72,13 +72,6 @@ test('unmerged cabin has no coincident planar surfaces, including open pocket do
     const overlaps=coplanarSurfaces(roots);
     assert.equal(overlaps.length,0,`opening ${opening}: ${JSON.stringify(overlaps.slice(0,5).map(({a,b})=>[describeFace(a),describeFace(b)]))}`);
   }
-  // Blades orbit as a rigid rotor; they never stack into duplicate diameters.
-  const positions=ship.fan.children.map(part=>part.position.clone());
-  for(const angle of [0,.2,.7,Math.PI/2,Math.PI]){
-    ship.fan.rotation.z=angle;
-    assert.equal(coplanarSurfaces([ship.fan]).length,0);
-    ship.fan.children.forEach((part,i)=>assert.ok(part.position.equals(positions[i])));
-  }
 });
 
 

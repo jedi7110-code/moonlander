@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {box as plainBox,cylinder,rod,pipe,label,batchStatic} from './materials.js';
+import {box as plainBox,cylinder} from './materials.js';
 import {addEquipmentLabelPlate} from './equipment-labels.js';
 
 function box(parent,material,x,y,z,w,h,d,r=0){
@@ -17,59 +17,6 @@ function ring(parent,material,x,y,z,r,tube=.010){
 
 function frontCylinder(parent,material,x,y,z,r,depth,segments=24){
   const part=cylinder(parent,material,x,y,z,r,depth,r,segments);part.rotation.x=Math.PI/2;return part;
-}
-
-export function createCargoVentilation(m){
-  const root=new THREE.Group();root.name='Cargo ventilation housing';root.position.set(12.03,2.39,-1.12);
-  box(root,m.dark,0,0,-.035,.93,.92,.15,.035).name='Vent wall mount';
-  box(root,m.enamel,0,0,.026,.87,.86,.15,.033).name='Vent service casing';
-  frontCylinder(root,m.rubber,0,0,.112,.337,.025,36).name='Dark duct interior';
-  // The deep annular throat leaves a clear gap behind the fixed wire guard.
-  const throatMaterial=m.dark.clone();throatMaterial.side=THREE.DoubleSide;
-  const throat=new THREE.Mesh(new THREE.CylinderGeometry(.327,.315,.13,36,1,true),throatMaterial);
-  throat.rotation.x=Math.PI/2;throat.position.z=.18;root.add(throat);
-  ring(root,m.rubber,0,0,.116,.331,.020);
-  ring(root,m.metal,0,0,.253,.343,.024).name='Bolted intake flange';
-  for(let i=0;i<8;i++){
-    const a=i*Math.PI/4;
-    frontCylinder(root,m.metal,Math.cos(a)*.389,Math.sin(a)*.389,.116,.016,.021,6);
-  }
-  for(const x of [-.384,.384])for(const y of [-.383,.383])frontCylinder(root,m.dark,x,y,.110,.016,.018,6);
-
-  const blades=new THREE.Group(),shape=new THREE.Shape();
-  shape.moveTo(.072,-.030);shape.quadraticCurveTo(.188,-.071,.274,.006);
-  shape.quadraticCurveTo(.302,.040,.276,.080);shape.quadraticCurveTo(.184,.108,.077,.046);shape.closePath();
-  const geometry=new THREE.ExtrudeGeometry(shape,{depth:.014,steps:1,bevelEnabled:false,curveSegments:5});
-  const bladeMaterial=m.enamel.clone();bladeMaterial.name='Cargo / satin fan rotor';
-  bladeMaterial.color.setHex(0x858d85);bladeMaterial.map=null;bladeMaterial.metalness=.65;bladeMaterial.roughness=.58;
-  for(let i=0;i<4;i++){
-    const blade=new THREE.Mesh(geometry,bladeMaterial);blade.rotation.z=i*Math.PI/2;
-    blade.position.z=.159;blade.castShadow=true;blades.add(blade);
-  }
-  frontCylinder(blades,bladeMaterial,0,0,.182,.086,.046,24);
-  frontCylinder(blades,m.dark,0,0,.209,.038,.019,12);
-  // Only the rotor moves; all four vanes share one draw.
-  const rotor=batchStatic(blades,{xrLOD:true});rotor.name='Cargo ventilation rotor';rotor.position.copy(root.position);
-
-  for(const r of [.115,.205,.293])ring(root,m.dark,0,0,.270,r,.007);
-  for(let i=0;i<6;i++){
-    const a=i*Math.PI/3;
-    rod(root,m.dark,[0,0,.282],[Math.cos(a)*.338,Math.sin(a)*.338,.282],.008);
-  }
-  frontCylinder(root,m.metal,0,0,.289,.030,.016,12).name='Stationary guard boss';
-  label(root,'AIR RETURN',-.195,-.400,.115,.30,.050,{size:40});
-
-  // An elbow into the overhead service run and an adjacent wired control box.
-  pipe(root,m.pipeSteel,[[-.23,.38,-.047],[-.23,.53,-.047],[-.41,.57,-.047],[-.70,.57,-.047]],.069);
-  for(const x of [-.48,-.66]){
-    const clamp=cylinder(root,m.metal,x,.57,-.047,.077,.026,.077,12);clamp.rotation.z=Math.PI/2;
-  }
-  box(root,m.dark,.565,-.115,.005,.215,.37,.16,.015);
-  box(root,m.enamel,.565,-.115,.094,.192,.344,.029,.010);
-  for(let i=0;i<4;i++)box(root,m.rubber,.565,-.02-i*.039,.114,.125,.013,.012);
-  frontCylinder(root,m.dark,.565,-.220,.124,.025,.019,12);
-  pipe(root,m.cable,[[.565,-.304,.015],[.565,-.432,.015],[.456,-.460,-.031],[.395,-.348,-.031]],.016);
-  return{root,rotor};
 }
 
 function webbingMaterial(){

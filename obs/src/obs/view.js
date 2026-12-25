@@ -593,7 +593,6 @@ export class ObservationView {
     if(mirrorVisible)this.prepareMirror();
     if(this.groomingMirror)this.groomingMirror.visible=mirrorVisible;
     this.restingMirror.visible=!mirrorVisible;
-    if(!paused)this.ship.fan.rotation.z+=dt*3.0;
     animateDelivery(this.ship,care,this.reducedMotion);
     this.ship.foodGroup.visible=(this.droidRoutine?care.catBowl>0:care.has('catfood'))||catRoutine.mode==='eat';
     if(this.droidRoutine&&!this.droidRoutine.disabled&&!this.incident?.active)this.droidService.update(this.droidRoutine);

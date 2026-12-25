@@ -67,7 +67,7 @@ async function start(){
     const delta=now-last;last=now;
     if(document.hidden||measuring)return;
     const dt=Math.min(delta/1000,.05);
-    if(running){time+=dt;cat.modeTime+=dt;view.ship.fan.rotation.z+=dt*3;}
+    if(running){time+=dt;cat.modeTime+=dt;}
     measuredDraw(dt);intervals.push(delta);if(intervals.length>90)intervals.shift();
     if(now-lastHUD>600){lastHUD=now;
       $('outline-width').textContent=effect.width.toFixed(2)+'px';

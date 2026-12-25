@@ -28,7 +28,7 @@ import {createLoungeAshtray} from './lounge-ashtray.js';
 import {displayFrame} from './display-frame.js';
 import {createVanity} from './grooming.js';
 import {createLoungeTitanium,createMachinedMetals} from './machined-metals.js';
-import {createCargoStowage,createCargoVentilation} from './cargo-bay.js';
+import {createCargoStowage} from './cargo-bay.js';
 import {createLoungeCoffee,createTableLeisureProps} from './lounge-table-props.js';
 import {createConsoleMaterials,addConsoleControls} from './console-controls.js';
 import {ConsoleScreens} from './console-screens.js';
@@ -500,8 +500,6 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const catFood=new THREE.MeshStandardMaterial({name:'Cat food / brown kibble',color:CAT_BOWL.foodColor,roughness:.9});
   for(let i=0;i<18;i++){const a=i*2.4,r=.025+Math.sqrt(i/18)*.13;ball(foodGroup,catFood,Math.cos(a)*r,CAT_BOWL.foodHeight,Math.sin(a)*r,.025,.018,.022);}
   yield;
-  const ventilation=createCargoVentilation(m),fan=ventilation.rotor;
-  staticRoot.add(ventilation.root);animated.add(fan);
   const cargo=[],catFoodPackage=m.catFoodPackage??createCatFoodMaterial();
   ['food','water','catfood'].forEach((key,i)=>{
     const group=new THREE.Group();group.name='Delivery '+key;group.position.set(positionX(1110)+(i-1)*.70,.675,.32);group.visible=false;animated.add(group);
@@ -593,7 +591,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   staticMesh.userData.viewingWallFixtures={...dressing.userData.viewingWallFixtures,pipes};
   // The character view's window wall continues across the stair tower.
   staticMesh.userData.stairTower=stairTower;staticMesh.userData.rightStairTower=stairTower;staticMesh.userData.readyRoom=stairTower;
-  return {staticMesh,animated,rescueBottle,loungeTable,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,fan,gym,medical,innerDoor,innerSignal,transferDoor,outerSignal,spaceDoor,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
+  return {staticMesh,animated,rescueBottle,loungeTable,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,gym,medical,innerDoor,innerSignal,transferDoor,outerSignal,spaceDoor,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
 }
 
 // Synchronous studies/tests and the paced startup share the exact same builder.
