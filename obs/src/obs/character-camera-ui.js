@@ -29,13 +29,11 @@ export function updateCharacterCameraUI(document,view,words,{reopen=false}={}){
     const owner=document.querySelector(`[data-camera-character="${selected}"]`);
     if(panel.parentElement!==owner)owner.append(panel);
     panel.setAttribute('aria-label',`${words(...names[selected])} / ${words('視点','Camera')}`);
-    const label=words(...labels[camera.angle]),next=words(...labels[{front:'left',left:'right',right:'front'}[camera.angle]]);
+    const next=words(...labels[{front:'left',left:'right',right:'front'}[camera.angle]]);
     const angle=$('follow-angle');angle.dataset.angle=camera.angle;
     angle.setAttribute('aria-label',`${words('俯瞰角度を切り替える','Change viewing angle')}: ${next}`);
-    const eye=$('first-person'),eyeLabel=camera.firstPerson?words('俯瞰に戻る','Return to follow view'):words('本人視点','First-person view');
+    const eye=$('first-person'),eyeLabel=words('本人の目線','Own eyes');
     eye.setAttribute('aria-pressed',String(camera.firstPerson));eye.setAttribute('aria-label',eyeLabel);
-    const suffix=camera.firstPerson?words('本人視点','First person'):label;
-    $('camera-label').textContent=`${words(...names[selected])} / ${suffix}`;
   }
   for(const id of ['zoom-in','zoom-out'])$(id).disabled=Boolean(camera?.active);
   updateFirstPersonOverlay(document,camera?.rest,Boolean(camera?.active));

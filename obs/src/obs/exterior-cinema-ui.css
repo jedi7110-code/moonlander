@@ -20,4 +20,3 @@
 @media(prefers-reduced-motion:reduce){.exterior-cinema-loading .loading-gauge-fill{transition:none}}
 @media(max-width:600px){.exterior-cinema-modal.opening{--opening-letterbox-height:6svh}}
 @keyframes enter-cabin-cue{from{opacity:0}to{opacity:1}}
-#obs-exterior{width:auto;min-width:48px;padding:0 9px;white-space:nowrap;font:500 11px/1 system-ui,sans-serif}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>船内UIの変更案</title>
+<meta name="claude:search" content="宇宙船の船内を見守るブラウザ作品の、画面UIの変更案。船と同じ塗装の操作盤を、実際の船内の画像の下に重ねた見本で、全景、マイロ追従、空気漏れの警報の3場面を切り替えて確かめる。">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,600..900&family=BIZ+UDPGothic:wght@400;700&family=DotGothic16&family=Kosugi+Maru&family=Shippori+Antique&display=swap">
+<link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="variants.css">
+</head>
+<body>
+<header class="top">
+  <h1>船内UIの変更案</h1>
+  <p>選んだ操作盤の直しです。盤のボタンは押して光り方を試せます。文字と数値は見本です。</p>
+</header>
+<nav class="scenes" aria-label="場面の切り替え">
+  <button type="button" data-scene="n" aria-pressed="true">全景</button>
+  <button type="button" data-scene="m" aria-pressed="false">マイロを追う</button>
+  <button type="button" data-scene="f" aria-pressed="false">空気漏れの警報</button>
+</nav>
+<main id="list"></main>
+<script src="variants.js"></script>
+</body>
+</html>

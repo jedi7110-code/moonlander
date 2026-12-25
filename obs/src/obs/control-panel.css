@@ -1,0 +1,132 @@
+/* The painted control panel. Every size is in --u, one pixel at a 1600 px wide window, so the panel
+   scales as one object; --type keeps its lettering readable when it shrinks. The design and the
+   choices behind it are in studies/ui-directions/README.md. */
+#observation{--u:clamp(.8px,.0625vw,1.15px);--type:max(12px,calc(12.5*var(--u)));--label:'Kosugi Maru','Hiragino Maru Gothic ProN',sans-serif}
+.unseen{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.control-panel{grid-area:panel;position:relative;z-index:6;height:calc(130*var(--u) + env(safe-area-inset-bottom));padding:calc(14*var(--u)) max(calc(26*var(--u)),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(calc(26*var(--u)),env(safe-area-inset-left));display:flex;align-items:flex-start;justify-content:space-between;font:var(--type)/1 var(--label);color:#29281f;background:linear-gradient(#cfc8b433,#8f887455),url(/assets/obs/panel-paint.webp) 0 -120px/800px,#b9b29e;background-blend-mode:multiply;box-shadow:inset 0 3px #ece6d3,inset 0 5px #6f6a5b,inset 0 -6px 12px #4b473a66,0 -8px 18px #000a}
+/* A slotted screw in each corner. */
+.control-panel::before,.control-panel::after{content:"";position:absolute;top:calc(7*var(--u));bottom:calc(7*var(--u) + env(safe-area-inset-bottom));width:calc(13*var(--u));--screw:linear-gradient(20deg,#0000 46%,#3b3932 46% 54%,#0000 54%),radial-gradient(circle at 35% 30%,#d9d5c8,#77736a 68%,#0000 70%);background:var(--screw),var(--screw);background-size:100% calc(13*var(--u));background-repeat:no-repeat;background-position:0 0,0 0,0 100%,0 100%;pointer-events:none}
+.control-panel::before{left:calc(7*var(--u))}.control-panel::after{right:calc(7*var(--u))}
+
+.well{background:#12130f;border-radius:4px;box-shadow:inset 0 3px 7px #000,0 1px #fff9,0 -1px #0007}
+.plate{display:block;width:max-content;padding:2px calc(6*var(--u)) 1px;background:#23231f;color:#efece0;font:max(11px,calc(14*var(--u)))/1.2 var(--label);font-variant-numeric:tabular-nums;border-radius:2px;box-shadow:0 1px #fff6,0 -1px #0006;white-space:nowrap}
+
+/* Keycaps after an old computer keyboard: tapered sides and a shallow dished top in the panel's cream,
+   over a lamp that comes on while the key is held and stays on while its function is. */
+.keys{display:flex;gap:2px;padding:4px;background:linear-gradient(#0008,#0002 24%,#0002),#4b4538;border-radius:5px;box-shadow:inset 0 3px 6px #000a,0 1px #fff9,0 -1px #0007}
+.keys .row{display:flex;gap:2px}
+.key{--drop:0px;--side:max(4px,calc(6*var(--u)));--front:max(5px,calc(8*var(--u)));position:relative;flex:1;min-width:0;height:calc((102*var(--u) - 10px)/2);padding:2px calc(var(--side) - 1px) calc(var(--front) - 1px);border:0;background:none;font:var(--type)/1 var(--label);color:#29281f;white-space:nowrap;-webkit-user-select:none;user-select:none;transform:translateY(var(--drop));transition:transform .09s}
+.key:hover{background:none}
+.key::before,.key::after{content:"";position:absolute;inset:0;border-style:solid;border-width:3px var(--side) var(--front);border-radius:4px}
+.key::before{border-color:#f1ecdef0 #b5ad97ea #968e78ea #d0c9b5ea;background:#d6cfbcea;background-clip:padding-box;box-shadow:0 2px 3px #0009}
+.key::after{border-color:#ffe3a4 #e39a35 #c97a1c #f3b04c;background:#ffcf7a;background-clip:padding-box;box-shadow:0 0 12px 1px #ffb84a8c;opacity:0;transition:opacity .5s ease-out}
+.key>span{position:relative;z-index:1;display:grid;place-items:center;height:100%;border-radius:4px 4px 50% 50%/4px 4px 2px 2px;isolation:isolate;background:linear-gradient(90deg,#6b634c1f,#0000 22% 78%,#fff5),linear-gradient(#d3ccb9f0,#e2dccbf0 45%,#efeadcf0);box-shadow:inset 0 1px 1px #7d745c59,inset 0 -1px #fffc}
+.key>span::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;transition:opacity .5s ease-out;background:radial-gradient(ellipse 62% 90% at 50% 55%,#fff6d6,#ffdb8c 55%,#f7b548);box-shadow:inset 0 1px 1px #b56a1259,inset 0 -1px #fff3cf}
+.key[aria-pressed=true]{--drop:1px}
+.key:not(:disabled):is(.down,:active){--drop:3px}
+.key:not(:disabled):is(.down,:active)::before{box-shadow:0 0 1px #000}
+.key:not(:disabled):is(.down,:active)::after,.key:not(:disabled):is(.down,:active)>span::before,.key[aria-pressed=true]::after,.key[aria-pressed=true]>span::before{opacity:1;transition-duration:.05s}
+.key:disabled{opacity:1;color:#8c8674}
+#observation :is(.key,.need,.close):focus-visible{outline:2px solid #fff;outline-offset:1px;border-radius:4px;box-shadow:0 0 0 4px #1b1a15;z-index:2}
+
+/* The section board. */
+.panel-map{width:calc(240*var(--u));height:calc(102*var(--u));padding:3px}
+.panel-map svg{display:block;width:100%;height:100%;stroke-width:initial}
+.map-fault{display:none}.fault .map-fault{display:initial}
+.panel-map [data-lamp]>:first-child{opacity:0}.panel-map .selected>:first-child{opacity:.35}
+.panel-views{position:relative;width:calc(168*var(--u));height:calc(102*var(--u));display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.character-camera{display:flex;min-width:0}
+.character-view-controls{position:absolute;left:0;bottom:calc(100% + 24*var(--u));width:max-content;z-index:8;box-shadow:0 0 0 1px #0008,0 6px 16px #000a}
+.character-view-controls .key{flex:none;width:max(84px,calc(96*var(--u)));height:max(40px,calc(46*var(--u)))}
+
+/* Edgewise meters: the pointer in the red means the crew needs something. */
+.panel-needs{display:flex;gap:calc(5*var(--u))}
+.need{position:relative;width:calc(43*var(--u));padding:0;border:0;background:none;color:inherit}
+.need:hover{background:none}
+.need .well{display:block;width:calc(38*var(--u));height:calc(80*var(--u));margin:0 auto calc(4*var(--u));padding:4px}
+.need i{position:relative;display:block;height:100%;background:repeating-linear-gradient(#0000 0 calc(100%/6 - 1.2px),#3a392f 0 calc(100%/6)) 0 0/30% 100% no-repeat,linear-gradient(#0000 70%,#c8502f 70%) 100% 0/22% 100% no-repeat,#eee9d8}
+.need i::after{content:"";position:absolute;left:0;right:0;bottom:calc(var(--level,0)*.94%);height:max(3px,calc(4*var(--u)));background:#b3321b;box-shadow:0 2px 2px #0005;transition:bottom .3s}
+.need .plate{margin:auto;padding-inline:calc(4*var(--u));font-size:max(10.5px,calc(11.5*var(--u)));line-height:1.45}
+.need:hover i,.need[aria-expanded=true] i{background-color:#fff3cd}
+.need[aria-expanded=true] .plate{background:#f1b13f;color:#29281f}
+html[lang=en] .need .plate{font:600 max(11px,calc(12*var(--u)))/1.3 'Barlow Condensed',sans-serif;padding-inline:2px}
+
+/* Annunciator windows: dark until something is wrong. */
+.panel-windows{display:grid;gap:3px;padding:5px;width:calc(92*var(--u));height:calc(102*var(--u))}
+.window{display:grid;place-items:center;font-size:max(12px,calc(15*var(--u)));color:#8b8773;background:#35342b;box-shadow:inset 0 0 0 1px #000}
+.window.lit{color:#3a1206;background:radial-gradient(#ffe3b0,#f39a4a)}
+html[lang=en] .window{font-size:max(11px,calc(13*var(--u)))}
+
+.panel-calls{flex-direction:column;width:calc(116*var(--u));height:calc(102*var(--u))}
+.panel-calls .key{flex:none}
+.drums{display:flex;gap:calc(4*var(--u))}
+.drums b{width:calc(38*var(--u));height:calc(72*var(--u));font:700 calc(36*var(--u))/calc(72*var(--u)) 'BIZ UDPGothic','Hiragino Sans',sans-serif;text-align:center;color:#f2efe4;background:linear-gradient(#000,#33322c 45%,#33322c 55%,#000);border-radius:3px;box-shadow:inset 0 0 0 calc(3*var(--u)) #12130f,0 1px #fff9}
+.drums b:nth-child(3){margin-left:calc(7*var(--u))}
+.air{display:flex;justify-content:space-between;margin-top:calc(9*var(--u))}
+.panel-system{width:calc(288*var(--u));height:calc(102*var(--u));display:grid}
+
+/* What a gauge says when it is pressed: a small plate of the same panel, above it. */
+.close{width:32px;height:32px;flex-shrink:0;padding:0;border:0;background:none;color:inherit;font:20px/1 var(--label)}
+.need-details{position:absolute;z-index:25;bottom:calc(100% + 10px);left:12px;width:310px;max-width:calc(100% - 24px);padding:12px 14px 14px;overflow:auto;font-size:13px;color:#29281f;background:linear-gradient(#d9d2be,#c3bba5);border-radius:3px;box-shadow:inset 0 2px #ece6d3,inset 0 -2px #6f6a5b,0 0 0 1px #0009,0 8px 24px #000a}
+.need-heading{display:flex;align-items:center;gap:8px}
+.need-heading strong{flex:1;min-width:0;font-weight:400;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.need-heading .close{margin:-6px -8px -6px 0}
+#need-detail{margin:8px 0 12px;font-size:13px;line-height:1.65;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#need-action{height:42px;font-size:14px}
+.need-details:is([data-stage=warning],[data-stage=urgent],[data-stage=critical]) .need-heading strong{color:#96210c}
+
+/* Two rows on tablets and narrow windows. */
+@media(max-width:1250px){
+  #observation{--u:.86px}
+  .control-panel{flex-wrap:wrap;height:auto;gap:5px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .control-panel::after{display:none}
+  /* The break between the rows. */
+  .control-panel::before{position:static;order:2;flex:0 0 100%;height:0;background:none}
+  .control-panel>*{order:3}.panel-map,.panel-views,.panel-needs{order:1}
+  .control-panel>:is(.panel-map,.panel-needs,.panel-system){flex:1}.panel-map{max-width:340px}.panel-needs{justify-content:space-around}
+}
+/* Phones: the time and lamps, the board with its keys, the meters, then the other keys. */
+@media(max-width:760px){
+  #observation{--u:.8px;--type:12px}
+  .control-panel::before{display:none}
+  .control-panel{display:grid;grid-template:"clock clock windows" auto "map views views" auto "needs needs needs" auto "calls system system" auto/minmax(0,4fr) minmax(0,1.8fr) minmax(0,3.2fr);gap:8px;padding:10px max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .panel-clock{grid-area:clock;display:flex;align-items:center;gap:8px}.air{margin:0;gap:4px}.air .plate{padding-inline:4px;font-size:10.5px}
+  .drums b{width:22px;height:26px;font-size:18px;line-height:26px;box-shadow:inset 0 0 0 1.5px #12130f,0 1px #fff9}
+  .panel-windows{grid-area:windows;width:auto;height:26px;padding:3px;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .panel-map{grid-area:map;width:auto;max-width:none;height:86px}
+  .panel-views{grid-area:views;width:auto;height:86px}
+  .key{height:38px}
+  .panel-needs{grid-area:needs;gap:3px}.need{flex:1;width:auto}.need .well{width:min(100%,36px);height:52px;margin-bottom:3px}
+  .panel-calls{grid-area:calls;width:auto;height:86px}
+  .control-panel>.panel-system{grid-area:system;width:auto;height:86px}
+  .character-view-controls{left:auto;right:0;bottom:calc(100% + 54px)}
+  .character-view-controls .key{height:44px}
+  html[lang=en] .window{font:500 11.5px/1 'Barlow Condensed',sans-serif}
+}
+@media(max-width:350px){.air{display:none}}
+/* A phone on its side: one low row, and only what is needed to steer. */
+@media(max-height:560px) and (min-width:560px){
+  #observation{--u:.68px;--type:11px}
+  .control-panel{display:flex;flex-wrap:nowrap;height:auto;padding-block:8px calc(8px + env(safe-area-inset-bottom));gap:6px}
+  .control-panel>*{order:0}
+  .panel-map,.air{display:none}
+  .control-panel::before,.control-panel::after{display:none}
+  .key{height:32px}
+  .panel-views,.panel-calls,.panel-windows,.control-panel>.panel-system{height:74px}
+  .panel-views{width:calc(180*var(--u))}.panel-windows{width:calc(92*var(--u));grid-template-columns:none}
+  .panel-calls{width:calc(116*var(--u));flex:none}.panel-views,.panel-windows{flex:none}.control-panel>.panel-system{width:calc(300*var(--u));min-width:178px;flex:0 1 auto}
+  .control-panel>.panel-needs{flex:0 1 290px;gap:2px}.need{flex:1 1 0;width:auto;min-width:0}.need .well{width:min(100%,calc(40*var(--u)));height:54px;margin-bottom:4px}.need .plate{padding-inline:2px;font-size:10px}
+  .drums b{width:calc(36*var(--u));height:74px;font-size:calc(34*var(--u));line-height:74px}
+  .character-view-controls{left:0;right:auto;bottom:calc(100% + 14px)}
+}
+@media(max-height:560px) and (min-width:560px) and (max-width:930px){.panel-clock{display:none}}
+@media(max-height:560px) and (min-width:701px) and (max-width:810px){.panel-views{width:112px}.panel-calls{width:74px}.panel-windows{width:48px;padding:3px}.window{font-size:11px}.need .plate{font-size:9.5px;padding-inline:1px}}
+/* The narrowest ones need a second row. */
+@media(max-height:560px) and (min-width:560px) and (max-width:700px){
+  .control-panel{flex-wrap:wrap}.control-panel>.panel-needs{order:1;flex:1}.panel-windows{order:1}.control-panel>:is(.panel-views,.panel-calls){order:2}.control-panel>.panel-system{order:2;flex:1}
+  .need{flex:1}.key{height:28px}.panel-views,.panel-calls,.control-panel>.panel-system{height:66px}
+}
+@media(max-width:760px),(max-height:560px){html[lang=en] .panel-system .key{font:500 12.5px/1 'Barlow Condensed',sans-serif}}
+/* The headset key stays off phones and tablets; a headset that is ready keeps it at any size. */
+@media(max-width:760px),(hover:none) and (pointer:coarse){#obs-vr:not([data-xr-ready="true"]){display:none}}
+@media(prefers-reduced-motion:reduce){.key,.key::after,.key>span::before,.need i::after{transition:none}}

@@ -96,7 +96,7 @@ export class ObservationXR {
     this.button.dataset.xrReady=String(this.support==='ready'||this.active);
     this.button.setAttribute('aria-pressed',String(this.active));
     this.button.classList.toggle('active',this.active);
-    const label=this.active?this.words('立体表示を終了','Exit immersive 3D'):this.words('立体表示 / Meta Quest','Immersive 3D / Meta Quest');
+    const label=this.active?this.words('立体視を終了','Exit VR'):this.words('立体視 / Meta Quest','VR / Meta Quest');
     this.button.setAttribute('aria-label',label);this.button.dataset.tip=label;
   }
   async toggle(){
@@ -104,8 +104,8 @@ export class ObservationXR {
     if(this.active){await this.exit();return;}
     if(this.support!=='ready'){
       this.notify(this.support==='insecure'
-        ?this.words('Questのブラウザで、HTTPSのページを開いてゴーグルアイコンを押してください。MacのローカルHTTPアドレスでは立体表示を開始できません。','Open this page over HTTPS in the Quest browser, then press the goggles icon. A Mac’s local HTTP address cannot start immersive VR.')
-        :this.words('立体表示はMeta QuestなどのWebXR対応ヘッドセットで使えます。対応機器でHTTPSのページを開き、VRの利用を許可してください。','Immersive 3D needs a WebXR headset such as Meta Quest. Open this page over HTTPS on the headset and allow VR access.'));
+        ?this.words('Questのブラウザで、HTTPSのページを開いて操作盤の「立体視」を押してください。MacのローカルHTTPアドレスでは立体視を開始できません。','Open this page over HTTPS in the Quest browser, then press VR on the control panel. A Mac’s local HTTP address cannot start immersive VR.')
+        :this.words('立体視はMeta QuestなどのWebXR対応ヘッドセットで使えます。対応機器でHTTPSのページを開き、VRの利用を許可してください。','Immersive 3D needs a WebXR headset such as Meta Quest. Open this page over HTTPS on the headset and allow VR access.'));
       return;
     }
     this.pending=true;this.localize();
@@ -126,8 +126,8 @@ export class ObservationXR {
     }catch(error){
       if(session){try{await session.end();}catch{}this.finish(session);}
       if(!this.disposed)this.notify(error?.name==='NotAllowedError'
-        ?this.words('立体表示がキャンセルされました。ゴーグルアイコンから再開できます。','Immersive 3D was cancelled. Press the goggles icon to try again.')
-        :this.words('立体表示を開始できませんでした。QuestのブラウザでVRの利用許可とHTTPS接続を確認してください。','Could not start immersive 3D. Check HTTPS and VR permission in the Quest browser.'));
+        ?this.words('立体視がキャンセルされました。操作盤の「立体視」から再開できます。','Immersive 3D was cancelled. Press VR to try again.')
+        :this.words('立体視を開始できませんでした。QuestのブラウザでVRの利用許可とHTTPS接続を確認してください。','Could not start immersive 3D. Check HTTPS and VR permission in the Quest browser.'));
     }finally{this.pending=false;if(!this.disposed)this.localize();}
   }
   prepare(){

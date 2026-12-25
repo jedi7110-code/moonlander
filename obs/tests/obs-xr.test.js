@@ -45,29 +45,25 @@ async function start(){
   return s;
 }
 
-test('the immersive toggle uses a compact outlined goggles icon with an accessible button label',()=>{
+test('the immersive toggle is a lettered key of the control panel with a fuller accessible label',()=>{
   const html=readFileSync(new URL('../src/obs.html',import.meta.url),'utf8');
   const button=html.match(/<button\b[^>]*id="obs-vr"[^>]*>[\s\S]*?<\/button>/)?.[0];
   assert.ok(button);
-  assert.match(button,/aria-label="立体表示 \/ Meta Quest"/);
+  assert.match(button,/class="key"/);assert.match(button,/<span data-ja="立体視" data-en="VR">立体視<\/span>/);
+  assert.match(button,/aria-label="立体視 \/ Meta Quest"/);
   assert.match(button,/aria-pressed="false"/);
-  assert.match(button,/<svg\b[^>]*fill="none"[^>]*stroke="currentColor"[^>]*aria-hidden="true"[^>]*focusable="false"/);
-  assert.equal((button.match(/<circle\b/g)||[]).length,2);
-  const css=readFileSync(new URL('../src/obs.css',import.meta.url),'utf8');
-  assert.match(css,/#obs-vr svg\{width:22px;height:18px;stroke-width:2\.2\}/);
-  assert.doesNotMatch(button,/>3D</);
 });
 
-test('goggles toggle keeps its labels and pressed state through language and session changes',async()=>{
+test('the immersive key keeps its labels and pressed state through language and session changes',async()=>{
   const state=setup();await state.immersive.ready;
-  assert.equal(state.button.attributes['aria-label'],'Immersive 3D / Meta Quest');
+  assert.equal(state.button.attributes['aria-label'],'VR / Meta Quest');
   state.immersive.words=japanese=>japanese;state.immersive.localize();
-  assert.equal(state.button.dataset.tip,'立体表示 / Meta Quest');
+  assert.equal(state.button.dataset.tip,'立体視 / Meta Quest');
   await state.immersive.toggle();
-  assert.equal(state.button.attributes['aria-label'],'立体表示を終了');
+  assert.equal(state.button.attributes['aria-label'],'立体視を終了');
   assert.equal(state.button.attributes['aria-pressed'],'true');
   await state.immersive.exit();
-  assert.equal(state.button.attributes['aria-label'],'立体表示 / Meta Quest');
+  assert.equal(state.button.attributes['aria-label'],'立体視 / Meta Quest');
   assert.equal(state.button.attributes['aria-pressed'],'false');
   state.immersive.dispose();
 });

@@ -1,0 +1,22 @@
+/* The comparison page itself: plain, so that only the proposals carry a look. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1c1b);--ink:light-dark(#1c1d1b,#eceae4);--soft:light-dark(#5b5d57,#b3b2ab);--rule:light-dark(#d5d5d0,#3c3e3b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 'BIZ UDPGothic','Hiragino Sans',sans-serif;overflow-x:clip}
+.top,.scenes,.option{width:min(1240px,100% - 32px);margin-inline:auto}
+.top{padding:36px 0 8px}
+h1{margin:0;font-size:32px;line-height:1.25}
+.top p{margin:8px 0 0;color:var(--soft)}
+.scenes{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;display:flex;gap:4px;padding:12px 0;background:var(--bg)}
+.scenes button{min-height:44px;padding:0 18px;font:inherit;color:inherit;background:none;border:1px solid var(--rule);cursor:pointer}
+.scenes button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scenes button:focus-visible,.view:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+.option{padding:28px 0 40px}
+.option h2{margin:0 0 4px;font-size:24px;line-height:1.35}
+.option .lead{margin:0 0 14px;max-width:46em}
+.view{overflow-x:auto;background:#090d10}
+.fit{position:relative;overflow:hidden;min-width:720px}
+.board{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;overflow:hidden;background:#090d10}
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 40px;margin:14px 0 0}
+.notes dt{font-weight:700}.notes dd{margin:0;color:var(--soft)}
+@media(max-width:720px){.notes{grid-template-columns:1fr}.scenes button{padding:0 10px;font-size:14px}h1{font-size:28px}}

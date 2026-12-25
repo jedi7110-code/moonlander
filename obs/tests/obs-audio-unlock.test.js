@@ -80,5 +80,5 @@ test('OBS starts enabled, preloads without resuming, and binds page restoration 
   assert.match(main,/bindCabinAudioGestures\(audio/);
   assert.match(main,/addEventListener\('pageshow',visibilityChanged\)/);
   assert.match(main,/pagehide',event=>\{audio\.pause\(true\);if\(!event\.persisted\)\{unbindAudioGestures\(\)/);
-  assert.match(html,/id="obs-sound"[^>]+aria-pressed="true"[^>]*><i data-lucide="volume-2"/);
+  assert.match(html,/id="obs-sound"[^>]+aria-pressed="true"[^>]*><span/);
 });

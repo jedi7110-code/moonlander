@@ -35,23 +35,21 @@ test('the lounge table clears the seat and its props rest on the top without a g
   assert.ok(center.y<bounds('Table cup').max.y-.02);
   table.traverse(mesh=>mesh.geometry?.dispose());material.dispose();
 });
-test('the exterior button uses an outlined mothership instead of a text label',async()=>{
+test('the exterior button is a lettered key of the control panel',async()=>{
   const html=await readFile(new URL('../src/obs.html',import.meta.url),'utf8');
   const button=html.match(/<button\b[^>]*id="obs-exterior"[^>]*>[\s\S]*?<\/button>/)?.[0];
   assert.ok(button);
+  assert.match(button,/class="key"/);assert.match(button,/<span data-ja="船の外" data-en="Outside">船の外<\/span>/);
   assert.match(button,/aria-haspopup="dialog"/);
-  assert.match(button,/aria-label="船体外観" title="船体外観"/);
-  assert.match(button,/<svg\b[^>]*fill="none"[^>]*stroke="currentColor"[^>]*aria-hidden="true"[^>]*focusable="false"/);
-  assert.doesNotMatch(button,/<span|data-ja=|data-lucide=/);
+  assert.match(button,/aria-label="船の外を見る"/);
   const main=await readFile(new URL('../src/obs/main.js',import.meta.url),'utf8');
-  assert.match(main,/const exteriorLabel=words\('船体外観','Ship exterior'\)/);
-  assert.match(main,/\$\('obs-exterior'\)\.title=exteriorLabel/);
+  assert.match(main,/\$\('obs-exterior'\)\.setAttribute\('aria-label',words\('船の外を見る','Outside: ship exterior'\)\)/);
 });
 
 test('the rotating habitat belongs to the mothership, while Barramundi remains the lander',async()=>{
   const habitat=await readFile(new URL('../src/obs.html',import.meta.url),'utf8');
   const lander=await readFile(new URL('../src/index.html',import.meta.url),'utf8');
-  assert.match(habitat,/<h1><img\b[^>]*alt="TARAIRON"[^>]*><\/h1>/);assert.match(habitat,/遠心重力生活区画/);
+  assert.match(habitat,/<h1 class="unseen">TARAIRON<\/h1>/);assert.match(habitat,/遠心重力生活区画/);
   assert.doesNotMatch(habitat,/<h1>BARRAMUNDI<\/h1>/);assert.match(lander,/バラマンディ号/);
   assert.match(lander,/LUNAR LANDING MODULE/);
 });

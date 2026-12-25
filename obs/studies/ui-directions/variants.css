@@ -1,0 +1,101 @@
+/* Every board is drawn at 1600 x 900 and scaled by the page. */
+.board .scene{position:absolute;display:block;object-fit:cover}
+.board svg{display:block}
+
+/* A: a control panel. Painted plate, engraved nameplates, edgewise meters, lamp windows. */
+.a{font-family:'Kosugi Maru','Hiragino Maru Gothic ProN',sans-serif;color:#26251f}
+.a .scene{left:0;top:0;width:1600px;height:770px}
+.a .panel{position:absolute;inset:770px 0 0;padding:14px 26px 0;display:flex;justify-content:space-between;background:linear-gradient(#cfc8b433,#8f887455),url(img/paint.webp) 0 -120px/800px;background-color:#b9b29e;background-blend-mode:multiply;box-shadow:inset 0 3px #ece6d3,inset 0 5px #6f6a5b,inset 0 -6px 12px #4b473a66,0 -10px 18px #000a}
+.a .bolt{position:absolute;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d9d5c8,#77736a 70%);box-shadow:0 1px 2px #0008}
+.a .bolt::after{content:"";position:absolute;inset:5.5px 2px;background:#3b3932;transform:rotate(var(--r))}
+.a .plate{display:block;width:max-content;padding:2px 7px 1px;background:#23231f;color:#efece0;font-size:14px;line-height:17px;border-radius:2px;box-shadow:0 1px #fff6,0 -1px #0006;white-space:nowrap}
+.a .well{background:#12130f;border-radius:4px;box-shadow:inset 0 3px 7px #000,0 1px #fff9,0 -1px #0007}
+.a .views{display:flex;gap:12px}
+.a .map{width:240px;height:102px;padding:3px}.a .map svg{width:100%;height:96px}
+/* Keycaps after an old computer keyboard: tapered sides and a shallow dished top, in the panel's own
+   cream, moulded in milky plastic over a lamp that comes on when the key is pressed. */
+.a .keys{display:flex;gap:2px;padding:4px;background:linear-gradient(#0008,#0002 24%,#0002),#4b4538;border-radius:5px;box-shadow:inset 0 3px 6px #000a,0 1px #fff9,0 -1px #0007}
+.a .key{--drop:0px;position:relative;flex:1;height:46px;padding:2px 5px 7px;border:0;background:none;font:12.5px/1 'Kosugi Maru','Hiragino Maru Gothic ProN',sans-serif;color:#29281f;white-space:nowrap;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transform:translateY(var(--drop));transition:transform .09s}
+.a .key::before,.a .key::after{content:"";position:absolute;inset:0;border-style:solid;border-width:3px 6px 8px;border-radius:4px}
+.a .key::before{border-color:#f1ecdef0 #b5ad97ea #968e78ea #d0c9b5ea;background:#d6cfbcea;background-clip:padding-box;box-shadow:0 2px 3px #0009}
+.a .key::after{border-color:#ffe3a4 #e39a35 #c97a1c #f3b04c;background:#ffcf7a;background-clip:padding-box;box-shadow:0 0 12px 1px #ffb84a8c;opacity:0;transition:opacity .5s ease-out}
+.a .key span{position:relative;z-index:1;display:grid;place-items:center;height:100%;border-radius:4px 4px 50% 50%/4px 4px 2px 2px;isolation:isolate;
+  background:linear-gradient(90deg,#6b634c1f,#0000 22% 78%,#fff5),linear-gradient(#d3ccb9f0,#e2dccbf0 45%,#efeadcf0);box-shadow:inset 0 1px 1px #7d745c59,inset 0 -1px #fffc}
+.a .key span::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;opacity:0;transition:opacity .5s ease-out;background:radial-gradient(ellipse 62% 90% at 50% 55%,#fff6d6,#ffdb8c 55%,#f7b548);box-shadow:inset 0 1px 1px #b56a1259,inset 0 -1px #fff3cf}
+.a .key[aria-pressed=true]{--drop:1px}
+.a .key.down,.a .key:active{--drop:3px}
+.a .key.down::before,.a .key:active::before{box-shadow:0 0 1px #000}
+.a .key:is(.down,:active,[aria-pressed=true])::after,.a .key:is(.down,:active,[aria-pressed=true]) span::before{opacity:1;transition-duration:.05s}
+.a .key:focus-visible{outline:2px solid #fff;outline-offset:1px;z-index:2;border-radius:4px}
+@media(prefers-reduced-motion:reduce){.a .key,.a .key::after,.a .key span::before{transition:none}}
+.a .pair{display:grid;grid-template-columns:79px 79px;height:102px;align-content:start}
+.a .calls{flex-direction:column;width:116px;height:102px}.a .calls .key{flex:none}.a .row{display:flex;gap:2px}
+.a .meters{display:flex;gap:5px}
+.a .meter{width:43px}
+.a .meter .well{width:38px;height:80px;margin:0 auto 4px;padding:4px}
+.a .meter .plate{margin:auto;padding-inline:4px;font-size:11.5px}
+.a .meter i{position:relative;display:block;height:100%;background:repeating-linear-gradient(#0000 0 11px,#3a392f 11px 12.2px) 0 0/11px 100% no-repeat,linear-gradient(#0000 70%,#c8502f 70%) 100% 0/7px 100% no-repeat,#eee9d8}
+.a .meter i::after{content:"";position:absolute;left:0;right:0;bottom:calc(var(--v)*.94%);height:4px;background:#b3321b;box-shadow:0 2px 2px #0005}
+.a .windows{display:grid;gap:3px;padding:5px;width:92px;height:102px}
+.a .windows span{display:grid;place-items:center;font-size:15px;line-height:1;color:#8b8773;background:#35342b;box-shadow:inset 0 0 0 1px #000}
+.a .windows .lit{color:#3a1206;background:radial-gradient(#ffe3b0,#f39a4a)}
+.a .drum{width:38px;height:72px;font:700 36px/72px 'BIZ UDPGothic';text-align:center;color:#f2efe4;background:linear-gradient(#000,#33322c 45%,#33322c 55%,#000);border-radius:3px;box-shadow:inset 0 0 0 3px #12130f,0 1px #fff9}
+.a .clock{display:flex;gap:4px}
+.a .air{display:flex;justify-content:space-between;margin-top:10px}
+.a .right.keys{width:288px;height:102px;display:grid;gap:2px}
+
+/* B: subtitles. Nothing but words, laid over the film. */
+.b{font-family:'Shippori Antique','Hiragino Mincho ProN',serif;color:#f6f3e8}
+.b .scene{inset:0;width:1600px;height:900px}
+.b .t{position:absolute;white-space:nowrap;paint-order:stroke;-webkit-text-stroke:5px #0a0a08;stroke-linejoin:round}
+.b .line{left:0;right:0;text-align:center;font-size:38px;line-height:1.45;-webkit-text-stroke-width:8px}
+.b .menu{bottom:18px;font-size:19px;display:flex;gap:26px}
+.b .menu b{font-weight:400;color:#f3d768}
+.b .logo{position:absolute;left:36px;top:30px;height:46px}
+
+/* C: fanfold printer paper. The ship prints its own record; red pencil marks what matters. */
+.c{font-family:'DotGothic16',monospace;color:#2c2f38}
+.c .scene{left:360px;top:0;width:1240px;height:900px}
+.c .paper{position:absolute;left:0;top:0;width:360px;height:900px;padding:0 34px;background:radial-gradient(circle at 13px 13px,#0a0d0f 5px,#0000 5.6px) 0 0/26px 26px repeat-y,radial-gradient(circle at 13px 13px,#0a0d0f 5px,#0000 5.6px) 100% 0/26px 26px repeat-y,repeating-linear-gradient(#dcdfd0 0 78px,#c6d5bf 78px 156px);box-shadow:4px 0 16px #000b;font-size:17px;line-height:26px}
+.c .paper::before,.c .paper::after{content:"";position:absolute;top:0;bottom:0;border-left:1px dashed #87907f}
+.c .paper::before{left:27px}.c .paper::after{right:27px}
+.c .r{position:relative;height:26px;display:flex;justify-content:space-between;white-space:pre}
+.c .r span{flex:none}
+.c .bar{width:178px;overflow:hidden;letter-spacing:0}
+.c .head{height:52px;display:flex;align-items:center;justify-content:space-between}
+.c .head img{height:36px;filter:brightness(.17)}
+.c .big{font-size:34px}
+.c .mark{position:relative}
+.c .mark svg{position:absolute;left:-9px;top:-5px;width:calc(100% + 18px);height:36px;overflow:visible;fill:none;stroke:#c93a2b;stroke-width:2.6;stroke-linecap:round}
+.c .old{color:#777c78}
+.c .strike{border-bottom:3px solid #c93a2b}
+
+/* D: hull markings. One flat painted band, heavy lettering, solid pictograms. */
+.d{font-family:'BIZ UDPGothic',sans-serif;font-weight:700;color:#22231f;--hull:#c9c2b0;--yellow:#e2c93f;--mint:#8fae9b;--red:#e4573a}
+.d .scene{left:0;top:0;width:1600px;height:796px}
+.d .band{position:absolute;inset:796px 0 0;display:flex;background:var(--hull)}
+.d .band>div{display:flex;align-items:center}
+.d .num{font-family:'Archivo','BIZ UDPGothic';font-stretch:125%;font-weight:800}
+.d .time{width:236px;padding-left:28px;font-size:54px;letter-spacing:-.03em}
+.d .crew{width:344px;display:grid!important;align-content:center;gap:7px;font-size:17px;line-height:1.3}
+.d .crew p{margin:0;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.d .crew svg{width:28px;height:32px}
+.d .crew small{font-size:15px;font-weight:400}
+.d .needs{flex:1;padding-right:14px;align-items:stretch!important}
+.d .need{flex:1;display:grid;align-content:center;justify-items:center;gap:2px;font-size:14px}
+.d .need .num{font-size:27px;line-height:1.1;letter-spacing:-.03em}
+.d .need.low{background:var(--red);color:#fff}
+.d .stock{background:var(--mint);align-items:stretch!important}
+.d .stock button,.d .go button{width:78px;border:0;background:none;color:inherit;font:inherit;font-size:14px;display:grid;align-content:center;justify-items:center;gap:2px;padding:0}
+.d .stock .num{font-size:29px;line-height:1.1}
+.d .stock .off{color:#22231f80}
+.d .go{background:#22231f;color:var(--hull);align-items:stretch!important}
+.d .go button{width:86px;line-height:1.5;gap:5px}
+.d .tools{position:absolute;right:28px;top:24px;display:flex}
+.d .tools span{background:var(--hull);width:50px;height:50px;display:grid;place-items:center}
+.d .tools svg{width:28px;height:32px}
+.d .tools .on{background:var(--yellow);--hull:var(--yellow)}
+.d .tools .gap{width:14px;background:none}
+.d .logo{position:absolute;left:28px;top:24px;height:46px}
+.d .alarm{position:absolute;left:0;right:0;top:752px;height:44px;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(135deg,var(--red) 0 44px,#efeadd 44px 88px)}
+.d .alarm b{padding:0 26px;height:44px;line-height:44px;background:#efeadd;font-size:21px}

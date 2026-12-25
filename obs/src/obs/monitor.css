@@ -1,0 +1,33 @@
+/* What the monitor itself shows over the picture. The painted panel is for the things a hand works;
+   these belong to the screen, so they keep the screen's own look. */
+#observation{--over:18px}
+/* The view keys stand over the panel's edge: messages move up to stay clear of them. */
+#observation:has(#character-view-controls:not([hidden])){--over:calc(82*var(--u))}
+/* Messages: the landing briefing's black screen and glowing green type (../../../style.css, .briefing-screen). */
+.dialogue{position:absolute;z-index:5;bottom:var(--over);left:max(28px,env(safe-area-inset-left));display:flex;align-items:flex-start;gap:10px;width:min(560px,calc(100% - 56px));padding:16px 12px 18px 22px;background:#000;box-shadow:0 8px 28px #000a;color:#c8ffd8;font:300 16px/1.55 "Courier New",Menlo,"Zen Kaku Gothic New",monospace;text-shadow:0 0 2px #c8ffd88c,0 0 5px #88ffaa61,0 0 9px #88ffaa40}
+.dialogue-screen{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#dialogue-rest{visibility:hidden}
+.dialogue-screen i{display:none;font-style:normal}
+.typing .dialogue-screen i{display:inline-block;width:0;white-space:nowrap}
+.typing .dialogue-screen i::before{content:"▌";animation:message-cursor .6s steps(2,end) infinite}
+@keyframes message-cursor{0%,49%{opacity:1}50%,100%{opacity:0}}
+#dismiss-dialogue{min-width:44px;min-height:44px;margin:-10px -2px -10px 0;padding:0;border:0;background:none;font:inherit;text-shadow:inherit;white-space:nowrap}
+#dismiss-dialogue:hover{color:#fff}
+.notice{position:absolute;z-index:4;left:max(28px,env(safe-area-inset-left));bottom:var(--over);margin:0;padding:4px 6px;font:400 12px var(--mono);background:#090d0fd9;color:#b7c4b8;pointer-events:none}
+.station-status{position:absolute;z-index:4;top:max(18px,env(safe-area-inset-top));left:max(28px,env(safe-area-inset-left));display:flex;align-items:center;gap:10px;max-width:calc(100% - 56px);padding:9px 12px;background:#0b1012ed;border-left:2px solid var(--signal-color);color:#eef3ee;font-size:12px;pointer-events:none;line-height:1.4}
+.station-status strong{font-weight:500}.station-status>span:last-child{color:var(--signal-color)}
+.signal-lamp{width:6px;height:6px;flex-shrink:0;background:var(--signal-color);border-radius:50%}
+.call-alert{position:absolute;z-index:4;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:90%}
+.call-alert button{padding:12px 16px;display:flex;gap:12px;align-items:center;background:#291d12ee;color:#f1d3a4;border-color:#d7ad62;font-size:12px}
+.call-alert button:hover{background:#291d12ee;border-color:#d7ad62}
+.station-status:not([hidden])~.call-alert:not(#lounge-game-prompt){top:calc(max(18px,env(safe-area-inset-top)) + 46px)}
+#lounge-game-prompt{top:auto;max-width:calc(100% - 24px);transform:translate(-50%,-100%)}
+#lounge-game-prompt button{min-height:28px;padding:5px 9px;gap:6px;font-size:11px;line-height:16px;white-space:nowrap}
+#lounge-game-prompt button svg{width:12px;height:12px}
+@media(max-width:760px){
+  #observation{--over:10px}#observation:has(#character-view-controls:not([hidden])){--over:78px}
+  .dialogue{left:12px;width:calc(100% - 24px);padding:12px 6px 14px 16px;font-size:14px}
+  .notice,.station-status{left:12px}.station-status{max-width:calc(100% - 24px);font-size:11px;padding:8px 10px;gap:8px}
+  .call-alert button{padding:9px 11px}
+}
+@media(max-height:560px) and (min-width:560px){#observation:has(#character-view-controls:not([hidden])){--over:72px}}
