@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {box,ball,cylinder,pipe,rod} from './materials.js';
 import {CABIN_AISLE,DECK} from './layout.js';
 import {CABIN_LIGHT_COLOR,CABIN_WARM_LIGHT_COLOR,CABIN_DECK_LIGHT} from './lighting.js';
+import {cableDrop,furniture,furnitureReady} from './furniture.js';
 
 const WORK_LIGHTS=[[-10.3,29],[-7.35,18],[-4.4,25],[-1.65,16],[1.75,16],[4.3,32],[7.6,18],[10.9,27]];
 const LOUNGE_LIGHTS=[6.25,8.65];
@@ -27,7 +28,7 @@ function bentServicePipeGeometry(elbow,upright){
   path.getTangentAt=(t,target)=>t<=.25?elbow.getTangent(t*4,target):upright.getTangent((t-.25)/.75,target);
   return new THREE.TubeGeometry(path,16,.022,6,false);
 }
-function rearWallPipeRun(m,direction){
+export function rearWallPipeRun(m,direction){
   if(!rearPipeGeometries.has(direction)){
     const elbow=new THREE.CubicBezierCurve3(
       new THREE.Vector3(0,.18,-.18),new THREE.Vector3(0,.18,-.055),
@@ -205,7 +206,7 @@ function liftingHook(root,m,attachment){
 }
 
 function hoist(root,m,x,y){
-  const z=2.86;
+  const z=2.86,baked=furniture('hoist',{x,y,z});if(baked){root.add(baked);return;}
   box(root,m.dark,x,y+2.91,z,.74,.13,.43,.03);
   for(const dx of [-.25,.25]){const wheel=cylinder(root,m.metal,x+dx,y+2.96,z,.11,.20,.11,12);wheel.rotation.x=Math.PI/2;}
   const housing=box(root,m.hoistSafetyPaint,x,y+2.62,z,.43,.43,.28,.06);
@@ -313,8 +314,11 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false,
     }
     for(const h of [.49,1.69,2.47])box(root,m.metal,x+direction*.093,y+h,.8,.276,.08,.12);
   }
+  const baked=furnitureReady('cableDrop');
   for(const spec of REAR_WALL_PIPE_RUNS){
     if(spec.deck!==level)continue;
+    // (the baked leads start at a box on the wall and end in its cable duct)
+    if(baked){root.add(cableDrop(spec.x,y,spec.z<-1.7));continue;}
     const run=rearWallPipeRun(m,spec.direction);run.name=`Rear wall pipe bundle / ${spec.label}`;
     run.position.set(spec.x,y,spec.z);root.add(run);
   }
@@ -325,7 +329,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false,
     cableRun(root,m,x-.60,x+.62,y+2.52,-1.19,2,.12);
   }
   // Exposed services in the formerly bare wall bays; never in the ladder well.
-  for(const [x,width] of (level===DECK.HABITATION?[[3.0,.7]]:[])){
+  for(const [x,width] of (level===DECK.HABITATION&&!baked?[[3.0,.7]]:[])){
     box(root,m.dark,x,y+1.95,-1.40,width,.64,.18,.035);
     for(let i=0;i<3;i++){
       const yy=y+1.72+i*.21;
@@ -351,7 +355,7 @@ export function addIndustrialDeck(root,m,y,level,{floorDetails=true,frame=false,
       box(root,m.wetFloor,x,y+.024,1.49,width,.009,1.87,.003);
       for(let i=0;i<19;i++)box(root,m.dark,x-width/2+i*width/19,y+.032,1.49,.021,.014,1.85);
     }
-    for(const x of [4.66,6.58]){
+    if(!baked)for(const x of [4.66,6.58]){
       pipe(root,m.pipeSteel,[[x,y+.18,-.79],[x,y+.25,-.52],[x,y+2.55,-.52],[x-.32,y+2.70,-.65]],.088);
       for(const h of [.44,1.63,2.35]){
         const collar=cylinder(root,m.brass,x,y+h,-.52,.12,.07,.12,16);

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import {box,cylinder,rod,label} from './materials.js';
 import {BIKE,pedalPosition} from './gym-pose.js';
+import {furniture} from './furniture.js';
 export {BIKE,GYM_LEFT_SIDE,pedalPosition,cyclingFootPosition,hingeAngles,armHingeAngles,applyCyclingPose,applyGymVisitPose} from './gym-pose.js';
 
 export function createGym(m,x){
   const root=new THREE.Group();root.name='Ship gym';root.position.set(x,0,BIKE.depth);root.rotation.y=Math.PI/2;
+  const frame=furniture('bikeFrame');if(frame)return bakedGym(root,frame);
   box(root,m.rubber,0,.019,.28,1.12,.035,1.86,.02);
   for(const z of [-.26,.91]){
     rod(root,m.metal,[-.42,.095,z],[.42,.095,z],.04);
@@ -40,6 +42,17 @@ export function createGym(m,x){
     box(pedal,m.black,0,0,0,.16,.035,.19,.009);
     for(const x of [-.055,.055])rod(pedal,m.metal,[x,.025,-.08],[x,.025,.08],.006);
     cranks.push({arm,pedal,side});
+  }
+  const gym={root,cranks,flywheel};animateGym(gym,0);return gym;
+}
+
+// The same machine with its shapes baked in: frame, flywheel, and one crank and pedal that serve both sides.
+function bakedGym(root,frame){
+  const flywheel=new THREE.Group(),cranks=[];flywheel.position.set(0,.38,.66);flywheel.add(furniture('bikeWheel'));root.add(frame,flywheel);
+  for(const side of [-1,1]){
+    const arm=new THREE.Group(),pedal=new THREE.Group(),lever=furniture('bikeCrank'),plate=furniture('bikePedal');
+    lever.scale.x=plate.scale.x=side;arm.position.set(0,BIKE.crankY,BIKE.crankZ);pedal.position.set(side*.14,0,BIKE.radius);
+    pedal.add(plate);arm.add(lever,pedal);root.add(arm);cranks.push({arm,pedal,side});
   }
   const gym={root,cranks,flywheel};animateGym(gym,0);return gym;
 }

@@ -28,7 +28,7 @@ test('the order must be transmitted at the console before delivery begins',()=>{
   const {care,brain,actor,advance}=crew({floor:getStation('console').floor,x:354});care.take('food');
   assert.equal(brain.requestSupplies(),true);assert.equal(brain.requestSupplies(),false);
   assert.equal(care.phase,'queued');care.update(500);assert.equal(care.phase,'queued');
-  advance(1.1);assert.equal(actor.x,300);assert.equal(care.phase,'transmitting');assert.equal(currentAction(brain),'console');
+  advance(1.1);assert.equal(actor.x,getStation('console').x);assert.equal(care.phase,'transmitting');assert.equal(currentAction(brain),'console');
   advance(3);assert.equal(care.phase,'inbound');assert.equal(care.supplies.food,2);
 });
 test('a bulk shipment replenishes once, only after landing',()=>{
@@ -47,7 +47,7 @@ test('depleted reserves including cat food trigger one autonomous console order'
   }
 });
 test('retargeting cancels an unsent order but not a dispatched shipment',()=>{
-  const {care,brain,advance}=crew({floor:getStation('console').floor,x:300});care.take('food');brain.requestSupplies();advance(.1);
+  const {care,brain,advance}=crew({floor:getStation('console').floor,x:getStation('console').x});care.take('food');brain.requestSupplies();advance(.1);
   assert.equal(care.phase,'transmitting');brain._go(getStation('bunk'));assert.equal(care.phase,'idle');
   brain.requestSupplies();advance(3.5);assert.equal(care.phase,'inbound');brain._go(getStation('galley'));
   assert.equal(care.phase,'inbound');advance(15);assert.equal(care.lastDelivery,2);

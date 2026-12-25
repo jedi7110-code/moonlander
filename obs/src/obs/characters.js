@@ -28,7 +28,7 @@ import {applyLoungeExit,applyLoungeEntry,loungeExitPose,loungeExitPoseAge,lounge
 import {applySeatedLegSpread,applyThighHands} from './seated-pose.js';
 import {attachMiloSpine,updateMiloSpine} from './milo-spine.js';
 import {attachMiloNeck,setMiloNeckProtraction,updateMiloNeck} from './milo-neck.js';
-import {LOUNGE_SEAT} from './layout.js';
+import {CONSOLE_DESK,CONSOLE_SEAT,LOUNGE_SEAT} from './layout.js';
 import {attachMiloBodySteps,invalidateMiloSkinBounds,miloBackPrint} from './milo-body.js';
 import {dressMilo} from './milo-clothes.js';
 import {attachMiloElbow} from './milo-elbow.js';
@@ -177,7 +177,7 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   const seated=['lounge','console'].includes(action)&&!moving;
   const dining=['galley','hydro'].includes(action)&&!moving;
   const calling=callingTime!==null&&!moving&&!action;
-  const desired=bathroom?root.userData.bathroomStartYaw+angleDelta(root.userData.bathroomStartYaw,bathroom.yaw??0)*(bathroom.turn??1):dining||climbing||calling?Math.PI:walking||waiting?walkYaw??(facing||1)*Math.PI/2:['eva','plant'].includes(action)?Math.PI:['airlock','innerHatch'].includes(action)?Math.PI/2:action==='console'?Math.PI*.84:action ? .15 : root.rotation.y;
+  const desired=bathroom?root.userData.bathroomStartYaw+angleDelta(root.userData.bathroomStartYaw,bathroom.yaw??0)*(bathroom.turn??1):dining||climbing||calling?Math.PI:walking||waiting?walkYaw??(facing||1)*Math.PI/2:['eva','plant'].includes(action)?Math.PI:['airlock','innerHatch'].includes(action)?Math.PI/2:action==='console'?CONSOLE_SEAT.yaw:action ? .15 : root.rotation.y;
   const authored=hatchRepair||(smokingVisit&&!smokingVisit.seated)||bathroom||bunkVisit||gymVisit||loungeEntry||loungeExit||(action==='medical'&&!moving)||reclineExit||(action==='bunk'&&!moving);
   if(authored){delete root.userData.headingTurn;delete root.userData.standingTurn;}
   else if(walking&&Number.isFinite(walkYaw)){
@@ -225,6 +225,7 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   if(stepping)poseMiloGait(root,stepping,{breath});
   if(!dining&&!bathroom)applyCurrentMiloTurn(root,{upperBody:!calling});
   if(seated&&action==='lounge'&&!leisure)applyDeskHands(root);
+  if(seated&&action==='console')applyDeskHands(root,CONSOLE_DESK.keys,CONSOLE_DESK.reach);
   applyCallingPose(root,calling?callingTime:null,dt);
   if(seated&&action==='lounge'&&leisure)applyLeisurePose(root,leisure,actionTime,actionDuration,catReady);
   if(seated&&action==='lounge'&&leisure&&loungeDocks)applyLoungeHandling(root,leisure,actionTime,{docks:loungeDocks,stow:loungeStow,entering:Boolean(loungeEntry)});

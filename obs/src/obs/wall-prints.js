@@ -56,8 +56,8 @@ export function applyWallPrintSurface(material,prints){
   material.customProgramCacheKey=()=>`${cacheKey}/bunk-prints-v2/${prints.length}`;
 }
 
-// On the baked wall a print is a sheet of paper of its own, a hair off the plate.
-const BAKED_WALL='Cabin plate / wall';
+// On a baked wall or locker door a print is a sheet of paper of its own, a hair off the plate.
+const BAKED_WALL=/^Cabin plate \/ (wall|locker)/;
 function hangSheet(root,point,width,height,angle,name){
   const material=new MeshStandardMaterial({name:`Wall print / ${name}`,color:0xc9c6bd,roughness:.8,metalness:0,transparent:true,alphaTest:.5});
   material.userData.castShadow=false;material.userData.cabinNoOutline=true;
@@ -80,9 +80,9 @@ export function finishWallPrints(root,m,floor){
   for(const {x,height,width,angle,file,aspect,map:artwork,floor:printFloor=floor} of prints){
     const ray=new Raycaster(new Vector3(x,printFloor+height,0),new Vector3(0,0,-1));
     const hit=ray.intersectObject(root,true).find(({object,face})=>
-      (object.material===m.enamel||object.name.startsWith(BAKED_WALL))&&face.normal.z>.999);
+      (object.material===m.enamel||BAKED_WALL.test(object.name))&&face.normal.z>.999);
     if(!hit)continue;
-    const sheet=hit.object.name.startsWith(BAKED_WALL)?hangSheet(root,hit.point,width,width*aspect,angle,file??'cargo caution'):null;
+    const sheet=BAKED_WALL.test(hit.object.name)?hangSheet(root,hit.point,width,width*aspect,angle,file??'cargo caution'):null;
     const size=new Vector2(width,width*aspect);
     const map=artwork??new TextureLoader().load(`${base}assets/obs/${file}`,texture=>{
       size.y=width*texture.image.height/texture.image.width;

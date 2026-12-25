@@ -3,18 +3,19 @@ import {CABIN_LIGHT_COLOR,LADDER_LIGHT_LAYOUT} from './lighting.js';
 import {createDiningProps} from './dining.js';
 import {box,ball,cylinder,pipe,rod,label,batchStaticSteps} from './materials.js';
 import {createGym} from './gym.js';
-import {DECK,FLOORS,CABIN_FLOOR_Y,GYM,PLANT,CAT_PORT,CAT_BOWL,STATIONS,getStation,LOUNGE_SEAT,LOUNGE_TABLE,CABIN_AISLE,HYDRO_TRAY,ASHTRAY} from './layout.js';
+import {CONSOLE_DESK,DECK,FLOORS,CABIN_FLOOR_Y,GYM,PLANT,CAT_PORT,CAT_BOWL,STATIONS,getStation,LOUNGE_SEAT,LOUNGE_TABLE,CABIN_AISLE,HYDRO_TRAY,ASHTRAY} from './layout.js';
 import {createPlantRack} from './plants.js';
 import {catPort} from './cat-ports.js';
 import {createEVABaySteps} from './eva.js';
 import {createMedicalBay,MED_BED} from './medical.js';
 import {createBunk} from './bunk.js';
-import {industrialMaterials,addIndustrialDeck,addWorkLights} from './industrial.js';
+import {industrialMaterials,addIndustrialDeck,addWorkLights,rearWallPipeRun} from './industrial.js';
 import {createStairTowerGroup,openStairTowerWall,createRightStairTowerGroup,openRightStairTowerWall} from './stair-tower.js';
 import {loadStairTowerBody} from './stair-tower-body.js';
 import {createDeckFrame,deckFrameReady,loadDeckFrame,CUTAWAY} from './deck-frame.js';
 import {cabinShellReady,createCabinWalls,loadCabinShell} from './cabin-shell.js';
 import {createLoungeConsole,loadRoomPlates,LOUNGE_CONSOLE} from './room-plates.js';
+import {furniture,furnitureReady,partsCase,pilotDesk,washDoor} from './furniture.js';
 import {createEVAReadyRoom} from './eva-ready-room.js';
 import {BULKHEAD_GATE,gateWall,createBulkheadGate} from './bulkhead-gate.js';
 import {addCabinDressingSteps} from './cabin-dressing.js';
@@ -142,6 +143,11 @@ function gauge(parent,m,x,y,z,r=.09) {
   rod(parent,m.black,[x,y,z+.045],[x+r*.47,y+r*.38,z+.045],.007);
 }
 function consoleUnit(parent,m,controls,screens,x,y,w=1.7,seed=0) {
+  const desk=pilotDesk(x,y,seed);
+  if(desk){
+    parent.add(desk);screens.add(parent,x-.1,y+1.73,-.45,w*.64,.61,seed);
+    addConsoleControls(parent,controls,{x,y,width:w,seed,plates:CONSOLE_DESK.plates});return;
+  }
   box(parent,m.dark,x,y+.58,-.30,w,1.15,1.15,.08);
   box(parent,m.enamel,x,y+.54,.3,w-.10,.90,.09,.03);
   grille(parent,m,x,y+.46,.36,w*.66,.3);
@@ -249,13 +255,17 @@ export function createBathroom(parent,animated,m,x,y,type) {
   }
   const door=new THREE.Group();door.position.set(x-.735,y,-1.72);animated.add(door);
   door.name=`Pocket ${type} shutter`;
-  panel(door,m,.735,1.3,0,1.47,2.46,m.white);
-  box(door,m.black,1.295,1.17,.14,.06,.30,.05,.012);
-  label(door,type==='shower'?'SHOWER':'WC',.735,2.12,.20,.94,.18,{size:65});
-  const lamp=ball(door,m.green,1.285,1.62,.16,.026,.026,.016);lamp.name=type+'Lamp';
-  grille(door,m,.735,.36,.15,1.08,.27);
+  const leaf=washDoor(type),frame=furniture('washFrame',{x,y});
+  if(leaf)door.add(leaf);
+  else{
+    panel(door,m,.735,1.3,0,1.47,2.46,m.white);
+    box(door,m.black,1.295,1.17,.14,.06,.30,.05,.012);
+    label(door,type==='shower'?'SHOWER':'WC',.735,2.12,.20,.94,.18,{size:65});
+    grille(door,m,.735,.36,.15,1.08,.27);
+  }
+  const lamp=leaf?ball(door,m.green,1.285,1.638,.095,.021,.021,.012):ball(door,m.green,1.285,1.62,.16,.026,.026,.016);lamp.name=type+'Lamp';
   configurePocketShutter(door,{left:x-.77,right:x+.77,travel:1.63});
-  addPocketShutterFrame(parent,m,x,y,-1.53,{name:type});
+  if(frame)parent.add(frame);else addPocketShutterFrame(parent,m,x,y,-1.53,{name:type});
   const ceilingLight=createBathroomCeilingLight(m,x,y,type);parent.add(ceilingLight.housing);animated.add(ceilingLight.root);
   return{door,lamp,ceilingLight};
 }
@@ -265,6 +275,15 @@ function hatch(parent,animated,m,x,y) {
   for(const h of [.15,2.17])box(parent,m.metal,x,y+h,-2.51,1.80,.10,1.68);
   const door=new THREE.Group();door.position.set(x-.85,y,-1.67);animated.add(door);
   door.name='Pocket supply shutter';
+  const baked=furniture('supplyHatch');
+  if(baked){
+    // Coaming, header and the lifting table in front of it stand in the cabin's own measures; the leaf slides.
+    parent.add(baked);door.add(furniture('supplyDoor'));
+    configurePocketShutter(door,{left:x-.89,right:x+.89,travel:HATCH_TRAVEL});
+    const lamp=new THREE.MeshBasicMaterial({color:0x4b6658,toneMapped:false});
+    box(animated,lamp,x,y+2.192,-1.398,.622,.044,.010);
+    return{door,lamp};
+  }
   const paint=m.enamel.clone();paint.name='Industrial / oxblood supply hatch';
   paint.color.setHex(0x793537);paint.roughness=.72;paint.metalness=.24;
   box(door,paint,.85,1.15,0,1.7,1.92,.10,.10).name='Oxblood supply hatch leaf';
@@ -289,6 +308,7 @@ function hatch(parent,animated,m,x,y) {
   return{door,lamp};
 }
 function engine(parent,m,x,y) {
+  const baked=furniture('coolant');if(baked){parent.add(baked);return;}
   box(parent,m.dark,x,y+.18,-.2,2.15,.24,1.56,.03);
   const tank=cylinder(parent,m.metal,x,y+1.24,-.35,.52,1.90,.52,32);
   ball(parent,m.dark,x,y+2.16,-.35,.53,.18,.53);ball(parent,m.dark,x,y+.29,-.35,.53,.18,.53);
@@ -305,14 +325,18 @@ export function createDiningStation(m,action){
   root.name=action==='hydro'?'Drinking water station':'Kitchen station';
   const stationX=positionX(getStation(action).x),docks=createDiningProps(propsRoot,m);
   if(action==='hydro'){
-    cupboard(root,m,stationX,0,-1.03,1.25,2.35);
-    box(root,m.dark,stationX,1.42,-.64,.66,.61,.13,.025);label(root,'H2O / 21°C',stationX,1.62,-.56,.54,.13,{fg:'#a2d9c7',size:50});
-    for(const x of [stationX-.15,stationX+.15]){cylinder(root,m.metal,x,1.26,-.47,.034,.10);ball(root,x<stationX?m.teal:m.red,x,1.26,-.40,.025,.025,.025);}
-    box(root,m.metal,stationX,1.05,HYDRO_TRAY.z,.74,.04,HYDRO_TRAY.depth).name='Shallow cup tray';
+    const baked=furniture('waterStation');
+    if(baked)root.add(baked);
+    else{
+      cupboard(root,m,stationX,0,-1.03,1.25,2.35);
+      box(root,m.dark,stationX,1.42,-.64,.66,.61,.13,.025);label(root,'H2O / 21°C',stationX,1.62,-.56,.54,.13,{fg:'#a2d9c7',size:50});
+      for(const x of [stationX-.15,stationX+.15]){cylinder(root,m.metal,x,1.26,-.47,.034,.10);ball(root,x<stationX?m.teal:m.red,x,1.26,-.40,.025,.025,.025);}
+      box(root,m.metal,stationX,1.05,HYDRO_TRAY.z,.74,.04,HYDRO_TRAY.depth).name='Shallow cup tray';
+    }
     docks.mug.position.set(stationX-.17,1.134,HYDRO_TRAY.cupZ);docks.mug.rotation.y=Math.PI;docks.mug.visible=true;
   }else{
-    root.add(createGalley(m,{cookware:false}));
-    cylinder(root,m.white,-11.50,1.13,-.02,.055,.18,.065);
+    root.add(furniture('galley',{x:GALLEY.x})??createGalley(m,{cookware:false}));
+    if(!furnitureReady('galley'))cylinder(root,m.white,-11.50,1.13,-.02,.055,.18,.065);
     docks.bowl.position.set(stationX+.095,1.077,.10);docks.bowl.rotation.y=Math.PI;docks.bowl.visible=true;
     docks.spoon.position.set(stationX-.17,1.039,.10);docks.spoon.visible=true;docks.bite.visible=false;
   }
@@ -417,13 +441,14 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const habitation=FLOOR_Y[DECK.HABITATION],operations=FLOOR_Y[DECK.OPERATIONS];
   const bathrooms={shower:createBathroom(staticRoot,animated,m,positionX(240),habitation,'shower'),toilet:createBathroom(staticRoot,animated,m,positionX(380),habitation,'toilet')};
   const bunk=createBunk(m);bunk.root.position.set(positionX(510),habitation,0);animated.add(bunk.root);
-  cupboard(staticRoot,m,2.1,habitation,-1.14,1.54,2.31);
+  for(const [name,...measures]of [['lockerHab',2.1,habitation,-1.14,1.54,2.31],['lockerLounge',11.55,habitation,-1.11,1.35,2.35]]){
+    const baked=furniture(name);if(baked)staticRoot.add(baked);else cupboard(staticRoot,m,...measures);
+  }
   yield;
   const lounge=createLounge(m);lounge.position.y=habitation;staticRoot.add(lounge);
   const loungeBounds=new THREE.Box3().setFromObject(lounge).expandByScalar(.06);
   const loungeProps=lounge.userData.loungeProps;
   staticRoot.updateMatrixWorld(true);for(const prop of Object.values(loungeProps))animated.attach(prop);
-  cupboard(staticRoot,m,11.55,habitation,-1.11,1.35,2.35);
   const consoleScreens=new ConsoleScreens(),loungeConsole=createLoungeConsole(m,consoleScreens,habitation);
   if(loungeConsole)staticRoot.add(loungeConsole);
   else panel(staticRoot,m,LOUNGE_CONSOLE.x,habitation+1.5,-1.38,1.37,1.26,m.white);
@@ -456,8 +481,9 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const gym=createGym(m,positionX(GYM.x));animated.add(gym.root);
   const gymServiceX=1.90;
   const gymWeightsX=gymServiceX+(2.61*.48-.57)/2;
-  panel(staticRoot,m,gymWeightsX,.97,-1.36,.57,.93,m.dark).name='Gym dumbbell wall plate';
-  for(let i=0;i<3;i++){
+  const weights=furniture('weights');
+  if(weights)staticRoot.add(weights);else panel(staticRoot,m,gymWeightsX,.97,-1.36,.57,.93,m.dark).name='Gym dumbbell wall plate';
+  for(let i=0;i<3&&!weights;i++){
     const y=.69+i*.28,x=gymWeightsX;
     for(const side of [-1,1])rod(staticRoot,m.metal,[x+side*.1,y-.045,-1.28],[x+side*.1,y-.045,-1.08],.019);
     rod(staticRoot,m.metal,[x-.16,y,-1.1],[x+.16,y,-1.1],.024).name='Gym dumbbell grip';
@@ -512,9 +538,9 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
     {name:'Ashtray service parts / rack',variant:'rack',x:ASHTRAY.x,floor:DECK.HABITATION,scale:.48,height:1.91},
     {name:'Lounge service parts / rack',variant:'rack',x:6.37,floor:DECK.HABITATION,scale:.48,height:1.60,z:-1.52,heightScale:.36},
   ]){
-    const panel=createServicePartsPanel(m,variant);
-    panel.name=name;panel.position.set(x,FLOOR_Y[floor]+height,z);
-    panel.scale.set(scale,heightScale,scale);staticRoot.add(panel);
+    let panel=partsCase(variant,x,FLOOR_Y[floor]+height);
+    if(!panel){panel=createServicePartsPanel(m,variant);panel.position.set(x,FLOOR_Y[floor]+height,z);panel.scale.set(scale,heightScale,scale);}
+    panel.name=name;staticRoot.add(panel);
   }
   yield;
   const gateFinish=finishGateFrames(staticRoot,REAR_ROOM_GATES);
@@ -562,7 +588,8 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   animated.attach(loungeTable);
   const staticMesh=mergeStatic?(yield* batchStaticSteps(staticRoot,{xrLOD:true})):staticRoot;
   staticMesh.userData.cutaway=[];staticMesh.traverse(part=>{if(part.isMesh&&part.userData.region===CUTAWAY)staticMesh.userData.cutaway.push(part);});
-  const pipes=staticRoot.getObjectByName('Rear wall pipe bundle / 運動区画と機関部の間').clone();pipes.position.set(0,0,0);
+  // (the window wall in first person keeps its own plain bundle)
+  const pipes=staticRoot.getObjectByName('Rear wall pipe bundle / 運動区画と機関部の間')?.clone()??rearWallPipeRun(m,1);pipes.position.set(0,0,0);
   staticMesh.userData.viewingWallFixtures={...dressing.userData.viewingWallFixtures,pipes};
   // The character view's window wall continues across the stair tower.
   staticMesh.userData.stairTower=stairTower;staticMesh.userData.rightStairTower=stairTower;staticMesh.userData.readyRoom=stairTower;

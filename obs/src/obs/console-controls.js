@@ -86,9 +86,10 @@ function meter(parent,m,x,y,seed=0){
   legend(parent,m,seed%2?11:10,x,y-.022,.037,.008,.045);
 }
 
-export function addConsoleControls(parent,m,{x,y,width=1.56,seed=0}){
+// `plates`: height and depth of the middle of the switch plates on the desk.
+export function addConsoleControls(parent,m,{x,y,width=1.56,seed=0,plates={y:1.245,z:-.102}}){
   const root=new THREE.Group();root.name='Dense flight console controls';root.position.set(x,y,0);root.scale.x=width/1.56;parent.add(root);
-  const desk=new THREE.Group();desk.name='Console desktop controls';desk.position.set(0,1.245,-.102);desk.rotation.x=-Math.PI/2;root.add(desk);
+  const desk=new THREE.Group();desk.name='Console desktop controls';desk.position.set(0,plates.y,plates.z);desk.rotation.x=-Math.PI/2;root.add(desk);
   const power=plate(desk,m,-.493,0,.425,.55,0);
   for(let col=0;col<3;col++)knob(power,m,-.126+col*.126,.107,(col-1)*.8+seed*.15);
   legend(power,m,3,0,.015,.29,.014);

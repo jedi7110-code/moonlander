@@ -1,6 +1,6 @@
 """Shapes to public/assets/obs/rooms/rooms.bin, inside Blender. --shade also bakes how closed-in every point is (Cycles).
 
-  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python studies/rooms/build/build.py -- WORK [--shade | --check]
+  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python studies/rooms/build/build.py -- WORK [--shade | --check] [--from=seats,kitchen  (check these files only)]
 """
 import os
 import sys
@@ -25,11 +25,13 @@ if __name__ == '__main__':
                 turned.append((self.name, finish, len(shape[1])))
             return plain(self, shape, finish, at, *more, **kw)
         kit.Body.add = watched
-    bodies = rooms.bodies()
+    some = next((a[7:].split(',') for a in args if a.startswith('--from=')), None)
+    bodies = rooms.bodies(some or rooms.MODULES)
+    assert not some or '--check' in args, 'the file needs every piece'
     print('shaped', round(time.time() - t0, 1), 's', {b.name: b.triangles() for b in bodies}, flush=True)
     if '--check' in args:
         import joints
-        parts, report = joints.loose([(b, np.eye(4)) for b in [rooms.standins(), *bodies]], .004)
+        parts, report = joints.loose([(rooms.standins(), np.eye(4)), *rooms.placed(bodies)], .004)
         print('inside out:', len(turned), turned[:10], f'\n{parts} parts, {len(report)} not joined')
         for n, name, lo, hi, near in report[:30]:
             print('   ', n, 'part(s)', name, lo, hi, 'nearest', near)
@@ -37,7 +39,7 @@ if __name__ == '__main__':
     kept = os.path.join(work, 'rooms-shade.npz')
     if '--shade' in args:
         import shade
-        shades = {name: value ** .62 for name, value in shade.bake(bodies, rooms).items()}
+        shades = {name: rooms.shaded(name, value) for name, value in shade.bake([*bodies, rooms.surroundings()], rooms).items()}
         np.savez(kept, **shades)
     else:
         old = np.load(kept) if os.path.exists(kept) else {}

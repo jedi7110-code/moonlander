@@ -5,6 +5,7 @@ import {applyBedTransferPose} from './bed-pose.js';
 import {turnHand} from './arm-limits.js';
 import {createMedicalRig,animateMedicalRig} from './medical-rig.js';
 import {BED_ENTRY_SECONDS,bedEntryMotion} from './bed-entry.js';
+import {furniture} from './furniture.js';
 
 export const MED_BED={x:(MEDICAL.x-700)*.022,depth:-.22,top:.62,examTop:.86,length:2.78,width:1.06,transition:5.05+BED_ENTRY_SECONDS+2};
 export const MED_TRANSFER={walkDepth:.78,standingDepth:.78,seatDepth:.22};
@@ -51,22 +52,24 @@ export function medicalReadings(needs,health=null){
     advice:needs.thirst<35?'water':needs.energy<35?'rest':'routine'};
 }
 
-function monitor(parent,m,x,y){
-  box(parent,m.dark,x,y,-1.00,1.65,1.05,.44,.06);
-  box(parent,m.enamel,x,y,-.757,1.55,.95,.065,.025);
-  box(parent,m.rubber,x-.12,y+.06,-.71,1.24,.72,.055,.026);
+function monitor(parent,m,x,y,housed=false){
+  if(!housed){
+    box(parent,m.dark,x,y,-1.00,1.65,1.05,.44,.06);
+    box(parent,m.enamel,x,y,-.757,1.55,.95,.065,.025);
+    box(parent,m.rubber,x-.12,y+.06,-.71,1.24,.72,.055,.026);
+    for(let i=0;i<3;i++)cylinder(parent,m.black,x+.65,y+.25-i*.22,-.68,.047,.045,.047,16).rotation.x=Math.PI/2;
+    for(let i=0;i<4;i++)box(parent,i===3?m.teal:m.dark,x-.52+i*.26,y-.37,-.699,.17,.065,.026,.008);
+  }
   const canvas=document.createElement('canvas');canvas.width=600;canvas.height=330;
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   const face=new THREE.Mesh(new THREE.PlaneGeometry(1.16,.65),new THREE.MeshBasicMaterial({name:'Medical / powered diagnostic display',map:texture,toneMapped:false,
     userData:{cabinAlwaysPowered:true}}));
   face.position.set(x-.12,y+.06,-.675);parent.add(face);
-  for(let i=0;i<3;i++)cylinder(parent,m.black,x+.65,y+.25-i*.22,-.68,.047,.045,.047,16).rotation.x=Math.PI/2;
-  for(let i=0;i<4;i++)box(parent,i===3?m.teal:m.dark,x-.52+i*.26,y-.37,-.699,.17,.065,.026,.008);
   return{texture,canvas,frame:null};
 }
 
-export function createMedicalBay(m,y){
-  const root=new THREE.Group();root.name='Medical bay';const {x,depth,top,length,width}=MED_BED;
+// The fixed wall with its cabinet, plain: stands in when the baked shapes cannot be loaded.
+function plainWall(root,m,y){
   box(root,m.enamel,4.15,y+1.40,-1.49,5.04,2.65,.10,.035);
   box(root,m.teal,4.15,y+2.45,-1.425,5.02,.075,.02);
   // Sealed supply cabinet, with a green first-aid mark distinct from the EVA bay.
@@ -79,28 +82,7 @@ export function createMedicalBay(m,y){
   box(root,m.teal,2.14,y+1.77,-.285,.57,.53,.025,.018);
   box(root,m.white,2.14,y+1.77,-.266,.105,.35,.013);
   box(root,m.white,2.14,y+1.77,-.258,.35,.105,.013);
-  const bed=new THREE.Group();bed.name='Examination couch';bed.position.set(x,y,depth);root.add(bed);
-  const pistons=[];
-  for(const xx of [-.82,.82]){
-    box(bed,m.dark,xx,.09,0,.49,.13,.87,.025);
-    pistons.push(cylinder(bed,m.metal,xx,.13+(top-.34)/2,0,.09,top-.34,.09,24));
-    cylinder(bed,m.enamel,xx,.225,0,.14,.17,.14,24);
-  }
-  const platform=new THREE.Group();platform.name='Elevating patient platform';bed.add(platform);
-  box(platform,m.dark,0,top-.22,0,length+.10,.15,width+.07,.045);
-  box(platform,m.enamel,0,top-.13,0,length+.16,.09,width+.10,.035);
-  box(platform,m.teal,0,top-.045,0,length,.09,width,.045);
-  box(platform,m.cloth,-.08,top+.004,0,length-.18,.016,width-.10,.018);
-  box(platform,m.cloth,-.90,top+.07,0,.43,.13,.77,.05);
-  const rail=new THREE.Group();rail.name='Rear safety rail';platform.add(rail);
-  const zz=-width/2-.03;
-  for(const xx of [-.6,.55])rod(rail,m.metal,[xx,top-.18,zz],[xx,top+.19,zz],.023);
-  rod(rail,m.metal,[-.6,top+.19,zz],[.55,top+.19,zz],.025);
-  box(platform,m.dark,.76,top-.135,width/2+.075,.47,.085,.025,.01);
-  for(let i=0;i<3;i++)box(platform,i===2?m.teal:m.white,.62+i*.14,top-.13,width/2+.092,.055,.037,.012,.004);
-  pipe(root,m.rubber,[[x+.85,y+.4,-.35],[x+1.1,y+.22,-1.1],[x+1.1,y+1.4,-1.36]],.024);
-  const display=monitor(root,m,3.87,y+1.81);
-  const rig=createMedicalRig(m,{x,y,depth,top:MED_BED.examTop});root.add(rig.root);
+  pipe(root,m.rubber,[[MED_BED.x+.85,y+.4,-.35],[MED_BED.x+1.1,y+.22,-1.1],[MED_BED.x+1.1,y+1.4,-1.36]],.024);
   // Wall-side diagnostic cartridges and gas services stay behind the patient.
   for(const xx of [5.08,5.48]){
     box(root,m.dark,xx,y+1.96,-1.20,.32,.77,.24,.025);
@@ -117,8 +99,38 @@ export function createMedicalBay(m,y){
   }
   box(root,m.dark,6.14,y+1.63,-1.25,.45,.81,.25,.025);
   label(root,'AUTO\nSCAN',6.14,y+1.68,-1.10,.32,.24,{size:56});
+}
+function plainFeet(bed,m){
+  for(const xx of [-.82,.82]){box(bed,m.dark,xx,.09,0,.49,.13,.87,.025);cylinder(bed,m.enamel,xx,.225,0,.14,.17,.14,24);}
+}
+function plainPlatform(platform,m){
+  const {top,length,width}=MED_BED;
+  box(platform,m.dark,0,top-.22,0,length+.10,.15,width+.07,.045);
+  box(platform,m.enamel,0,top-.13,0,length+.16,.09,width+.10,.035);
+  box(platform,m.teal,0,top-.045,0,length,.09,width,.045);
+  box(platform,m.cloth,-.08,top+.004,0,length-.18,.016,width-.10,.018);
+  box(platform,m.cloth,-.90,top+.07,0,.43,.13,.77,.05);
+  const rail=new THREE.Group();rail.name='Rear safety rail';platform.add(rail);
+  const zz=-width/2-.03;
+  for(const xx of [-.6,.55])rod(rail,m.metal,[xx,top-.18,zz],[xx,top+.19,zz],.023);
+  rod(rail,m.metal,[-.6,top+.19,zz],[.55,top+.19,zz],.025);
+  box(platform,m.dark,.76,top-.135,width/2+.075,.47,.085,.025,.01);
+  for(let i=0;i<3;i++)box(platform,i===2?m.teal:m.white,.62+i*.14,top-.13,width/2+.092,.055,.037,.012,.004);
+}
+
+export function createMedicalBay(m,y){
+  const root=new THREE.Group();root.name='Medical bay';const {x,depth,top}=MED_BED;
+  const wall=['medWall','medCabinet'].map(name=>furniture(name)),feet=furniture('medFeet'),couch=furniture('medCouch'),baked=Boolean(wall[0]);
+  if(baked)root.add(...wall);else plainWall(root,m,y);
+  const bed=new THREE.Group();bed.name='Examination couch';bed.position.set(x,y,depth);root.add(bed);
+  const pistons=[-.82,.82].map(xx=>cylinder(bed,m.metal,xx,.13+(top-.34)/2,0,.09,top-.34,.09,24));
+  const platform=new THREE.Group();platform.name='Elevating patient platform';bed.add(platform);
+  if(feet)bed.add(feet);else plainFeet(bed,m);
+  if(couch)platform.add(couch);else plainPlatform(platform,m);
+  const display=monitor(root,m,3.87,y+1.81,baked);
+  const rig=createMedicalRig(m,{x,y,depth,top:MED_BED.examTop});root.add(rig.root);
   const lampMaterial=new THREE.MeshBasicMaterial({color:0x485e58,toneMapped:false});
-  box(root,lampMaterial,6.14,y+1.96,-1.10,.22,.055,.025,.007);
+  box(root,lampMaterial,6.14,y+(baked?1.900:1.96),baked?-1.272:-1.10,.22,.055,baked?.014:.025,.007);
   return{root,bed,platform,pistons,rig,display,lampMaterial};
 }
 

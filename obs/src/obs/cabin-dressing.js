@@ -1,6 +1,6 @@
 import {finishPreparationSteps} from './background-preparation.js';
 import * as THREE from 'three';
-import {DECK} from './layout.js';
+import {CONSOLE_SEAT,DECK} from './layout.js';
 import {box,cylinder,rod,pipe} from './materials.js';
 import {finishStaticCups} from './cabin-fixtures.js';
 import {addFireExtinguishers} from './fire-extinguishers.js';
@@ -15,6 +15,7 @@ import {createUnderdeckServiceTank} from './underdeck-tank.js';
 import {createCoffeeMachine} from './coffee-machine.js';
 import {createMaintenanceSprayCan} from './maintenance-spray.js';
 import {deckFrameReady} from './deck-frame.js';
+import {controlCabinet,furniture,furnitureReady,pilotSeat} from './furniture.js';
 
 function tin(root,m,x,y,z,h=.22,r=.09,paint=m.enamel){
   cylinder(root,paint,x,y+h/2,z,r,h,r,12);
@@ -135,6 +136,15 @@ function arrangeConsoleChairs(parent,floor,metals){
   const chair=parent.children.find(object=>object.isGroup&&object.position.x===-8.8&&
     object.position.y===floor&&object.position.z===.82&&object.rotation.y===Math.PI);
   chair?.removeFromParent();
+  const baked=[0,1,2].map(pilotSeat);
+  if(baked[0]){
+    baked.forEach((seat,index)=>{
+      seat.name=`Console chair ${index+1}`;
+      // The middle one stands turned as Milo sits in it; the others look at their desks.
+      seat.position.set(-10.2+index*1.63,floor,index===1?CONSOLE_SEAT.z:.80);seat.rotation.y=index===1?CONSOLE_SEAT.yaw:Math.PI*[1.03,1,.97][index];parent.add(seat);
+    });
+    return;
+  }
   const pilot=createPilotSeat(metals);
   const chairs=[pilot,pilot.clone(),pilot.clone()];
   chairs.forEach((seat,index)=>{
@@ -166,26 +176,28 @@ export function* addCabinDressingSteps(parent,m,floors){
   yield;
   const coffeeStation=createLoungeCoffeeStation(m,casePaint,parent.getObjectByName('Sofa floor-reaching arm')?.material);
   coffeeStation.position.set(10.20,habitation,0);root.add(coffeeStation);
-  const controlMaterials=createWallControlMaterials();
+  let controlMaterials=null;
   // Bathroom-side bulkhead is recessed farther than the operations wall lining.
   // Place the rear of each enclosure against its wall, including the shell bevel.
   for(const [x,y,w,wallZ]of [[-8.57,habitation+1.64,.70,-1.87],[-12.02,operations+1.7,.67,-1.606],[-5.74,operations+1.42,.48,-1.606]]){
-    const cabinet=createWallControlPanel(controlMaterials,w),rear=new THREE.Box3().setFromObject(cabinet).min.z;
+    const cabinet=controlCabinet(w)??createWallControlPanel(controlMaterials??=createWallControlMaterials(),w),rear=new THREE.Box3().setFromObject(cabinet).min.z;
     cabinet.position.set(x,y,wallZ-rear);root.add(cabinet);
   }
   yield;
   const toiletCasePaint=casePaint.clone();
   toiletCasePaint.name='Industrial / warm yellow toilet case';toiletCasePaint.color.setHex(0xe2ae35);
   equipmentCase(root,m,toiletCasePaint,-8.56,habitation+.42,-1.69,.66,.46,-1.87);
-  box(root,m.dark,-11.89,habitation+.80,-.99,.63,.065,.53);
+  const shelf=furniture('ashShelf');if(shelf)root.add(shelf);else box(root,m.dark,-11.89,habitation+.80,-.99,.63,.065,.53);
   addSmokingAshtray(root,m,habitation);
 
   // Keep the kitchen worktop props, without an overhead provision shelf.
   yield;
   const worktop=bottom+1.0+.07/2; // Counter centre and half its thickness.
-  tin(root,m,-10.03,worktop,-.26,.33,.13,m.metal);
-  const handle=new THREE.Mesh(new THREE.TorusGeometry(.15,.024,6,16,Math.PI),m.dark);handle.position.set(-10.03,worktop+.345,-.26);root.add(handle);
-  rod(root,m.metal,[-9.94,worktop+.205,-.26],[-9.81,worktop+.285,-.26],.034);
+  if(!furnitureReady('galley')){                          // the baked galley has its own kettle there
+    tin(root,m,-10.03,worktop,-.26,.33,.13,m.metal);
+    const handle=new THREE.Mesh(new THREE.TorusGeometry(.15,.024,6,16,Math.PI),m.dark);handle.position.set(-10.03,worktop+.345,-.26);root.add(handle);
+    rod(root,m.metal,[-9.94,worktop+.205,-.26],[-9.81,worktop+.285,-.26],.034);
+  }
   // The floor space left of the galley is reserved for the waste incinerator.
 
   // The cargo rack and its tensioned webbing are built together in cargo-bay.js.

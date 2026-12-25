@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {openPanelBox,panelFaceGeometry} from './panel-surfaces.js';
 import {DECK} from './layout.js';
+import {switchBox} from './furniture.js';
 
 // Coordinates are the mounting face of fixed wall lining, outside door travel.
 export const WALL_SWITCH_PANELS=[
@@ -127,9 +128,9 @@ export function createWallSwitchPanel(m,{w=.40,h=.62,style=0}={}){
 }
 
 export function addWallSwitchPanels(parent,floors){
-  const materials=createWallSwitchMaterials(),root=new THREE.Group();root.name='Distributed wall switches';parent.add(root);
+  let materials=null;const root=new THREE.Group();root.name='Distributed wall switches';parent.add(root);
   for(const spec of WALL_SWITCH_PANELS){
-    const panel=createWallSwitchPanel(materials,spec);panel.name=`Wall switches / ${spec.name}`;
+    const panel=switchBox(spec.name)??createWallSwitchPanel(materials??=createWallSwitchMaterials(),spec);panel.name=`Wall switches / ${spec.name}`;
     panel.position.set(spec.x,floors[spec.deck]+spec.y,spec.z);root.add(panel);
   }
   return root;

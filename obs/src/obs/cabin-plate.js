@@ -71,7 +71,8 @@ export function useCabinPlate(name,data,maps){
 }
 // A plate material of its own for one part of the ship, with its own change to the shader.
 export const createOwnPlateMaterial=options=>createPlateMaterial(painted,options);
-export const cabinPlateReady=name=>Boolean(shapes[name]);
+// `node`: also ask for one piece (a file from before that piece was added leaves the plain one standing).
+export const cabinPlateReady=(name,node=null)=>Boolean(node===null?shapes[name]:shapes[name]?.[node]);
 export function loadCabinPlate(name,{base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,anisotropy=4}={}){
   if(shapes[name])return Promise.resolve();
   return loading[name]??=(async()=>{

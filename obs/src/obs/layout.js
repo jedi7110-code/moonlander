@@ -34,10 +34,15 @@ export const LOUNGE_ASHTRAY={x:-.07,y:.80,z:-.29,scale:.60,wellY:.0054};
 // Enter from the open left end, then sidestep between the cushion and table.
 export const LOUNGE_ACCESS={sideX:-1.45,gapZ:.43};
 export const CAT_SOFA={floor:DECK.HABITATION,floorX:1005,seatX:1035,approachZ:.89};
+// The middle pilot's seat: Milo sits down here to order supplies, half turned to the room (characters.js).
+export const CONSOLE_SEAT=Object.freeze({x:-8.57,z:.78,yaw:Math.PI*.90,top:.60});
+// Control surface of the three desks: a hand's breadth under his elbows. keys: top of the caps, where his palms lie;
+// plates: middle of the switch plates on it (studies/rooms/build/machines.py, DESK).
+export const CONSOLE_DESK=Object.freeze({top:.785,keys:.867,reach:.50,plates:Object.freeze({y:.820,z:.060})});
 export const EVA={id:'eva',floor:DECK.OPERATIONS,x:1111,need:null,dur:8000};
 const AIRLOCK={id:'airlock',floor:DECK.OPERATIONS,x:1260,need:null,dur:8000};
 const INNER_HATCH={id:'innerHatch',floor:DECK.OPERATIONS,x:990,need:null,dur:8000};
 export const EVA_PASSAGE={floor:DECK.OPERATIONS,x:1022,approach:48,plannedApproach:44,clearance:27,openTime:.7};
-export const STATIONS=[...sharedStations.filter(station=>station.id!=='stereo').map(station=>({...station,floor:cabinFloor(station.floor),...(station.id==='hydro'?{x:528}:{}),...(['galley','hydro'].includes(station.id)?{dur:station.id==='galley'?10000:8000}:{})})),GYM,MEDICAL,EVA,AIRLOCK,INNER_HATCH,PLANT,GROOMING,SMOKING];
+export const STATIONS=[...sharedStations.filter(station=>station.id!=='stereo').map(station=>({...station,floor:cabinFloor(station.floor),...(station.id==='hydro'?{x:528}:station.id==='console'?{x:700+CONSOLE_SEAT.x/.022}:{}),...(['galley','hydro'].includes(station.id)?{dur:station.id==='galley'?10000:8000}:{})})),GYM,MEDICAL,EVA,AIRLOCK,INNER_HATCH,PLANT,GROOMING,SMOKING];
 export const getStation=id=>STATIONS.find(station=>station.id===id);
 export {LADDER_X};

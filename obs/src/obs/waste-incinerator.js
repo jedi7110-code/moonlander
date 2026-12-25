@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import {box,cylinder,batchStatic} from './materials.js';
 import {WASTE_INCINERATOR as WASTE} from './layout.js';
+import {furniture} from './furniture.js';
 
 // Compact sealed unit under the existing galley wall equipment. The door
 // folds forward about its lower edge; no added light or particle simulation.
 export function createWasteIncinerator(m){
   const root=new THREE.Group();root.name='Galley waste incinerator';root.position.set(WASTE.x,0,WASTE.z);
+  const baked=furniture('incinerator');if(baked)return bakedIncinerator(root,baked);
   const body=new THREE.Group();root.add(body);
   const alloy=m.metal.clone();alloy.name='Waste incinerator / brushed titanium';alloy.color.setHex(0x777d75);alloy.userData.cabinKeepSurface=true;
   const dark=m.dark.clone();dark.name='Waste incinerator / graphite';dark.color.setHex(0x252a26);
@@ -50,6 +52,16 @@ export function createWasteIncinerator(m){
   const indicator=new THREE.MeshBasicMaterial({color:0x6e8c65,toneMapped:false});
   box(body,indicator,.255,.115,d/2+.018,.055,.025,.012,.003);
   root.remove(body);root.add(batchStatic(body));
+  return moving(root,door,indicator);
+}
+function bakedIncinerator(root,body){
+  root.add(body);
+  const door=new THREE.Group();door.name='Waste loading door';door.position.set(0,.245,WASTE.depth/2+.036);door.add(furniture('incineratorDoor'));root.add(door);
+  const indicator=new THREE.MeshBasicMaterial({color:0x6e8c65,toneMapped:false});
+  box(root,indicator,.255,.155,WASTE.depth/2+.010,.055,.025,.010,.003);
+  return moving(root,door,indicator);
+}
+function moving(root,door,indicator){
   function update(open=0,burning=false){
     // Positive X rotation carries the top edge toward the aisle; the bottom
     // stays anchored. Fully open the leaf is horizontal below the load path.

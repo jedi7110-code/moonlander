@@ -1,5 +1,6 @@
 import {Group,Plane,Vector3} from 'three';
 import {box} from './materials.js';
+import {createOwnPlateMaterial} from './cabin-plate.js';
 
 export function addPocketShutterFrame(parent,m,x,y,z,{width=1.54,height=2.43,name='Pocket door'}={}){
   const frame=new Group();frame.name=`${name} fixed frame`;frame.position.set(x,y,z);
@@ -15,10 +16,12 @@ export function addPocketShutterFrame(parent,m,x,y,z,{width=1.54,height=2.43,nam
 export function configurePocketShutter(door,{left,right,travel,inset=.24,direction=-1}){
   door.userData.shutter={closed:door.position.clone(),travel,inset,direction};
   const pocketEdges=[new Plane(new Vector3(1,0,0),-left),new Plane(new Vector3(-1,0,0),right)];
+  let plate=null;
   // Fixed world-space jambs hide the leaf and its shadow inside the wall pocket.
   door.traverse(part=>{
     if(!part.isMesh)return;
-    part.material=part.material.clone();part.material.clippingPlanes=pocketEdges;part.material.clipShadows=true;
+    // (a copy of the baked plate would lose its shader: each such leaf gets a plate material of its own)
+    part.material=part.material.userData.cabinBaked?(plate??=createOwnPlateMaterial()):part.material.clone();part.material.clippingPlanes=pocketEdges;part.material.clipShadows=true;
   });
 }
 

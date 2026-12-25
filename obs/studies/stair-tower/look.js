@@ -36,6 +36,45 @@ const VIEWS={
   loungeWide:{at:[6.2,5.0,8],to:[6.2,4.7,0],fov:36,w:2000,h:1000},
   aislePov:{at:[-9.5,1.62,.8],to:[-2,1.7,1.7],fov:72,wall:true},
   trunk:{at:[-13.1,1.6,.6],to:[-14.1,1.7,-1.7],fov:55},
+  // the furniture, room by room
+  wetrooms:{at:[-8.6,5.0,6.5],to:[-8.6,4.75,-1],fov:36,w:2000,h:1000},
+  berth:{at:[-4.0,4.9,5.5],to:[-4.0,4.65,-1],fov:36},
+  lockers2:{at:[2.3,4.95,5],to:[2.3,4.7,-1],fov:38},
+  sofa:{at:[7.4,4.9,5.5],to:[7.4,4.45,-1],fov:40},
+  lockersEnd:{at:[11.2,4.95,5],to:[11.2,4.7,-1],fov:38},
+  galley:{at:[-9.9,1.7,6],to:[-9.9,1.35,-1],fov:38,w:2000,h:1000},
+  growing:{at:[-5.8,1.7,6],to:[-5.8,1.4,-1],fov:40,w:2000,h:1000},
+  gymnasium:{at:[2.3,1.6,5.5],to:[2.3,1.3,-1],fov:42},
+  coolant:{at:[5.6,1.6,5],to:[5.6,1.3,-1],fov:42},
+  supply:{at:[9.4,1.7,6],to:[9.4,1.3,-1],fov:42},
+  povGalley:{at:[-8.6,1.62,1.35],to:[-10.6,1.35,-.5],fov:66,wall:true},
+  povHatch:{at:[7.2,1.62,1.3],to:[9.2,1.0,-1.2],fov:66,wall:true},
+  povDesk:{at:[-7.7,8.35,1.5],to:[-9.2,8.0,-.4],fov:62,wall:true},
+  povMed:{at:[5.6,8.4,1.5],to:[3.0,8.1,-1.0],fov:66,wall:true},
+  povBath:{at:[-8.2,4.95,1.3],to:[-10.3,4.65,-1.7],fov:62,wall:true},
+  seatSide:{at:[-10.9,7.95,2.1],to:[-8.6,7.55,.75],fov:34,h:1200},
+  seatFront:{at:[-7.3,8.3,-.35],to:[-8.6,7.55,.8],fov:62,h:1200},
+  seatBack:{at:[-8.1,7.9,3.0],to:[-8.55,7.55,.8],fov:42,h:1200},
+  machine:{at:[3.3,1.35,3.6],to:[3.3,.85,.3],fov:34,h:1200},
+  machineFront:{at:[4.9,1.55,1.9],to:[3.2,.85,.3],fov:46,h:1200},
+  povMachine:{at:[3.02,1.72,.30],to:[3.85,1.15,.30],fov:70,wall:true},
+  hatchless:{at:[11.2,1.9,6],to:[11.2,1.5,-1],fov:40},
+  hoist:{at:[11.36,1.75,6.4],to:[11.36,1.70,2.86],fov:34,h:1500},
+  hoistHook:{at:[11.75,1.05,4.1],to:[11.36,.72,2.86],fov:34,h:1200},
+  hoistTop:{at:[12.05,2.35,4.2],to:[11.42,2.62,2.86],fov:32,h:1100},
+  boxBus:{at:[-5.5,8.75,.55],to:[-5.70,8.62,-1.6],fov:40},
+  boxDoor:{at:[-3.4,8.75,-.35],to:[-3.63,8.68,-1.6],fov:40,h:1200},
+  boxMed:{at:[1.15,9.05,-.2],to:[1.06,9.0,-1.6],fov:36,h:1200},
+  boxBunk:{at:[-5.8,4.95,-.35],to:[-6.0,4.84,-1.87],fov:32,h:1200},
+  boxPump:{at:[7.7,1.70,-.35],to:[7.47,1.56,-1.87],fov:32,h:1200},
+  caseHab:{at:[-11.7,5.35,.6],to:[-12.1,5.15,-1.7],fov:36,h:1100},
+  caseLounge:{at:[6.7,5.05,.4],to:[6.4,4.85,-1.7],fov:36,h:1100},
+  caseService:{at:[2.2,2.15,.4],to:[1.9,1.95,-1.7],fov:36,h:1100},
+  boxCargo:{at:[10.95,2.05,-.25],to:[10.75,2.05,-1.6],fov:34,h:1200},
+  desks:{at:[-8.6,8.4,6],to:[-8.6,8.0,-1],fov:38,w:2000,h:1000},
+  rack:{at:[-4.4,8.4,5],to:[-4.4,8.05,-1],fov:40},
+  medbay:{at:[4.2,8.4,6],to:[4.2,8.0,-1],fov:42,w:2000,h:1000},
+  evabay:{at:[10.0,8.4,6],to:[10.0,8.0,-1],fov:42,w:2000,h:1000},
 };
 export async function look({port,only=Object.keys(VIEWS),tag='',view=globalThis.cabinView,wall=false}){
   const Camera=view.camera.constructor,renderer=view.renderer,size=renderer.getSize(new view.pointer.constructor()),ratio=renderer.getPixelRatio(),out=[];
@@ -68,12 +107,15 @@ export function cost({view=globalThis.cabinView,only=['wide','left','leftEntry',
   renderer.setPixelRatio(ratio);renderer.setSize(size.x,size.y,false);return out;
 }
 
-export async function stage({plain=false}={}){
+// `files`: {'rooms/rooms.bin': address} puts another version of a shape file into the cabin, to compare with.
+export async function stage({plain=false,files={}}={}){
   const frame=document.createElement('iframe');frame.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0';frame.src=`/obs/obs.html?debug&opening=0&stage=${plain?'plain':'baked'}`;document.body.append(frame);
   const tick=()=>new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=done;c.port2.postMessage(0);});
   while(!frame.contentWindow.location.search.includes('stage'))await tick();
   const w=frame.contentWindow,real=w.fetch.bind(w);
   w.WebSocket=class{addEventListener(){}send(){}close(){}};
+  const other=Object.entries(files);
+  if(other.length)w.fetch=(what,...more)=>{const swap=other.find(([name])=>String(what?.url??what).includes(name));return swap?real(swap[1]):real(what,...more);};
   if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin|shell\/shell\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
   for(let i=0;i<170&&!(w.cabinView?.startupLighting&&w.document.getElementById('lighting-hint')?.hidden===false);i++)await new Promise(done=>setTimeout(done,200));
   return w;

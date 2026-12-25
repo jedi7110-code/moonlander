@@ -73,6 +73,7 @@ test('after any stair trip the cabin poses still face the way the cabin animatio
   const {createMilo,animateMilo}=await import('../src/obs/characters.js');
   const {poseHumanTrip}=await import('../src/obs/human-stair-gait.js');
   const {stairTrip}=await import('../src/obs/stair-trip.js');
+  const {CONSOLE_SEAT}=await import('../src/obs/layout.js');
   const material=new MeshStandardMaterial();
   for(const [from,to] of [[2,1],[1,2],[2,0],[0,2],[1,0],[0,1]])for(const facing of [1,-1]){
     const root=createMilo(new Proxy({},{get:()=>material})),trip=stairTrip(from,to);
@@ -85,7 +86,7 @@ test('after any stair trip the cabin poses still face the way the cabin animatio
     poseHumanTrip(root,trip,trip.length,9,{cabinPose:()=>animateMilo(root,{...walk,time:9})});
     for(let i=0;i<240;i++)animateMilo(root,{moving:false,climbing:false,facing,action:'console',time:10+i/60,dt:1/60,actionTime:i/60,actionDuration:30});
     root.updateMatrixWorld(true);
-    const forward=new Vector3(0,0,1).transformDirection(root.matrixWorld),want=Math.PI*.84;
+    const forward=new Vector3(0,0,1).transformDirection(root.matrixWorld),want=CONSOLE_SEAT.yaw;
     assert.ok(forward.x*Math.sin(want)+forward.z*Math.cos(want)>.99,`trip ${from}>${to}: at the console Milo faces ${Math.atan2(forward.x,forward.z).toFixed(2)}, not ${want.toFixed(2)}`);
   }
 });

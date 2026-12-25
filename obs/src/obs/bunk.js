@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {box,cylinder,pipe,rod} from './materials.js';
 import {BUNK_BED,BUNK_TRAY} from './recline.js';
 import {CABIN_WARM_LIGHT_COLOR} from './lighting.js';
+import {furniture} from './furniture.js';
 
 export const BUNK_DOME={length:2.42,width:1.36,height:.62*2/3,rim:.67,angle:.43,cap:.50,lift:.56};
 const CLEAR_GLASS=new THREE.Color(0xb9d6cf),SMOKED_GLASS=new THREE.Color(0x18231f);
@@ -44,23 +45,27 @@ export function createCapsuleGlazing(){
 export function createBunk(m){
   const root=new THREE.Group();root.name='Sleeping capsule';
   const {depth,top,length,width}=BUNK_BED,d=BUNK_DOME;
-  box(root,m.dark,0,.18,depth,2.5,.20,1.36,.04).name='Fixed capsule plinth';
+  const base=furniture('bunkBase'),bed=furniture('bunkBed');
+  if(base)root.add(base);else box(root,m.dark,0,.18,depth,2.5,.20,1.36,.04).name='Fixed capsule plinth';
   const tray=new THREE.Group();tray.name='Sliding sleep tray';root.add(tray);
-  box(tray,m.metal,0,.345,depth,2.40,.07,1.31,.035).name='Tray pan';
-  box(tray,m.cushion,0,.45,depth,length,.18,width,.07).name='Tray mattress';
-  box(tray,m.olive,.32,top-.05,depth+.01,1.60,.10,1.13,.03).name='Tray blanket';
-  box(tray,m.cloth,-.87,.59,depth,.47,.18,.91,.08).name='Tray pillow';
-  for(let i=0;i<10;i++)rod(tray,m.olive,[-.36+i*.14,.597,depth-.53],[-.34+i*.14,.60,depth+.51],.008);
+  if(bed)tray.add(bed);
+  else{
+    box(tray,m.metal,0,.345,depth,2.40,.07,1.31,.035).name='Tray pan';
+    box(tray,m.cushion,0,.45,depth,length,.18,width,.07).name='Tray mattress';
+    box(tray,m.olive,.32,top-.05,depth+.01,1.60,.10,1.13,.03).name='Tray blanket';
+    box(tray,m.cloth,-.87,.59,depth,.47,.18,.91,.08).name='Tray pillow';
+    for(let i=0;i<10;i++)rod(tray,m.olive,[-.36+i*.14,.597,depth-.53],[-.34+i*.14,.60,depth+.51],.008);
+  }
   const runners=new THREE.Group();runners.name='Telescoping bed rails';root.add(runners);
   for(const x of [-.86,.86]){
-    box(root,m.dark,x,.285,depth,.12,.10,1.21,.012);
+    if(!base)box(root,m.dark,x,.285,depth,.12,.10,1.21,.012);
     box(runners,m.metal,x,.295,depth+.05,.082,.065,1.12,.008);
     box(tray,m.metal,x,.30,depth+.04,.048,.04,1.04,.005);
     for(const z of [depth-.35,depth+.43]){
       const roller=cylinder(runners,m.black,x,.30,z,.045,.095);roller.rotation.z=Math.PI/2;
     }
   }
-  box(root,m.dark,-1.30,.47,depth,.10,.30,.55,.035);
+  if(!base)box(root,m.dark,-1.30,.47,depth,.10,.30,.55,.035);
   const hingeCarriage=new THREE.Group();hingeCarriage.name='Elevating head hinge';root.add(hingeCarriage);
   const lid=new THREE.Group();lid.name='Head-hinged glass dome';lid.position.set(-d.length/2,d.rim,depth);hingeCarriage.add(lid);
   const glass=new THREE.MeshPhysicalMaterial({color:CLEAR_GLASS,metalness:.04,roughness:.10,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false,clearcoat:1,envMapIntensity:.35});
@@ -72,7 +77,7 @@ export function createBunk(m){
   const liftPistons=[];
   for(const side of [-1,1]){
     const z=depth+side*.72;
-    box(root,m.dark,-d.length/2,.46,z,.13,.37,.14,.02).name='Hinge lift guide';
+    if(!base)box(root,m.dark,-d.length/2,.46,z,.13,.37,.14,.02).name='Hinge lift guide';
     cylinder(root,m.metal,-d.length/2,.62,z,.060,.04);
     const piston=cylinder(root,m.metal,-d.length/2,.645,z,.036,.05);piston.name='Telescoping hinge post';liftPistons.push(piston);
     const hinge=cylinder(hingeCarriage,m.metal,-d.length/2,d.rim,z,.055,.13);hinge.rotation.x=Math.PI/2;hinge.name='Head hinge';
