@@ -205,3 +205,29 @@ js/
 5. **CRT軽量化の逃げ道未配線**: style.css の `body.no-crt` がどこからも付与されていない。低性能端末向けトグルを配線する
 6. **preload の未使用ロード**: `landPointG`(1.3MB)・`cockpitTitle`(426KB)・`spacemy` は参照ゼロ。削除可
 7. **未使用アセット約520KB**: ogp.jpg / background01.jpg / flag.png / flag-flash.png / spaceshipshadow.png（spaceman.png は Stage 2 構想用につき保留）
+
+## 別の Mac で OBS の続きをするとき（2026-12-25）
+
+### 始め方
+1. `git pull github main`（Bitbucket には上げていないので、`origin` からは取れない）
+2. `cd obs && npm ci && npm run dev`（Node.js 24以降）
+3. 形を作り直すときだけ Blender 4.4 を入れる。遊ぶ・コードを直すだけなら要らない。
+
+### git に入っていないもの（要るときは手でコピーする）
+| 場所 | 大きさ | 無いとできないこと |
+|---|---|---|
+| `obs/studies/lucy/local/` | 約100 MB | 猫の形の作り直し、試作3の確認ページ（`lucy-ginger-study.html`・`lucy-ginger-cabin.html`）を開くこと |
+| `obs/studies/mouse/local/` | 約9 MB | ネズミの形の作り直し |
+
+本編はどちらも無くても動く。
+
+### いまの状態
+- 公開版（`obs/dist`）は `b5622cd` の内容。その後の猫の修正 `7b41ae1`（カーティスの事件中に姿勢が崩れる不具合）は、まだ公開版に入っていない。
+- 船内で以前の作りのまま残っている所：宇宙服の部屋の壁、医務の腕、奥の3部屋、ソファー。次は宇宙服の部屋を提案中（未決定）。作り方と決まりは `obs/studies/rooms/README.md` と `obs/studies/cabin-shell/README.md`。
+- 猫の試作3は本編につないでいない。残りは `obs/studies/lucy-ginger/README.md` の「まだのこと」。
+- 全テストのうち2件は以前から失敗する：`obs-ship-exterior`（船の外観の部品数の上限）と `obs-pbt-droid-curtis`（CURTIS-08）。
+
+### 決まりごと
+- プッシュは `git push github main` だけ。
+- 公開版は、作業フォルダではなく `git archive HEAD` で書き出した場所でビルドし、`obs/dist` へ写してコミットする。作りかけの変更が混ざらないようにするため。ソースをプッシュしただけでは公開版は変わらない。
+- 全テスト・Blender・3Dの撮影は同時に走らせない（Mac が動かなくなったことがある）。
