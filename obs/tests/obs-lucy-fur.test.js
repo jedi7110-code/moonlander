@@ -79,6 +79,35 @@ test('the posture comes off the bones exactly, and the stair gait keeps its own 
   animateCabinLucy(cat,{...o,time:9.1,mode:'idle'});const still=bones.map(({b})=>({b,p:b.position.clone(),q:b.quaternion.clone()}));
   dress.update({mode:'idle',onStairs:true});for(const {b,p,q} of still){assert.ok(b.position.distanceTo(p)<1e-9,b.name);assert.ok(same(b.quaternion,q),b.name);}
 });
+// Poses her for so many seconds, frame by frame, on a clock of its own, and hands back every bone after every frame.
+function frames({cat,dress},mode,seconds,clock,rate=60){
+  const bones=[],out=[];cat.traverse(b=>{if(b.isBone)bones.push(b);});
+  for(let i=0;i<seconds*rate;i++){
+    const o={dt:1/rate,time:clock(i),actionTime:i/rate,remaining:Infinity,yaw:0,headingControlled:true,mode};
+    dress.release();animateCabinLucy(cat,o);dress.update(o);cat.updateMatrixWorld(true);out.push(bones.map(b=>b.getWorldPosition(new Vector3())));
+  }
+  return out;
+}
+const apart=(a,b)=>Math.max(...a.map((p,i)=>p.distanceTo(b[i])))*1000;
+test('the posture stays on while the ship\'s clock stands still, and between two of its ticks',async()=>{
+  // Curtis's rage stops the clock, but not her: she drops down in hiding while it stands.
+  for(const mode of ['idle','look','prone','sleep']){
+    const ticking=await create(),standing=await create(),a=frames(ticking,mode,4,i=>50+i*1e-9),b=frames(standing,mode,4,()=>50);
+    const worst=Math.max(...a.map((p,i)=>apart(p,b[i])));assert.ok(worst<.01,`${mode}: ${worst.toFixed(1)} mm off with the clock stopped`);
+    const {asset,dress}=standing,shape={prone:'Lying',look:'Seated',sleep:'Sleeping'}[mode];if(shape)assert.ok(dress.skin.morphTargetInfluences[asset.shapes[shape]]>.99,shape);
+  }
+  // A screen of 120 pictures a second shows two for every tick of the clock.
+  const all=await create(),quick=frames(all,'look',4,i=>70+Math.floor(i/2)/60,120);let jump=0;
+  for(let i=361;i<quick.length;i++)jump=Math.max(jump,apart(quick[i],quick[i-1]));assert.ok(jump<1,`seated, she jumps by ${jump.toFixed(1)} mm from one picture to the next`);
+});
+test('a pause, or a picture in which no time has passed, leaves her as she is',async()=>{
+  for(const mode of ['look','prone','sleep']){
+    const all=await create(),{cat,dress}=all,before=frames(all,mode,4,i=>90+i/60).at(-1),bones=[];cat.traverse(b=>{if(b.isBone)bones.push(b);});
+    const now=()=>{cat.updateMatrixWorld(true);return bones.map(b=>b.getWorldPosition(new Vector3()));},o={dt:0,time:94,actionTime:4,remaining:Infinity,yaw:0,headingControlled:true,mode};
+    for(let i=0;i<3;i++){animateCabinLucy(cat,o);dress.update(o);}assert.ok(apart(now(),before)<.01,`${mode}: paused, she moves by ${apart(now(),before).toFixed(1)} mm`);
+    for(let i=0;i<3;i++){dress.release();animateCabinLucy(cat,o);dress.update(o);}assert.ok(apart(now(),before)<.01,`${mode}: with no time gone by, she moves by ${apart(now(),before).toFixed(1)} mm`);
+  }
+});
 test('a gallop keeps back and belly one smooth body',async()=>{
   const all=await create();let low=9,high=0;
   play(all,{moving:true,walkDistance:1,run:true},1.4,t=>{if(t<.7)return;const y=heights(all,(x,h,z)=>Math.abs(x)<.03&&h>.16&&z>.02&&z<.13);low=Math.min(low,y.at(-1)-y[0]);high=Math.max(high,y.at(-1)-y[0]);},200);

@@ -50,21 +50,24 @@ export function createLucyPosture(root,{rests,stand,sleep}){
   const skull=new Quaternion().setFromRotationMatrix(rest.Bone004),nod=new Quaternion();
   const order=[];(function walk(b){if(bones[b.name])order.push(b);b.children.forEach(walk);})(model);
   const now={},want={},p=new Vector3(),q=new Quaternion(),one=new Vector3(1,1,1),inverse=new Matrix4(),m=new Matrix4();
-  let last=null,layered=[];
+  let last=null,layered=[],dropped=0,bare=true;
   const place=(name,position,quaternion)=>{want[name]={p:position,q:quaternion};};
 
   // Which rest she is in, and how far she has settled into it: {Seated,Lying,Sleeping}, 0 to 1.
   const depth={Seated:0,Lying:0,Sleeping:0},height=at(rest.pelvis).y;
   function release(){
     for(const {b,p,q} of layered){b.position.copy(p);b.quaternion.copy(q);}
-    layered=[];
+    if(dropped)s.cabin.poseRoot.position.y+=dropped;
+    layered=[];dropped=0;bare=true;
   }
   function update({mode,onStairs=false}={}){
-    if(s.lastTime===last)return depth;                       // the clock stood still: this pose is already laid on
-    last=s.lastTime;layered=[];                              // the clip has just written every bone afresh
+    // Neither taken off nor posed anew: this pose is already laid on. The clock alone does not tell: it stands still through
+    // Curtis's rage, and on a fast screen two pictures share one of its ticks, while she is posed for each.
+    if(!bare&&s.lastTime===last)return depth;
+    last=s.lastTime;layered=[];dropped=0;bare=false;         // the clip has just written every bone afresh
     // Asleep, the clip poses her; her side spreads on the floor (a shape) and her cheek comes down to it.
     depth.Sleeping=s.cabin?.sleepWeight??0;
-    if(depth.Sleeping>0)s.cabin.poseRoot.position.y-=sleep.drop*model.scale.y*depth.Sleeping;
+    if(depth.Sleeping>0)s.cabin.poseRoot.position.y-=dropped=sleep.drop*model.scale.y*depth.Sleeping;
     root.updateMatrixWorld(true);inverse.copy(model.matrixWorld).invert();
     for(const name in bones){
       const o=now[name]={p:new Vector3(),q:new Quaternion()};

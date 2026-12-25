@@ -32,7 +32,7 @@ export async function moveIn(view,sim,{light=.58,bounce=[.110,.086,.068]}={}){
   const today=view.cat,dress=view.catDress,wear=dress.update.bind(dress),planes=dress.skin.material.clippingPlanes;
   const cat=createGingerLucy(parts,{light,bounce,planes});cat.root.scale.setScalar(SIZE);cat.root.name='Trial Lucy';
   const motion=createGingerMotion(cat,createDriver(today,{skin:dress.skin,shapes:fur.shapes}),SIZE);
-  let clock=1000,ticks=0,shown=true,staged=null;
+  let clock=1000,shown=true,staged=null;
   const pose=(o,dt=1/30)=>{dress.release();const all={time:clock+=dt,dt,yaw:0,headingControlled:true,facing:1,walkDistance:0,mode:'idle',remaining:60,actionTime:0,...o};animateCabinLucy(today,all);wear(all);return all;};
   // She learns her flesh from the driver's poses, before the next frame puts the driver back into her life.
   const driver=createDriver(today,{skin:dress.skin,shapes:fur.shapes}),hold=(mode,t)=>{pose({mode,actionTime:t});return driver();};
@@ -49,11 +49,9 @@ export async function moveIn(view,sim,{light=.58,bounce=[.110,.086,.068]}={}){
       const dt=o.dt??1/60;staged.t+=dt;const [x,deck,z]=SPOTS[staged.spot];today.position.set(x,CABIN_FLOOR_Y[deck],z);today.visible=true;
       options=pose({...act[staged.action](staged.t),yaw:staged.yaw},Math.max(dt,1e-4));
     }else{
-      // While Curtis rages the cabin's clock stands still, and with it the posture today's Lucy is given (lucy-fur-pose.js). Here it goes on.
-      const awake=()=>{if(o.dt>0)today.userData.lastTime+=1e-7*(1+ticks++%1000);};
       // Before a passage today's Lucy crouches, and her paws slide over the floor. The trial walks on, and ducks in her own way.
       const p=o.passage;if(p?.crouch){options={...o,passage:{...p,crouch:0}};animateCabinLucy(today,{...options,dt:Math.max(1e-4,(o.dt??0)*.02)});}
-      awake();wear(options);if(p&&!o.turn)options={...options,low:p.crouch,sill:{way:Math.cos(p.yaw)<0?-1:1,stride:LUCY.stride*LUCY.modelScale*today.scale.x}};
+      wear(options);if(p&&!o.turn)options={...options,low:p.crouch,sill:{way:Math.cos(p.yaw)<0?-1:1,stride:LUCY.stride*LUCY.modelScale*today.scale.x}};
     }
     const on=!staged&&sim.cat.motion.onStairs;let stairs=null;
     if(on){
