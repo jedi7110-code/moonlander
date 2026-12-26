@@ -44,12 +44,12 @@ const MATT={
 };
 const LIGHT_NET=12;                                           // up to so many layers she is small enough for the lighter net
 const TILE=.034;                                             // metres of skin under one tile of strands
-function furMaterial(asset,shell,{layers,breath,coatLight,bounce,planes}){
+function furMaterial(asset,shell,{layers,breath,coatLight,bounce,tone:coatTone,planes}){
   const m=new THREE.MeshStandardMaterial({name:shell?'Ginger fur':'Ginger skin',map:asset.map,roughness:shell?.82:.66,metalness:0,envMapIntensity:.30,clippingPlanes:planes,clipShadows:!!planes});
-  m.alphaToCoverage=shell;
+  m.alphaToCoverage=shell;m.userData.cabinCoat=true;        // the ship's fixed lamps, too, go by coatLight (startup-lighting.js)
   if(shell)Object.assign(m,{blending:THREE.CustomBlending,blendEquation:THREE.AddEquation,blendSrc:THREE.OneFactor,blendDst:THREE.ZeroFactor,blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor});
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{strands:{value:asset.strands},layers,breath,coatLight,bounce,loft:{value:asset.facts.loft},tile:{value:asset.facts.metresPerHairUv/TILE}});
+    Object.assign(s.uniforms,{strands:{value:asset.strands},layers,breath,coatLight,bounce,coatTone,loft:{value:asset.facts.loft},tile:{value:asset.facts.metresPerHairUv/TILE}});
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
       attribute vec3 coat;attribute vec3 comb;
       uniform float layers,loft,breath;varying vec2 vHair;varying vec3 vCoat,vLie;varying float vHeight;`)
@@ -63,7 +63,7 @@ function furMaterial(asset,shell,{layers,breath,coatLight,bounce,planes}){
       ${shell?`vHeight=1.0-float(gl_InstanceID)/layers;                 // outermost first: what it hides is never shaded
       transformed+=coat.r*loft*(normal*(.58*vHeight+.06)+comb*(.86*pow(vHeight,1.8)));`:''}`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-      uniform sampler2D strands;uniform float tile,layers,coatLight;uniform vec3 bounce;varying vec2 vHair;varying vec3 vCoat,vLie;varying float vHeight;`)
+      uniform sampler2D strands;uniform float tile,layers,coatLight;uniform vec2 coatTone;uniform vec3 bounce;varying vec2 vHair;varying vec3 vCoat,vLie;varying float vHeight;`)
       .replace('#include <map_fragment>',`#include <map_fragment>
       float furry=smoothstep(.02,.08,vCoat.r)*(1.0-vCoat.b);
       ${shell?`
@@ -78,6 +78,11 @@ function furMaterial(asset,shell,{layers,breath,coatLight,bounce,planes}){
       float tone=mix(hair.g,.5,far)-.5;
       diffuseColor.rgb*=(1.0+.56*tone)*mix(mix(.50,.74,smoothstep(.12,.5,diffuseColor.b*1.6)),1.10,pow(vHeight,.8));`
       :'diffuseColor.rgb*=mix(1.0,.66,furry);'}
+      // The ship's picture deepens colours: ginger gives up some of its own, and black is lifted until its hair shows.
+      float shade=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+      float ginger=smoothstep(.25,.60,1.0-diffuseColor.b/max(diffuseColor.r,1e-4))*smoothstep(.015,.06,shade);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(shade),diffuseColor.rgb,coatTone.x),ginger);
+      diffuseColor.rgb+=coatTone.y*vec3(1.0,.86,.74)*(1.0-smoothstep(.01,.07,shade));
       diffuseColor.rgb*=mix(.34,1.0,vCoat.g);`)
       .replace('#include <opaque_fragment>',`
       outgoingLight-=(reflectedLight.directSpecular+reflectedLight.indirectSpecular)*.86*furry;
@@ -153,9 +158,9 @@ function whiskers({whiskers:sides,eyes,head=1}){
 }
 
 // parts: one cat, or a body and a head whose skins meet in the neck. light: how much of the room's light the coat takes
-// (a studio shows it all; under the ship's lamps white fur would burn out). bounce: what the floor throws back, linear RGB. planes: what cuts her off, as the wall by a cat port.
-export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],planes=null}={}){
-  const root=new THREE.Group(),count={value:layers},breath={value:0},coatLight={value:light},floorLight={value:new THREE.Color(...bounce)},shared={layers:count,breath,coatLight,bounce:floorLight,planes},body=new THREE.Group(),skins=[],furs=[],{facts}=parts.find(p=>p.facts.eyes);root.name='Ginger Lucy';
+// (a studio shows it all; under the ship's lamps white fur would burn out). bounce: what the floor throws back, linear RGB. tone: how much of its colour the ginger keeps, and how far black is lifted. planes: what cuts her off, as the wall by a cat port.
+export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],tone=[1,0],planes=null}={}){
+  const root=new THREE.Group(),count={value:layers},breath={value:0},coatLight={value:light},floorLight={value:new THREE.Color(...bounce)},shared={layers:count,breath,coatLight,bounce:floorLight,tone:{value:new THREE.Vector2(...tone)},planes},body=new THREE.Group(),skins=[],furs=[],{facts}=parts.find(p=>p.facts.eyes);root.name='Ginger Lucy';
   // With bones in the file she can move: they lie side by side, and whoever moves her writes each one's place.
   let rig=null;
   if(facts.bones){

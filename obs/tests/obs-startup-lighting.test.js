@@ -248,6 +248,15 @@ test('always-on spill remains outside the ceiling mask, respects surface texture
   effect.dispose();geometry.dispose();material.dispose();
 });
 
+test('only a coat of hair turns the footlight pool by its own facing and share of light',()=>{
+  const build=userData=>{
+    const material=new MeshStandardMaterial();Object.assign(material.userData,userData);const root=new Group();root.add(new Mesh(new BoxGeometry(),material));
+    const effect=new CabinStartupLighting([root],{start:false}),shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};material.onBeforeCompile(shader);effect.dispose();return shader.fragmentShader;
+  };
+  const coat=build({cabinCoat:true});
+  assert.match(coat,/#define CABIN_COAT_SPILL/);assert.match(coat,/diffuseColor.rgb \* coatLight \* cabinPracticalSpill\(/);
+  for(const other of [build({}),build({cabinBaked:true})]){assert.doesNotMatch(other,/#define CABIN_COAT_SPILL/);assert.doesNotMatch(other,/coatLight/);}
+});
 test('three overhead EVA spots share one steady lens material and keep soft cones without real-time lights',()=>{
   const material=new MeshStandardMaterial(),m=new Proxy({},{get:()=>material});
   const root=createEVASpotlights(m,EVA_SPOT_LAYOUT.floorY),heads=[],lenses=[],lights=[];

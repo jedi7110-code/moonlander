@@ -9,7 +9,7 @@ import {poseCatPath} from '../src/obs/cat-stair-gait.js';
 import {stairTrip,rightStairTrip} from '../src/obs/stair-trip.js';
 import {HeadLookRig} from '../src/obs/first-person-look.js';
 import {CAT_PORT} from '../src/obs/layout.js';
-import {readGinger,wearGinger,alarmOf,sillOf,stairsAhead,LAYERS,SIZE} from '../src/obs/lucy-ginger.js';
+import {readGinger,wearGinger,alarmOf,sillOf,stairsAhead,LAYERS,LIGHT,SIZE} from '../src/obs/lucy-ginger.js';
 import {cipher} from '../src/obs/lucy-pack.js';
 
 const directory=new URL('../public/assets/obs/lucy/',import.meta.url);
@@ -131,6 +131,11 @@ test('on the stairs of both towers she goes steadily, and a pause holds her ther
 test('a page that never lets time pass still shows her at rest where she rests',async()=>{
   const height=async(mode,seconds)=>{const all=await create();if(seconds)play(all,{mode},seconds);else{const o={dt:0,time:5,actionTime:6,remaining:100,yaw:0,headingControlled:true,mode,walkDistance:0};animateCabinLucy(all.root,o);all.dress.update(o);}return all.dress.cat.rig.bones.pelvis.getWorldPosition(new Vector3()).y;};
   for(const mode of ['look','prone']){const still=await height(mode,0),lived=await height(mode,6);assert.ok(Math.abs(still-lived)<.01,`${mode}: hips at ${still.toFixed(3)} m, ${lived.toFixed(3)} m once she has settled`);}
+});
+test('all her hair and skin goes by the coat\'s share of the ship\'s fixed lamps',async()=>{
+  const {cat}=(await create()).dress;assert.equal(cat.coatLight.value,LIGHT);assert.ok(LIGHT<.5,'white hair keeps its shading');
+  for(const m of [...cat.skins,...cat.furs])assert.equal(m.material.userData.cabinCoat,true,m.material.name);
+  assert.ok(!cat.eyes[0].material.userData.cabinCoat,'the eyes have no such uniform');
 });
 test('before a wall passage she ducks in her own way',async()=>{
   const {root,dress}=await create(),o={mode:'idle',passage:{crouch:.7,yaw:Math.PI}};

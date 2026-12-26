@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {animateCabinLucy} from './lucy-cabin.js';
 import {loadLucyFur,furLayers} from './lucy-fur.js';
-import {SIZE,stairsAhead,alarmOf,sillOf} from './lucy-ginger.js';
+import {SIZE,LIGHT,BOUNCE,TONE,stairsAhead,alarmOf,sillOf} from './lucy-ginger.js';
 import {loadGingerLucy,createGingerLucy} from './lucy-ginger-body.js';
 import {createDriver,createGingerMotion,DIP,FEAR} from './lucy-ginger-motion.js';
 import {smooth} from './lucy-ginger-shapes.js';
@@ -21,11 +21,11 @@ export const SPOTS={
   調理室:[-8.6,2,1.5],栽培棚:[-6.93,2,.85],はしごの下:[0,2,1.3],ジム:[3.1,2,2.0],
 };
 
-// light and bounce are matched here against today's Lucy (studies/lucy-ginger/README.md).
-export async function moveIn(view,sim,{light=.58,bounce=[.110,.086,.068]}={}){
+// Light and colours are those she has on board.
+export async function moveIn(view,sim,{light=LIGHT,bounce=BOUNCE,tone=TONE}={}){
   const [parts,fur]=await Promise.all([Promise.all([[mixedBody,mixedBodyCoat],[mixedHead,mixedHeadCoat]].map(([body,coat])=>loadGingerLucy({body,coat,anisotropy:view.renderer.capabilities.getMaxAnisotropy()}))),loadLucyFur()]);
   const today=view.cat,dress=view.catDress,wear=dress.update.bind(dress),planes=dress.skin.material.clippingPlanes;
-  const cat=createGingerLucy(parts,{light,bounce,planes});cat.root.scale.setScalar(SIZE);cat.root.name='Trial Lucy';
+  const cat=createGingerLucy(parts,{light,bounce,tone,planes});cat.root.scale.setScalar(SIZE);cat.root.name='Trial Lucy';
   const motion=createGingerMotion(cat,createDriver(today,{skin:dress.skin,shapes:fur.shapes}),SIZE);
   let clock=1000,shown=true,staged=null;
   const pose=(o,dt=1/30)=>{dress.release();const all={time:clock+=dt,dt,yaw:0,headingControlled:true,facing:1,walkDistance:0,mode:'idle',remaining:60,actionTime:0,...o};animateCabinLucy(today,all);wear(all);return all;};

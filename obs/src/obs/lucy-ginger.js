@@ -16,9 +16,9 @@ import {openPack} from './lucy-pack.js';
 export const SIZE=1.65,LAYERS=13;
 export const LUCY_BODY_VERSION='20261225-1';
 const address=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/lucy/lucy-body.bin?v=${LUCY_BODY_VERSION}`;
-// Matched on board against the coat she had before (studies/lucy-ginger/README.md): how much of the ship's light her coat
-// takes, and what the floor throws back.
-const LIGHT=.58,BOUNCE=[.110,.086,.068];
+// How much of the ship's light her coat takes, so that white hair keeps its shading, what the floor
+// throws back, and how far her colours are softened (studies/lucy-ginger/README.md).
+export const LIGHT=.46,BOUNCE=[.110,.086,.068],TONE=[.80,.022];
 const SETTLED=30;                                            // seconds after which nothing of an earlier pose is left
 
 const picture=async(bytes,anisotropy)=>{
@@ -57,12 +57,12 @@ export const alarmOf=event=>event?.active?{startle:event.fear,flee:1,hide:1,watc
 // How she steps over the sill of a wall passage.
 export const sillOf=(root,passage)=>({low:passage.crouch,sill:{way:Math.cos(passage.yaw)<0?-1:1,stride:LUCY.stride*LUCY.modelScale*root.scale.x}});
 
-export function wearGinger(root,asset,{layers=LAYERS,light=LIGHT,bounce=BOUNCE}={}){
+export function wearGinger(root,asset,{layers=LAYERS,light=LIGHT,bounce=BOUNCE,tone=TONE}={}){
   const {coat,planes,back}=undress(root),posture=createLucyPosture(root,asset.posture),{lids}=root.userData.cabin;
   const {bones}=coat.skeleton,k=bones.findIndex(b=>b.name==='Bone.004'||b.name==='Bone004'),skull=bones[k],tip=new THREE.Vector3(...asset.nose).applyMatrix4(coat.bindMatrix).applyMatrix4(coat.skeleton.boneInverses[k]);
   let depth={};
   const worn=name=>name!=='Blink'?depth[name]??0:lids.some(m=>m.visible)?1:coat.morphTargetInfluences?.[coat.morphTargetDictionary?.Blink]??0;
-  const cat=createGingerLucy(asset.parts,{layers,light,bounce,planes}),driver=createDriver(root,{worn,nose:out=>out.copy(tip).applyMatrix4(skull.matrixWorld)}),motion=createGingerMotion(cat,driver,SIZE);
+  const cat=createGingerLucy(asset.parts,{layers,light,bounce,tone,planes}),driver=createDriver(root,{worn,nose:out=>out.copy(tip).applyMatrix4(skull.matrixWorld)}),motion=createGingerMotion(cat,driver,SIZE);
   motion.recall(asset.known);cat.root.scale.setScalar(SIZE);cat.root.name='Lucy';cat.root.matrixAutoUpdate=false;root.add(cat.root);
   for(const b of Object.values(cat.rig.bones))b.name='Lucy '+b.name;       // or whoever looks for the leader's bones by name could find these
   const own=cat.rig.bones['Bone.004'],eye=cat.eyes.reduce((sum,e)=>sum.add(e.position),new THREE.Vector3()).divideScalar(cat.eyes.length).sub(cat.rig.rest['Bone.004']);
