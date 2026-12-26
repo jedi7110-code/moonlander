@@ -6,6 +6,7 @@ import {CABIN_LIGHT_COLOR} from './lighting.js';
 import {createRearRoomFurnishings} from './rear-room-furnishings.js';
 import {addRearSpaceWindow,OPERATIONS_REAR_WINDOW} from './bathroom-window.js';
 import {createOperationsFurnishings} from './galley-storage.js';
+import {rearRoomFittings,rearRoomLining,rearRoomsReady} from './rear-rooms-body.js';
 
 
 function gateOutline(width,height,bottom,g){
@@ -33,7 +34,8 @@ export function gateWall(root,material,{left,right,bottom,top,z,depth,openingCle
 }
 
 export function createBulkheadGate(m,g=BULKHEAD_GATE,wearMaterials=m){
-  const root=new THREE.Group(),lights=new THREE.Group();root.name='Octagonal gate and rear room';
+  // `baked`: the room behind has its lining and fittings from studies/rear-rooms; only what closes it off is made here.
+  const root=new THREE.Group(),lights=new THREE.Group(),baked=rearRoomsReady();root.name='Octagonal gate and rear room';
   lights.name='Bulkhead gate lights';
   const y=g.floor;
   const outline=(width,height,bottom)=>gateOutline(width,height,bottom,g);
@@ -62,11 +64,12 @@ export function createBulkheadGate(m,g=BULKHEAD_GATE,wearMaterials=m){
   // Meet the cap underside exactly, including where both front edges join the sill.
   box(root,m.dark,g.x,y+.013,-3.68,2.36,.158,4.12).name='Recessed rear-room floor';
   box(root,m.metal,g.x,y+.101,-3.68,2.20,.018,4.08).name='Rear-room floor cap';
-  for(const z of [-2.1,-2.75,-3.4,-4.05,-4.7,-5.35])box(root,m.rubber,g.x,y+.115,z,2.18,.012,.028);
+  if(!baked)for(const z of [-2.1,-2.75,-3.4,-4.05,-4.7,-5.35])box(root,m.rubber,g.x,y+.115,z,2.18,.012,.028);
   const roomBounds=new THREE.Box3();
   for(const side of [-1,1]){
     const wall=box(root,m.dark,g.x+side*1.19,y+1.37,-3.76,.15,2.70,4.03);
     roomBounds.union(new THREE.Box3().setFromObject(wall));
+    if(baked)continue;
     rod(root,m.pipeSteel,[g.x+side*.98,y+.20,-2.5],[g.x+side*.98,y+.20,-5.4],.045);
     for(const z of [-2.8,-4.1,-5.3])box(root,m.enamel,g.x+side*1.10,y+1.43,z,.06,2.44,.09);
   }
@@ -81,18 +84,26 @@ export function createBulkheadGate(m,g=BULKHEAD_GATE,wearMaterials=m){
     box(root,m.dark,g.x+side*.93,y+1.26,g.front+.045,.075,.67,.045);
     box(root,m.metal,g.x+side*.93,y+1.26,g.front+.08,.036,.43,.06);
   }
-  for(const z of [-3.1,-4.8]){
+  if(!baked)for(const z of [-3.1,-4.8]){
     rod(root,m.pipeSteel,[g.x-.91,y+2.16,z],[g.x+.91,y+2.16,z],.055);
     pipe(root,m.cable,[[g.x-.82,y+2.31,z],[g.x-.3,y+2.20,z+.1],[g.x+.70,y+2.3,z]],.027);
   }
-  if(g.room==='laundry'||g.room==='stores')root.add(createRearRoomFurnishings(m,g,wearMaterials));
+  if(baked){
+    const lining=rearRoomLining(g.room);lining.position.set(g.x,y,0);root.add(lining);
+    const fittings=g.room==='operations'?rearRoomFittings(g.room,m):createRearRoomFurnishings(m,g,wearMaterials);
+    if(g.room==='operations')fittings.position.set(g.x,y,0);
+    root.add(fittings);
+  }else if(g.room==='laundry'||g.room==='stores')root.add(createRearRoomFurnishings(m,g,wearMaterials));
   else {
   const furnishings=createOperationsFurnishings(m);furnishings.position.set(g.x,y,0);root.add(furnishings);
   pipe(root,m.pipeSteel,[[g.x+.93,y+.24,-5.40],[g.x+.93,y+1.9,-5.40],[g.x+.60,y+2.22,-5.40],[g.x-.65,y+2.22,-5.40]],.055);
   }
   for(const z of [-2.85,-4.7]){
-    box(root,m.dark,g.x,y+2.43,z,.83,.09,.33,.02);
-    box(root,m.coolLamp,g.x,y+2.375,z,.71,.022,.25);
+    if(baked)box(root,m.coolLamp,g.x,y+2.386,z,.692,.020,.230);
+    else{
+      box(root,m.dark,g.x,y+2.43,z,.83,.09,.33,.02);
+      box(root,m.coolLamp,g.x,y+2.375,z,.71,.022,.25);
+    }
     const light=new THREE.PointLight(CABIN_LIGHT_COLOR,5,4.2,2);light.position.set(g.x,y+2.24,z);lights.add(light);
   }
   // Conservative room enclosure, from the actual solid side/ceiling meshes.

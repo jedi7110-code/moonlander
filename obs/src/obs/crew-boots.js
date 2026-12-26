@@ -3,7 +3,7 @@ import {parseCrewHead} from './crew-head.js';
 
 // The boots of both men, shaped and painted in studies/boots: smooth leather sewn down over a lugged
 // sole, woven nylon sides, a padded collar, brass and hooks. One shape and one relief, two colours.
-let stock=null;
+let stock=null,coming=null;
 
 // For the Node tests, which have no server to load from: the shape alone.
 export function useCrewBoots(buffer,maps={}){
@@ -19,8 +19,8 @@ export function useCrewBoots(buffer,maps={}){
   return stock={shapes,worn:{},maps,materials:{}};
 }
 // copy: '-light' for the cabin's own copies (studies/light-copies), nothing for the originals.
-export async function loadCrewBoots({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/crew/`,copy=''}={}){
-  if(stock)return stock;
+export function loadCrewBoots(options){return stock?Promise.resolve(stock):coming??=fetchCrewBoots(options).finally(()=>{coming=null;});}
+async function fetchCrewBoots({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/crew/`,copy=''}={}){
   const loader=new TextureLoader(),picture=name=>loader.loadAsync(`${base}boots${copy}-${name}.webp`);
   const [buffer,brown,black,normal,orm]=await Promise.all([fetch(`${base}boots${copy}.bin`).then(response=>{
     if(!response.ok)throw Object.assign(new Error('The boots could not be loaded'),{assetName:`boots${copy}.bin`,status:response.status});return response.arrayBuffer();}),...['brown','black','normal','orm'].map(picture)]);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {box,ball,cylinder,pipe,rod} from './materials.js';
+import {fitting,fittingReady} from './fittings.js';
 
 const up=new THREE.Vector3(0,1,0),down=new THREE.Vector3(0,-1,0);
 const samples=81,linkLength=.98,parkDrop=.46;
@@ -136,6 +137,18 @@ function arm(parent,m,index){
   return{root,base,side,shoulder,upper,lower,elbow,tip,lens,glow,park:base.clone().add(new THREE.Vector3(0,-parkDrop,0)),target:new THREE.Vector3(),joint:new THREE.Vector3(),axis:new THREE.Vector3(),bend:new THREE.Vector3()};
 }
 
+// The same arm with its machinery (studies/fittings/build/medarms.py). Its pins lie along each link's own z, square to the
+// plane it folds in; the links are drawn at their real length and are never stretched.
+function machineArm(parent,m,index){
+  const root=new THREE.Group();root.name=index?'Ceiling diagnostic arm / probe':'Ceiling diagnostic arm / scanner';parent.add(root);
+  const base=new THREE.Vector3(index?.85:-.65,2.63,index?.12:-.30),side=index?1:-1;
+  const shoulder=fitting('medTurret'),upper=fitting('medUpper'),lower=fitting('medLower'),elbow=new THREE.Group(),tip=fitting(index?'medProbe':'medScanner');
+  tip.name=index?'Non-contact examination probe':'Green line scanner';shoulder.position.copy(base);root.add(shoulder,upper,lower,elbow,tip);
+  const glow=new THREE.MeshBasicMaterial({color:0x65ff87,toneMapped:false});
+  const lens=box(tip,glow,0,-.1235,0,index?.055:.19,.008,index?.09:.027,.003);
+  return{root,base,side,shoulder,upper,lower,elbow,tip,lens,glow,hinged:true,park:base.clone().add(new THREE.Vector3(0,-parkDrop,0)),target:new THREE.Vector3(),joint:new THREE.Vector3(),axis:new THREE.Vector3(),bend:new THREE.Vector3(),pin:new THREE.Vector3(),basis:new THREE.Matrix4()};
+}
+
 function placeArm(arm,work,extension){
   arm.target.copy(arm.park).lerp(work,extension);
   arm.axis.copy(arm.target).sub(arm.base);
@@ -144,12 +157,16 @@ function placeArm(arm,work,extension){
   arm.joint.copy(arm.base).addScaledVector(arm.axis,distance/2).addScaledVector(arm.bend,Math.sqrt(Math.max(0,linkLength**2-distance**2/4)));
   arm.elbow.position.copy(arm.joint);arm.tip.position.copy(arm.target);
   for(const [part,a,b]of [[arm.upper,arm.base,arm.joint],[arm.lower,arm.joint,arm.target]]){
-    part.position.copy(a);arm.axis.copy(b).sub(a);part.scale.y=arm.axis.length();part.quaternion.setFromUnitVectors(up,arm.axis.normalize());
+    part.position.copy(a);arm.axis.copy(b).sub(a);
+    if(!arm.hinged){part.scale.y=arm.axis.length();part.quaternion.setFromUnitVectors(up,arm.axis.normalize());continue;}
+    // The pin: square to the way from shoulder to head and to the way the elbow goes. The right arm
+    // is hung the other way round, so that on both the cables run outside the fold.
+    arm.axis.normalize();arm.pin.copy(arm.target).sub(arm.base).cross(arm.bend).normalize();if(arm.pin.z*arm.side>0)arm.pin.negate();
+    arm.basis.makeBasis(_a.crossVectors(arm.axis,arm.pin),arm.axis,arm.pin);part.quaternion.setFromRotationMatrix(arm.basis);
   }
 }
 
-export function createMedicalRig(m,{x,y,depth,top}){
-  const root=new THREE.Group();root.name='Ceiling diagnostic rig';root.position.set(x,y,0);
+function plainCarrier(root,m){
   box(root,m.dark,0,2.74,-.10,3.40,.10,.56,.018);
   for(const zz of [-.32,.13])rod(root,m.metal,[-1.62,2.675,zz],[1.62,2.675,zz],.025);
   for(const xx of [-1.2,0,1.2]){
@@ -160,7 +177,16 @@ export function createMedicalRig(m,{x,y,depth,top}){
     pipe(root,m.rubber,[[side*1.48,2.70,-.28],[side*1.48,2.64,-.70],[side*1.28,2.53,-1.34]],.026);
     box(root,m.metal,side*1.48,2.63,-.74,.10,.12,.075,.009);
   }
-  const arms=[arm(root,m,0),arm(root,m,1)];
+}
+
+export function createMedicalRig(m,{x,y,depth,top}){
+  const root=new THREE.Group();root.name='Ceiling diagnostic rig';root.position.set(x,y,0);
+  const baked=['medCarrier','medTurret','medUpper','medLower','medScanner','medProbe'].every(fittingReady);
+  if(baked){
+    root.add(fitting('medCarrier'));
+    for(const xx of [-1.2,0,1.2])box(root,m.coolLamp,xx,2.6705,.20,.312,.008,.122,.003);
+  }else plainCarrier(root,m);
+  const make=baked?machineArm:arm,arms=[make(root,m,0),make(root,m,1)];
   const scan=new THREE.Group();scan.name='Surface-following green scan';root.add(scan);scan.visible=false;
   const fanGeometry=new THREE.BufferGeometry(),stripeGeometry=new THREE.BufferGeometry();
   fanGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array((samples-1)*9),3));
@@ -201,7 +227,8 @@ function primeScan(rig,patient){
 export function animateMedicalRig(rig,pose,age,{patient=null,scanning=false}={}){
   const sweep=sweepAt(age);
   rig.work.set(sweep,1.56,rig.depth);placeArm(rig.arms[0],rig.work,pose.extension);
-  rig.work.set(-.23+.16*Math.sin(age*.7),1.50+.045*Math.sin(age*.9),rig.depth+.17);placeArm(rig.arms[1],rig.work,pose.extension);
+  rig.work.set(-.23+.16*Math.sin(age*.7),1.50+.045*Math.sin(age*.9),rig.depth+.30); // (clear of the scanner, which passes behind it)
+  placeArm(rig.arms[1],rig.work,pose.extension);
   for(const arm of rig.arms)arm.glow.color.setHex(scanning?0x65ff87:0x315244);
   rig.scan.visible=scanning&&Boolean(patient)&&pose.extension===1;
   if(!rig.scan.visible){if(patient&&pose.phase==='deploying')primeScan(rig,patient);return;}

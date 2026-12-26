@@ -8,6 +8,7 @@ import {animateMilo} from './characters.js';
 import {setMealHandFit} from './cup-hand-fit.js';
 import {applyMocapWalk,miloWalkData} from './mocap-walk.js';
 import {headingEase} from './heading.js';
+import {rearPiece,rearRoomsReady} from './rear-rooms-body.js';
 import {applyAuthoredMiloTurn} from './milo-turn.js';
 
 // The walk into the back room and the walk out take this long each: the planned walk's own
@@ -41,8 +42,7 @@ export function sampleGrooming(seconds){
     gait:t<4?entering.gait:t>48?leaving.gait:null,done:t===52};
 }
 
-export function createVanity(m,metals){
-  const root=new THREE.Group();root.name='Laundry washbasin and mirror';root.position.set(VANITY.x,VANITY.floor,VANITY.z);root.rotation.y=Math.PI/2;
+function plainVanity(root,m,metals){
   const cabinet=metals.shell,steel=metals.alloy;
   box(root,cabinet,0,.54,0,.84,.71,.43,.025).name='Washbasin cabinet';
   box(root,m.rubber,0,.19,.015,.72,.065,.34,.009);
@@ -63,12 +63,18 @@ export function createVanity(m,metals){
   pipe(root,steel,[[0,.98,-.19],[0,1.15,-.19],[0,1.20,-.10],[0,1.15,-.035]],.014).name='Washbasin faucet';
   box(root,steel,.07,1.03,-.19,.09,.015,.024,.005);
   box(root,cabinet,0,1.63,-.21,.80,.99,.046,.02).name='Smoked titanium mirror frame';
+}
+
+export function createVanity(m,metals){
+  const root=new THREE.Group();root.name='Laundry washbasin and mirror';root.position.set(VANITY.x,VANITY.floor,VANITY.z);root.rotation.y=Math.PI/2;
+  const baked=rearRoomsReady();
+  if(baked)root.add(rearPiece('vanity',{region:'rear room 2 basin'}));else plainVanity(root,m,metals);
   const mirror=new THREE.Object3D();mirror.name='Mirror mounting plane';mirror.position.set(0,1.63,-.180);root.add(mirror);
   box(root,m.coolLamp,0,2.155,-.15,.69,.025,.06,.008).name='Mirror task light';
   const docks={};
   for(const [id,x]of [['clipper',0],['shaver',.30]]){
     const dock=new THREE.Object3D();dock.position.set(x,1.035,.22);dock.name=id+' charging dock';root.add(dock);docks[id]=dock;
-    box(root,m.rubber,x,.994,.22,.09,.025,.10,.008);
+    if(!baked)box(root,m.rubber,x,.994,.22,.09,.025,.10,.008);
   }
   return{root,mirror,docks};
 }

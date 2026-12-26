@@ -168,15 +168,6 @@ def broom(b, foot, head):
     b.add(loft([[(x, y * f, z * f2) for y, z in ((-.022, -.125), (.022, -.125), (.022, .125), (-.022, .125))] for x, f, f2 in ((.15, 1, 1), (.08, 1.25, 1.03), (0, 1.55, 1.08))], band='wrap'), 'soil', m, tint=1.5)
 
 
-def boot(b, m, finish='leather'):
-    sole = [(.036 * math.sin(t) * (1.18 if math.cos(t) > 0 else .92), .055 + .142 * -math.cos(t) * -1) for t in np.linspace(0, math.tau, 18, endpoint=False)]
-    b.add(plate([(x, z) for x, z in sole], .024, .004, closed=True), 'rubber', m @ turn('x', 90) @ move(0, 0, -.024))
-    ring = lambda y, z0, z1, w: [(w * math.cos(k * math.tau / 14), y + .010 * math.sin(k * 2.1), (z0 + z1) / 2 + (z1 - z0) / 2 * math.sin(k * math.tau / 14)) for k in range(14)]
-    b.add(loft([ring(.022, -.082, .192, .043), ring(.055, -.080, .180, .044), ring(.078, -.076, .135, .043), ring(.105, -.074, .070, .041), ring(.16, -.070, .050, .042), ring(.235, -.072, .055, .047), ring(.245, -.066, .048, .041)]), finish, m, wear=.15, dirt=.12)
-    for k in range(4):
-        b.add(tube([(-.026, .098 + k * .032, .058 - k * .004), (.026, .104 + k * .032, .058 - k * .004)], .003, 5, 'paint', caps=False), 'oat', m)
-
-
 def tins(b, m, plants, seed=1):
     """Seedlings from the grow rack in old ration tins."""
     rng = np.random.default_rng(seed)
@@ -377,8 +368,6 @@ def left(tower):
     barrel(b, at(-17.36, 0, 1.32), .20, .60, 'teal')
     barrel(b, at(-16.97, 0, 1.06), .15, .40, 'oat')
     carton(b, at(-16.62, 0, 1.72, 14))
-    boot(b, at(-15.62, 0, -1.40, -8))
-    boot(b, at(-15.49, 0, -1.38, 6))
     hooks(b, rear(-15.54, 1.60), 3, .20)
     coat(b, rear(-15.68, 1.64, .03), .80, .40, 'navy', seed=.4, lining='wool')
     towel(b, rear(-15.38, 1.62, .02), .22, .56, 'oat', 1.)
@@ -456,8 +445,6 @@ def right(tower):
     hosereel(b, rear(-15.00, y + .52, .0))
     for i, (x, f) in enumerate(((-17.0, 'khaki'), (-16.45, 'plastic'))):
         crate(b, at(x, y, -1.37, 2 - 5 * i), .50, .28, .34, f)
-    boot(b, at(-15.86, y, -1.38, -12))
-    boot(b, at(-15.72, y, -1.36, 4))
     return b
 
 

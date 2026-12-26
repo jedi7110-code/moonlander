@@ -15,6 +15,7 @@ import {createUnderdeckServiceTank} from './underdeck-tank.js';
 import {createCoffeeMachine} from './coffee-machine.js';
 import {createMaintenanceSprayCan} from './maintenance-spray.js';
 import {deckFrameReady} from './deck-frame.js';
+import {fitting} from './fittings.js';
 import {controlCabinet,furniture,furnitureReady,pilotSeat} from './furniture.js';
 
 function tin(root,m,x,y,z,h=.22,r=.09,paint=m.enamel){
@@ -35,9 +36,14 @@ function casePart(root,material,x,y,z,w,h,d,corner=.025){
   part.castShadow=part.receiveShadow=true;root.add(part);return part;
 }
 
-export function equipmentCase(root,m,paint,x,y,z,w=.66,h=.48,wallZ=null){
+// `baked`: the moulded case of studies/fittings that has these measures (and hangs on that wall).
+export function equipmentCase(root,m,paint,x,y,z,w=.66,h=.48,wallZ=null,baked=null){
   const group=new THREE.Group();group.name='Industrial / protective equipment case';
   group.position.set(x,y,z);root.add(group);
+  const moulded=baked&&fitting(baked);
+  if(moulded){
+    group.add(moulded);addEquipmentLabelPlate(group,m,'parts',{y:h*.60,z:.1775,width:w*.22,height:w*.11,border:.006});return group;
+  }
   // The rubber seam sits between separate body and lid shells, not on their faces.
   casePart(group,paint,0,h/2,-.04,w,h,.22,.040).name='Case body';
   casePart(group,m.rubber,0,h/2,.079,w+.006,h+.006,.014,.041).name='Case gasket';
@@ -93,7 +99,7 @@ export function createLoungeCoffeeStation(m,casePaint,titanium){
   const machine=createCoffeeMachine(m,titanium);machine.position.set(0,.82,-1.12);root.add(machine);
   // Stow the case in front of the poster cupboard to the right (world x=11.55).
   // Leave the floor below the coffee machine clear for the visitor's reach.
-  const hardCase=equipmentCase(root,m,casePaint,1.35,.04,-.46,.83,.43);
+  const hardCase=equipmentCase(root,m,casePaint,1.35,.04,-.46,.83,.43,null,'caseLounge');
   hardCase.rotation.y=.12;hardCase.name='Lounge protective equipment case';
   const spray=createMaintenanceSprayCan(m,machine.getObjectByName('Coffee / machined side cheek').material);
   // Rest on the flat top of the case body, outside the handle and its mounts.
@@ -174,7 +180,7 @@ export function* addCabinDressingSteps(parent,m,floors){
   const switches=addWallSwitchPanels(root,floors);
 
   yield;
-  const coffeeStation=createLoungeCoffeeStation(m,casePaint,parent.getObjectByName('Sofa floor-reaching arm')?.material);
+  const coffeeStation=createLoungeCoffeeStation(m,casePaint,parent.getObjectByName('Sofa floor-reaching arm')?.material??parent.getObjectByName('Lounge furniture')?.userData.titanium);
   coffeeStation.position.set(10.20,habitation,0);root.add(coffeeStation);
   let controlMaterials=null;
   // Bathroom-side bulkhead is recessed farther than the operations wall lining.
@@ -186,7 +192,7 @@ export function* addCabinDressingSteps(parent,m,floors){
   yield;
   const toiletCasePaint=casePaint.clone();
   toiletCasePaint.name='Industrial / warm yellow toilet case';toiletCasePaint.color.setHex(0xe2ae35);
-  equipmentCase(root,m,toiletCasePaint,-8.56,habitation+.42,-1.69,.66,.46,-1.87);
+  equipmentCase(root,m,toiletCasePaint,-8.56,habitation+.42,-1.69,.66,.46,-1.87,'caseBath');
   const shelf=furniture('ashShelf');if(shelf)root.add(shelf);else box(root,m.dark,-11.89,habitation+.80,-.99,.63,.065,.53);
   addSmokingAshtray(root,m,habitation);
 
@@ -201,8 +207,8 @@ export function* addCabinDressingSteps(parent,m,floors){
   // The floor space left of the galley is reserved for the waste incinerator.
 
   // The cargo rack and its tensioned webbing are built together in cargo-bay.js.
-  equipmentCase(root,m,casePaint,12.00,bottom+1.47,-.96,.60,.30,-1.24);
-  const gymCase=equipmentCase(root,m,casePaint,1.8,bottom,-.89,.94,.48);
+  equipmentCase(root,m,casePaint,12.00,bottom+1.47,-.96,.60,.30,-1.24,'caseCargo');
+  const gymCase=equipmentCase(root,m,casePaint,1.8,bottom,-.89,.94,.48,null,'caseGym');
   gymCase.name='Life support cargo case';
   // Lay the lid upward and the handle toward the aisle, with a slight floor yaw.
   gymCase.rotation.set(-Math.PI/2,-.18,Math.PI,'YXZ');

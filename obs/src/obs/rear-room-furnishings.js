@@ -3,6 +3,7 @@ import {box,cylinder,rod,pipe} from './materials.js';
 import {createMiloBoot} from './characters.js';
 import {addEquipmentLabel} from './equipment-labels.js';
 import {createStorageHardware,fitStoresGalley,fitLaundryGalley} from './galley-storage.js';
+import {rearPiece,rearRoomFittings,rearRoomsReady} from './rear-rooms-body.js';
 
 function ring(root,material,x,y,z,r,tube){
   const mesh=new THREE.Mesh(new THREE.TorusGeometry(r,tube,8,32),material);
@@ -98,6 +99,29 @@ function workShirtTrim(shirt,cloth,leftPatch,rightPatch){
   }
 }
 
+function storedBoots(root,wearMaterials){
+  // Use Milo's actual left/right boots, at their worn size, without a separate prop model.
+  for(const side of [-1,1]){
+    const pair=new THREE.Group();pair.name='Wardrobe boot';pair.userData.side=side;
+    const boot=createMiloBoot(pair,wearMaterials,side);boot.position.set(0,0,0);
+    // (the hidden measure of the sole is for walking: merged into the room it would be drawn)
+    boot.children.filter(part=>!part.visible).forEach(part=>part.removeFromParent());
+    boot.position.y=-new THREE.Box3().setFromObject(boot).min.y;
+    pair.position.set(.43+side*.12,.11,-3.98);root.add(pair);
+  }
+}
+
+// What moves or is worn in the baked laundry: the washer's door on its hinge, the load behind it, the dryer's door, the boots.
+function bakedLaundry(root,m,wearMaterials){
+  const glass=new THREE.MeshBasicMaterial({name:'Laundry / door glass',color:0x0b1311,transparent:true,opacity:.46,depthWrite:false,toneMapped:false});glass.userData.castShadow=false;
+  for(const [i,name]of ['Washer service door','Dryer door'].entries()){
+    const door=rearPiece('washerDoor');door.name=name;door.position.set(-.46-.28,.14+i*.94+.36,-4.72+.425);root.add(door);
+    const pane=new THREE.Mesh(new THREE.CircleGeometry(.216,40),glass);pane.name='Washer door glass';pane.position.set(.28,0,-.006);pane.castShadow=false;door.add(pane);
+  }
+  const clothes=new THREE.Group();clothes.name='Washer rotating clothes';clothes.position.set(-.46,.14+.36,-4.72+.300);clothes.visible=false;clothes.add(crumpledLaundry(m.cloth));root.add(clothes);
+  storedBoots(root,wearMaterials);
+}
+
 function laundry(root,m,wearMaterials){
   // Stacked front-loading washer/dryer: round doors face the cabin entrance.
   for(const [i,name]of ['Washing machine','Dryer'].entries()){
@@ -148,15 +172,7 @@ function laundry(root,m,wearMaterials){
     if(workShirt)workShirtTrim(shirt,brownCloth,m.workShirtPatchLeft,m.workShirtPatchRight);
   }
   for(let i=0;i<3;i++)box(closet,whiteCloth,0,.45+i*.08,.12,.59,.075,.39,.018).name='Folded clothing';
-  // Use Milo's actual left/right boots, at their worn size, without a separate prop model.
-  for(const side of [-1,1]){
-    const pair=new THREE.Group();pair.name='Wardrobe boot';pair.userData.side=side;
-    const boot=createMiloBoot(pair,wearMaterials,side);boot.position.set(0,0,0);
-    // (the hidden measure of the sole is for walking: merged into the room it would be drawn)
-    boot.children.filter(part=>!part.visible).forEach(part=>part.removeFromParent());
-    boot.position.y=-new THREE.Box3().setFromObject(boot).min.y;
-    pair.position.set(.43+side*.12,.11,-3.98);root.add(pair);
-  }
+  storedBoots(root,wearMaterials);
   const basket=new THREE.Group();basket.name='Laundry basket';basket.position.set(.84,.13,-3.45);root.add(basket);
   box(basket,m.cloth,0,.27,0,.33,.11,.36,.045).name='Laundry bin load';
   fitLaundryGalley(root,closet,root.userData.storageHardware);
@@ -201,10 +217,24 @@ function stores(root,m){
   }
 }
 
+// The printed stickers of the ship's equipment, on the baked crates, tins, bottles and cartons.
+function labelStores(root,m){
+  const on=(key,options)=>addEquipmentLabel(root,m,key,options),z=-4.700;
+  for(const y of [.1935,.7035,1.2135])on('rations',{x:-.480,y:y+.160,z:z+.3270,width:.32,height:.16});
+  for(let i=0;i<4;i++)on('tin',{x:-.800+i*.212,y:1.7235+.150,z:z+.120,width:.145,height:.145,radius:.0795});
+  for(let i=0;i<3;i++)on('detergent',{x:.250+i*.240,y:.1935+.170,z:z+.1765,width:.13,height:.13});
+  for(let i=0;i<2;i++)on('hygiene',{x:.300+i*.400,y:1.7235+.150,z:z+.3015,width:.270,height:.135});
+}
+
 export function createRearRoomFurnishings(m,g,wearMaterials=m){
   const root=new THREE.Group();root.name=g.room==='laundry'?'Laundry and wardrobe room':'Food and household storeroom';
-  root.userData.storageHardware=createStorageHardware(m);
   root.position.set(g.x,g.floor,0);
+  if(rearRoomsReady()){
+    root.add(rearRoomFittings(g.room,m));
+    if(g.room==='laundry')bakedLaundry(root,m,wearMaterials);else labelStores(root,m);
+    return root;
+  }
+  root.userData.storageHardware=createStorageHardware(m);
   if(g.room==='laundry')laundry(root,m,wearMaterials);else stores(root,m);
   return root;
 }

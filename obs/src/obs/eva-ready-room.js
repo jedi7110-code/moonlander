@@ -24,6 +24,7 @@ import {box,ball,rod,pipe,cylinder} from './materials.js';
 import {STAIR_TOWER} from './stair-tower.js';
 import {EVA_BAY} from './eva.js';
 import {SPACE_COLOR} from './space-stars.js';
+import {READY_LAMPS,readyRoomBody,readyRoomBodyReady,readyRoomDoor,readyRoomLettering} from './ready-room-body.js';
 
 // x: inside faces of the two bulkheads; hatchX: the outer hatch (at the same
 // depth as the EVA bay's hatch, so the two doors line up); height: floor to
@@ -111,7 +112,45 @@ function createOuterHatch(m,steel,indicator,thickness){
   return root;
 }
 
+// The room with its baked lining (studies/ready-room): only what is lit, looked through or out of sight is made here.
+function createBakedReadyRoom(m,y){
+  const root=new THREE.Group();root.name='EVA ready room / LEVEL 1 above the right stair tower';
+  const {rearWallZ:wall,deckFront}=STAIR_TOWER,{left,right,hatchX,height,viewport,hatch:{centerY,coaming}}=READY_ROOM;
+  const cx=(left+right)/2,vy=y+viewport.centerY,lining=-STAIR_TOWER.innerLeft+.10,skin=lining+.18,inset=.03;
+  const add=(mesh,name)=>{mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);return mesh;};
+  const lit=(name,color)=>{const material=new THREE.MeshBasicMaterial({name,color,toneMapped:false});material.userData.castShadow=false;return material;};
+  const extrude=(shape,material,depth,name)=>add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:1}),material),name);
+  root.add(readyRoomBody(y),readyRoomLettering(y));
+  // Out of sight: the roof, the plate behind the lining with the window's opening, the two layers of the end wall with the door's.
+  const back=-1.92,far=skin+.01;
+  box(root,m.dark,(13.45+far)/2,10.31,(back+deckFront)/2,far-13.45,.26,deckFront-back,.05).name='Ready room roof structure';
+  box(root,m.enamel,(13.30+far+.012)/2,10.48,(deckFront-1.87)/2,far+.012-13.30,.19,deckFront+1.87,.035).name='Ready room roof skin';
+  const structure=new THREE.Shape([[12.62,y],[lining,y],[lining,y+height],[12.62,y+height]].map(p=>new THREE.Vector2(...p)));
+  structure.holes.push(octagon(new THREE.Path(),viewport.width+.02,viewport.height+.02,viewport.corner+.006,cx,vy));
+  extrude(structure,m.dark,.18,'Ready room rear structure').position.z=wall-.38;
+  const layer=(from,to,z0,z1,material,name)=>{
+    const shape=new THREE.Shape([[z0,-.034],[z1,-.034],[z1,height],[z0,height]].map(p=>new THREE.Vector2(...p)));
+    shape.holes.push(octagon(new THREE.Path(),coaming[0]-.40,coaming[1]-.40,coaming[2]-.08,EVA_BAY.depth,centerY));
+    const mesh=extrude(shape,material,to-from,name);mesh.position.set(to,y,0);mesh.rotation.y=-Math.PI/2;
+  };
+  layer(right+inset,lining,-1.87,deckFront-inset,m.dark,'Outer bulkhead');layer(lining,skin,wall-.37,deckFront-.056,m.dark,'Ready room outer wall');
+  // The window: a pane between its gaskets, and the opening onto the ship's own stars (space-stars.js).
+  const {width:w,height:h,corner:c}=viewport,pane=(material,grow,name,z)=>{const mesh=add(new THREE.Mesh(new THREE.ShapeGeometry(octagon(new THREE.Shape(),w+grow,h+grow,c+grow/3)),material),name);mesh.position.set(cx,vy,wall+z);mesh.castShadow=false;return mesh;};
+  const glass=Object.assign(lit('Ready room viewport glass',0x8fa9ad),{transparent:true,opacity:.06,depthWrite:false});
+  const space=Object.assign(lit('Ready room viewport deep space',SPACE_COLOR),{depthWrite:false});space.userData.cabinAlwaysPowered=true;
+  pane(glass,-.05,'Ready room viewport glass',-.110);pane(space,.30,'Ready room viewport space',-.385).userData.spaceWindow={width:w+.30,height:h+.30,cut:c+.10};
+  // Lenses of the two work lights, and the sealed lamp over the door.
+  const lens=lit('Ready room work light',0xf6f8f4);
+  for(const x of READY_LAMPS.x)box(root,lens,x,y+READY_LAMPS.y,READY_LAMPS.z,.735,.006,.345).name='Ready room ceiling light';
+  const door=new THREE.Group();door.name='Outer airlock / sealed';door.position.set(hatchX,y+centerY,EVA_BAY.depth);door.rotation.y=EVA_BAY.hatchYaw;root.add(door);
+  const lamp=(material,x,name)=>{const mesh=ball(door,material,x,coaming[1]/2+.130,.045+.076,.040,.024,.018);mesh.name=name;mesh.castShadow=false;};
+  lamp(lit('Ready room hatch sealed lamp',0xd9492c),-.095,'Outer hatch sealed lamp');lamp(m.rubber,.095,'Outer hatch open lamp');
+  const leaf=readyRoomDoor(y);leaf.name='Outer hatch leaf / baked';door.add(leaf);
+  return root;
+}
+
 export function createEVAReadyRoom(materials,y){
+  if(readyRoomBodyReady())return createBakedReadyRoom(Object.assign(Object.create(materials),{rubber:materials.rubber??materials.dark}),y);
   const root=new THREE.Group();root.name='EVA ready room / LEVEL 1 above the right stair tower';
   const m=Object.assign(Object.create(materials),{rubber:materials.rubber??materials.dark});
   const {rearWallZ:wall,deckBack,deckFront}=STAIR_TOWER,{left,right,hatchX,height,toe,knee,shoulder,liner,viewport,pad}=READY_ROOM;

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {createCraftMaterial,unpackCraft} from './exterior-craft-body.js';
 
-const FILES={stairs:'stairs/tower.bin',deck:'deck/frame.bin',rooms:'rooms/rooms.bin',shell:'shell/shell.bin'};
+const FILES={stairs:'stairs/tower.bin',deck:'deck/frame.bin',rooms:'rooms/rooms.bin',shell:'shell/shell.bin',ready:'ready/ready.bin',fittings:'fittings/fittings.bin',rear:'rear/rear.bin'};
 let material=null,sheets=null,painted=null;
 const shapes={},loading={};
 

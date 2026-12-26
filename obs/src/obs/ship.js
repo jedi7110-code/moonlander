@@ -17,6 +17,11 @@ import {cabinShellReady,createCabinWalls,loadCabinShell} from './cabin-shell.js'
 import {createLoungeConsole,loadRoomPlates,LOUNGE_CONSOLE} from './room-plates.js';
 import {furniture,furnitureReady,partsCase,pilotDesk,washDoor} from './furniture.js';
 import {createEVAReadyRoom} from './eva-ready-room.js';
+import {loadReadyRoomBody} from './ready-room-body.js';
+import {fitting,leather,loadFittings} from './fittings.js';
+import {createSpareBoots} from './spare-boots.js';
+import {loadRearRooms} from './rear-rooms-body.js';
+import {loadCrewBoots} from './crew-boots.js';
 import {BULKHEAD_GATE,gateWall,createBulkheadGate} from './bulkhead-gate.js';
 import {addCabinDressingSteps} from './cabin-dressing.js';
 import {configurePocketShutter,addPocketShutterFrame} from './shutter.js';
@@ -198,6 +203,8 @@ function sofaCushionGeometry(){
 }
 export function createLoungeSofa(m){
   const root=new THREE.Group(),seat=LOUNGE_SEAT;root.name='Lounge sofa';
+  const sewn=fitting('sofa','lounge sofa');
+  if(sewn){sewn.name='Lounge sofa / baked';root.add(sewn,fitting('sofaLeather','lounge sofa',{surface:leather()}));hangLoungeCap(root,m);return root;}
   // Keep the upper contacts fixed and sink the plinth just inside the deck.
   box(root,m.dark,7.4,.194,-.225,4.12,.412,.95,.045).name='Sofa floor plinth';
   box(root,m.cushion,7.4,seat.top-.08,seat.centerDepth,3.98,.16,seat.cushionDepth,.07).name='Sofa seat';
@@ -210,15 +217,19 @@ export function createLoungeSofa(m){
     cushion.position.set(6.05+i*1.25,.87,-.303);cushion.castShadow=true;cushion.receiveShadow=true;root.add(cushion);
   }
   finishLoungeSofa(root,m);
+  hangLoungeCap(root,m);
+  return root;
+}
+function hangLoungeCap(root,m){
   const cap=createLoungeCap(m);cap.rotation.set(.75,-.24,-.12,'YXZ');
   // Hook the open rear hem over the left arm's rounded front corner. The
   // hollow crown cups the end and the curved bill hangs down, clear of the seat.
   cap.position.set(5.32,.805,.260);root.add(cap);
-  return root;
 }
 export function createLounge(m){
   const root=createLoungeSofa(m);root.name='Lounge furniture';
-  const titanium=root.getObjectByName('Sofa floor-reaching arm').material;
+  // (the baked sofa has cast ends of its own; table and coffee machine keep sharing one metal)
+  const titanium=root.userData.titanium=root.getObjectByName('Sofa floor-reaching arm')?.material??createLoungeTitanium();
   const table=createLoungeTable(m,titanium);table.position.set(LOUNGE_TABLE.x,0,LOUNGE_TABLE.z);root.add(table);root.userData.loungeProps=table.userData.loungeProps;
   return root;
 }
@@ -371,7 +382,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
       box(staticRoot,m.enamel,side*13.07,(bottom+top)/2,-.13,.40,top-bottom,3.45,.05);
       box(staticRoot,m.metal,side*13.33,(bottom+top)/2,-.52,.14,top-bottom-.1,2.41,.025);
     }
-    for(let i=0;i<27;i++)if(side<0||.11+i*.37<airlockBottom||.11+i*.37>airlockTop)box(staticRoot,m.dark,side*13.40,.11+i*.37,-.25,.18,.1,1.73,.012);
+    for(let i=0;i<27;i++)if(side<0||.16+i*.37<airlockBottom||.11+i*.37>airlockTop)box(staticRoot,m.dark,side*13.40,.11+i*.37,-.25,.18,.1,1.73,.012);
     // (with the stair towers the right end is the right tower and the EVA ready room: no end-wall pipe there)
     if(!(side>0&&stairTower))pipe(staticRoot,m.dark,[[side*13.63,.20,-.65],[side*13.65,1,-.65],[side*13.65,8.8,-.65],[side*13.15,10.1,-.65]],.115);
   }
@@ -561,6 +572,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
     // whose own outer hatch leads to space.
     const ready=createEVAReadyRoom(m,FLOOR_Y[DECK.OPERATIONS]);
     staticRoot.add(ready);
+    const boots=createSpareBoots();if(boots)staticRoot.add(boots);
     // Keep the coaming, sill and both hinges fixed. The thick plug
     // must withdraw from the wall before swinging into the ready room.
     const hatch=ready.getObjectByName('Outer airlock / sealed');
@@ -601,7 +613,7 @@ export function buildShip(sourceMaterials,options){
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
   // Without their files the towers and decks keep their plain shapes: the cabin works either way.
-  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell()].map(part=>part.catch(error=>console.warn(error))));
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadReadyRoomBody(),loadFittings(),loadRearRooms(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

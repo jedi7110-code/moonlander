@@ -370,8 +370,8 @@ def joint(b, y):
         b.add(nut(.021, .016), 'steel', m @ move(x, y, .034) @ turn('z', x * 300))
 
 
-def edgewall(b, low, high):
-    """Where the hull is cut open for the viewer: outer skin, frame and lining in section."""
+def edgewall(b, low, high, skin=True):
+    """Where the hull is cut open for the viewer: outer skin, frame and lining in section. `skin`: False where another room brings its own."""
     h = high - low
     b.add(box(.19, h, .05, .004, base=True), 'girder', move(-17.885, (low + high) / 2, FRONT - .030))
     m = frame((-17.885, low, FRONT - .006), (1, 0, 0), (0, 0, 1))
@@ -379,14 +379,15 @@ def edgewall(b, low, high):
     for i in range(n):
         q = m @ move(0, (i + .5) * h / n, 0)
         b.add(plate(rect(.125, .42, .045), .014, .005, holes=[rect(.075, .36, .032)], closed=True), 'fascia', q, wear=.30)
-        b.add((np.array([(x, y, .0015) for x, y in rect(.078, .364, .032)]), [tuple(range(8))], None), 'pit', q)
-    if low > -.4:
+        b.add((np.array([(x, y, .0015 if skin else .003) for x, y in rect(.078, .364, .032)]), [tuple(range(8))], None), 'pit', q)
+    if low > -.4 and skin:
         joint(b, low + .33)
     # Ties between skin and lining, one above and one below.
     for y in (low + .06, high - .06):
         b.add(box(.33, .05, .05, .006, base=True), 'girder', move(-17.84, y, FRONT - .075))
     # The outer skin itself.
-    b.add(box(.02, h, FRONT + 1.99, .004, base=True), 'girder', move(-17.980, (low + high) / 2, (FRONT - 1.99) / 2 - .01))
+    if skin:
+        b.add(box(.02, h, FRONT + 1.99, .004, base=True), 'girder', move(-17.980, (low + high) / 2, (FRONT - 1.99) / 2 - .01))
 
 
 def deck(b, y, sign=1):

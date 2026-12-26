@@ -223,7 +223,7 @@ js/
 
 ### いまの状態
 - 公開版（`obs/dist`）は `6f6282c` の内容。その後に本編へ入れた新しいルーシー（試作3）は、まだ公開版に入っていない。
-- 船内で以前の作りのまま残っている所：宇宙服の部屋の壁、医務の腕、奥の3部屋、ソファー。次は宇宙服の部屋を提案中（未決定）。作り方と決まりは `obs/studies/rooms/README.md` と `obs/studies/cabin-shell/README.md`。
+- 船内で以前の作りのまま残っている所：エアロックの引き戸。2026-12-26に、宇宙服の部屋（`obs/studies/ready-room/README.md`）、手持ちケース・医療アーム・ソファー・隔離カプセルと台車（`obs/studies/fittings/README.md`）、奥の3部屋と掛かっている服（`obs/studies/rear-rooms/README.md`）を作り直した。作り方と決まりは `obs/studies/rooms/README.md` と `obs/studies/cabin-shell/README.md`。
 - 猫は 2026-12-25 に試作3へ入れ替えた（`?cat=fur` で前の体）。残りは `obs/studies/lucy-ginger/README.md` の「まだのこと」。
 - 全テストのうち2件は以前から失敗する：`obs-ship-exterior`（船の外観の部品数の上限）と `obs-pbt-droid-curtis`（CURTIS-08）。
 

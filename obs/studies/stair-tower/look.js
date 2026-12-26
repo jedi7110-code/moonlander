@@ -75,6 +75,42 @@ const VIEWS={
   rack:{at:[-4.4,8.4,5],to:[-4.4,8.05,-1],fov:40},
   medbay:{at:[4.2,8.4,6],to:[4.2,8.0,-1],fov:42,w:2000,h:1000},
   evabay:{at:[10.0,8.4,6],to:[10.0,8.0,-1],fov:42,w:2000,h:1000},
+  medArms:{at:[4.7,8.75,3.4],to:[4.7,8.95,-.2],fov:46},
+  medArmClose:{at:[3.3,8.75,1.7],to:[4.1,9.0,-.3],fov:44},
+  sofaSide:{at:[4.7,4.75,1.9],to:[6.6,4.0,-.3],fov:52},
+  sofaClose:{at:[7.0,4.35,1.5],to:[6.7,4.05,-.4],fov:50},
+  povSofa:{at:[8.4,4.95,1.7],to:[6.6,4.0,-.5],fov:66,wall:true},
+  caseLounge2:{at:[11.7,4.25,1.0],to:[11.55,3.62,-.45],fov:44,h:1200},
+  caseBath:{at:[-8.4,4.35,.3],to:[-8.56,4.05,-1.7],fov:36,h:1200},
+  caseCargo:{at:[12.0,1.95,.7],to:[12.0,1.62,-1.0],fov:34,h:1200},
+  caseGym:{at:[2.2,1.15,.9],to:[1.8,.14,-.89],fov:44,h:1200},
+  bootsLeft:{at:[-15.1,.75,.1],to:[-15.55,.12,-1.38],fov:36,h:1200},
+  bootsRight:{at:[15.4,4.1,.1],to:[15.79,3.5,-1.36],fov:36,h:1200},
+  bootsReady:{at:[15.75,7.55,.75],to:[15.42,6.90,-.78],fov:32,h:1200},
+  // capsules and trolley on their way to the outer door (put them there with disposalProps)
+  transit:{at:[13.75,8.35,3.6],to:[15.45,7.65,.70],fov:36},
+  transitNear:{at:[14.0,8.25,2.35],to:[15.35,7.55,.70],fov:46},
+  // the rooms behind the gates
+  rear1:{at:[-1.88,8.30,-.55],to:[-1.88,8.02,-5.6],fov:62},
+  rear1in:{at:[-1.55,8.40,-2.2],to:[-2.2,7.85,-5.5],fov:70},
+  rear1front:{at:[-1.88,8.1,3.4],to:[-1.88,8.0,-3],fov:44,h:1300},
+  rear2:{at:[-1.88,4.95,-.55],to:[-1.88,4.62,-5.6],fov:62},
+  rear2in:{at:[-2.35,4.98,-2.3],to:[-1.45,4.55,-5.0],fov:62},
+  rear2left:{at:[-1.30,4.95,-4.0],to:[-2.9,4.55,-3.1],fov:66},
+  rear2front:{at:[-1.88,4.7,3.4],to:[-1.88,4.6,-3],fov:44,h:1300},
+  closetTop:{at:[-1.45,5.30,-3.55],to:[-1.36,5.05,-4.75],fov:52,h:1200},
+  dryer:{at:[-1.75,5.05,-3.1],to:[-.9,4.75,-4.2],fov:52,h:1200},
+  closet:{at:[-1.55,4.75,-3.35],to:[-1.36,4.45,-4.75],fov:52,h:1500},
+  rear3:{at:[-1.88,1.55,-.55],to:[-1.88,1.25,-5.6],fov:62},
+  rear3in:{at:[-2.3,1.60,-2.3],to:[-1.6,1.10,-5.0],fov:66},
+  rear3front:{at:[-1.88,1.3,3.4],to:[-1.88,1.2,-3],fov:44,h:1300},
+  // the EVA ready room
+  ready:{at:[15.35,8.55,7.2],to:[15.35,8.38,-1],fov:36,w:2000,h:1100},
+  readyIn:{at:[13.6,8.45,1.6],to:[17.2,8.0,-.6],fov:68},
+  readyBack:{at:[17.0,8.45,1.7],to:[13.6,8.0,-1.0],fov:68},
+  readyHatch:{at:[14.9,8.35,.9],to:[17.5,8.05,.9],fov:62,h:1300},
+  povReady:{at:[14.3,8.40,1.2],to:[16.2,8.1,-1.6],fov:72,wall:true},
+  povReadyOut:{at:[13.9,8.40,.9],to:[17.5,8.1,.9],fov:72,wall:true},
 };
 export async function look({port,only=Object.keys(VIEWS),tag='',view=globalThis.cabinView,wall=false}){
   const Camera=view.camera.constructor,renderer=view.renderer,size=renderer.getSize(new view.pointer.constructor()),ratio=renderer.getPixelRatio(),out=[];
@@ -116,7 +152,7 @@ export async function stage({plain=false,files={}}={}){
   w.WebSocket=class{addEventListener(){}send(){}close(){}};
   const other=Object.entries(files);
   if(other.length)w.fetch=(what,...more)=>{const swap=other.find(([name])=>String(what?.url??what).includes(name));return swap?real(swap[1]):real(what,...more);};
-  if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin|shell\/shell\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
+  if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin|shell\/shell\.bin|ready\/ready\.bin|fittings\/fittings\.bin|rear\/rear\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
   for(let i=0;i<170&&!(w.cabinView?.startupLighting&&w.document.getElementById('lighting-hint')?.hidden===false);i++)await new Promise(done=>setTimeout(done,200));
   return w;
 }

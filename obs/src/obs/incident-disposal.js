@@ -11,6 +11,7 @@ import {poseArm} from './incident-extinguisher.js';
 import {disposalFrame,transportFrame} from './incident-ending.js';
 import {CONTROL_AT,ease} from './curtis-incident.js';
 import {fallShift} from './incident-path.js';
+import {fitting,fittingReady} from './fittings.js';
 
 const v=(...args)=>new T.Vector3(...args);
 const deck=CABIN_FLOOR_Y[0],lane=EVA_BAY.depth;
@@ -55,15 +56,21 @@ export function followPatrol(view,cast,f,p){
 
 // Three independently strapped sections on a low powered cargo trolley.
 // Their dimensions fit the clear aperture of the outer pressure plug.
-function props(scene){
+export function disposalProps(scene){
   const group=new T.Group(),cart=new T.Group(),tool=new T.Group();
   group.name='Quarantine transfer';group.add(cart,tool);scene.add(group);
   const mat=(color,metalness=.12,roughness=.57)=>new T.MeshStandardMaterial({color,roughness,metalness});
   const iron=mat(0x263135,.64),steel=mat(0xaab8b5,.68),strap=mat(0xe68028),rubber=mat(0x11181d);
   const cover=mat(0x536469,.08,.72);
   const light=new T.MeshBasicMaterial({color:0x85eacf,toneMapped:false});
+  // Capsules and trolley of studies/fittings/build/quarantine.py, to the same measures; the plain ones stay without the file.
+  const baked=fittingReady('transitCapsule');
   const packs=Array.from({length:3},(_,i)=>{
     const pack=new T.Group();group.add(pack);
+    if(baked){
+      pack.add(fitting('transitCapsule'));
+      label(pack,'BIO  /  0'+(i+1),0,.010,.3432,.505,.118,{fg:'#d9b98a',bg:'#1c211f'});return pack;
+    }
     box(pack,cover,0,0,0,1.05,.394,.67,.13);
     for(const x of [-.35,.35]){
       box(pack,iron,x,0,0,.093,.402,.68,.02);
@@ -77,10 +84,11 @@ function props(scene){
     label(pack,'BIO  /  0'+(i+1),0,.016,.344,.43,.109,{fg:'#ffce85',bg:'#131b1e'});
     return pack;
   });
-  const indicators=packs.map(pack=>box(pack,light,.24,.014,.346,.026,.066,.01));
+  const indicators=packs.map(pack=>box(pack,light,baked?.226:.24,baked?.010:.014,baked?.3465:.346,.022,.060,.006));
+  const platform=baked?fitting('transitDeck'):box(cart,steel,0,.323,0,1.35,.023,.81,.009);
+  const jack=baked?fitting('transitBellows'):box(cart,iron,0,.31,0,.74,1,.45);
+  if(baked)cart.add(fitting('transitTrolley'),platform,jack);else{
   box(cart,iron,0,.25,0,1.32,.138,.79,.04);
-  const platform=box(cart,steel,0,.323,0,1.35,.023,.81,.009);
-  const jack=box(cart,iron,0,.31,0,.74,1,.45);
   for(const side of [-1,1]){
     for(const x of [-.46,.46]){
       cylinder(cart,rubber,x,.119,side*.32,.119,.088,.119,24).rotation.x=Math.PI/2;
@@ -90,6 +98,7 @@ function props(scene){
     box(cart,strap,0,.251,.395*side,1.13,.043,.014);
   }
   rod(cart,rubber,[-.71,1.103,-.32],[-.71,1.103,.32],.029);
+  }
   box(tool,strap,0,0,0,.42,.153,.158,.026);
   box(tool,iron,.19,-.015,0,.17,.18,.174,.013);
   for(let i=0;i<6;i++)box(tool,rubber,-.144+i*.031,.02,.081,.014,.068,.008);
@@ -130,7 +139,7 @@ export function handle(milo,t,x,y,z,gait,tool,lean,grip=1){
 
 export function disposalScene(view,cast){
   const {ship,milo}=view;
-  const {group,cart,platform,jack,packs,indicators,tool,sky}=props(view.scene);
+  const {group,cart,platform,jack,packs,indicators,tool,sky}=disposalProps(view.scene);
   const {hinge,plug:leaf}=ship.spaceDoor;
   let sections;
   const closed=hinge.rotation.y;

@@ -1,0 +1,49 @@
+# 奥の3部屋と、掛かっている服
+
+2026-12-26に作り直し。門の奥にある、当直室（LEVEL 1）・洗濯室（LEVEL 2）・貯蔵室（LEVEL 3）。
+
+新旧の比較（左が以前）: [当直室](review/before-after-rear1.jpg)、[洗濯室](review/before-after-rear2.jpg)、[掛かっている服](review/before-after-closetTop.jpg)、[貯蔵室](review/before-after-rear3.jpg)
+
+## 決まったこと
+
+- **服は布の計算で吊るす**（ユーザー指示「簡略化されすぎなのでリアルに」）。型紙どおりに切った平らな布を縫い合わせ、ハンガーに掛けて重さで垂らす。しわは手で作らない。
+- 棚の靴はマイロが履いているブーツそのもの（[手持ちケースなどの決まり](../fittings/README.md)と同じ）。
+- 布には鋼板の錆や剥げを出さない。`rear-rooms-body.js` の布の材質が、織り目 `fittings/weave.webp` を使う。
+
+## 変えていないもの
+
+- 部屋の大きさ、門、星の窓、鏡の位置と大きさ。
+- 洗濯機の扉のちょうつがい、中で回る洗濯物、かご、ロボが荷物を置く場所、猫のえさの置き場所、カーティスが立つ場所。
+- 作業灯2つの位置。船の照明は手前の1つだけを数えるので、奥の1つは部屋の材質が自分で計算する。
+
+## 仕組み
+
+| ファイル | 役割 |
+|---|---|
+| `build/drape.py` | 服4種（Tシャツ、作業シャツ、トレーナー、かごの洗濯物）を布の計算で吊るし、`作業用フォルダー/hung-*.npz` に残す |
+| `build/clothes.py` | 襟、前立て、ポケット、縫い目、ハンガー、ジーンズ、胸の印刷 |
+| `build/common.py` | 内張り、梁、門の内側の縁、灯りの覆い、配管、棚、たたんだ布 |
+| `build/ops.py`・`laundry.py`・`stores.py` | それぞれの部屋の家具と小物 |
+| `build/build.py` | `public/assets/obs/rear/rear.bin`（約1.2 MB）へ書き出す |
+| `src/obs/rear-rooms-body.js` | 読み込み、材質、文字。`rear.bin` が読めないときは以前の形に戻る |
+
+動く物（洗濯機の扉など）と印刷ラベルは `src/obs/rear-room-furnishings.js`、洗面台は `src/obs/grooming.js`、門と灯りは `src/obs/bulkhead-gate.js`。
+
+## 作り直し方
+
+`obs/` で実行する。Blender 4.4 が必要。サンドボックスの外で動かす。最初の1行は服の形を変えたときだけ（全部で約1分半。名前を付ければその服だけ）。
+
+```bash
+B=/Applications/Blender.app/Contents/MacOS/Blender; W=作業用フォルダー
+$B -b --factory-startup --python studies/rear-rooms/build/drape.py -- $W
+$B -b --factory-startup --python studies/rear-rooms/build/build.py -- $W --check
+$B -b --factory-startup --python studies/rear-rooms/build/build.py -- $W --shade
+node --test tests/obs-rear-rooms-body.test.js tests/obs-rear-rooms.test.js tests/obs-gate.test.js
+```
+
+気をつけること：
+
+- 作業用フォルダーに `hung-*.npz` がないと `build.py` は動かない。別のMacでは `drape.py` から始める。
+- 布の下のハンガーは描かない。ならした肩は計算に使った棒より薄く、棒が布から透けて出る。
+- 色が変わる境目（トレーナーのリブ）は、型紙の線として布に入れる（`ribbed`）。あとから塗り分けると、境目がぎざぎざになる。
+- 襟やポケットの厚みは布の外向きに付ける。横向きに付けると、表と裏が重なってちらつく。
