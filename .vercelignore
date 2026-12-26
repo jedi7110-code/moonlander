@@ -21,3 +21,10 @@ obs/docs/
 !**/ATTRIBUTION.txt
 !**/*License*.txt
 !**/*LICENSES.txt
+
+# OBS の制作用ファイルは公開しない。サイトが読むのは、ビルド済みの obs/dist だけ
+# （Vercel の Deployment Storage は 10 GB まで。public は dist と中身が重複する）
+/obs/public/
+/obs/studies/
+/obs/src/
+/obs/tests/
