@@ -183,7 +183,7 @@ export async function createIncidentCast(view){
   // The body and the painted shirt have separate materials from the visitor.
   // Compile both bodies while Milo walks to the meeting point.
   actor.pose(0);change.prepare();
-  view.emergencyLighting?.addRoots([carrier,bottle]);
+  view.emergencyLighting?.addRoots([carrier,bottle,spray.root]);
   await view.renderer.compileAsync(carrier,view.camera,view.scene);
   // The hide's images are large. Left to the first frame that shows them,
   // they stop the film just as his arm gives way.

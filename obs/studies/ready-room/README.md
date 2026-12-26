@@ -17,7 +17,8 @@
 - 八角の立ち位置は、宇宙服の塵を吸う床格子。そばに吸い込み口のホースとブラシがある。
 - 管は必ずどこかへつなぐ。タンクは天井の主管へ、主管は圧力の操作盤へ、小さいボンベは操作盤の下へ入る。
 - 右端の骨組みは、下の階段室の `edgewall`（`tower.py`）をそのまま上へ続けた。
-- 生活の跡は、出る前の確認表、「NO CAT」の貼り紙、船外に出た回数の印、ベンチの毛布と本。脱いだ靴はマイロのブーツそのもの（[決まり](../fittings/README.md)）。
+- 生活の跡は、出る前の確認表、「NO CAT」の貼り紙、船外に出た回数の印。
+- **固定していない物を置かない**（2026-12-26、ユーザー指示）。船外への扉が開くと外へ飛び出すため。ベンチの毛布・本と、床の脱いだブーツは外した。
 
 ## 仕組み
 
@@ -48,6 +49,4 @@ node --test tests/obs-ready-room-body.test.js tests/obs-eva-ready-room.test.js
 - Claude Code のサンドボックスの中では Blender が起動時に落ちる（GPUが見えないため）。サンドボックスの外で動かす。
 - 撮影は `../stair-tower/look.js` の `ready`・`readyIn`・`readyBack`・`readyHatch`・`povReady`・`povReadyOut`。
 
-## 以前のまま
-
-左のエアロックの引き戸（`pressure-hatch.js`）。
+左のエアロックの引き戸は[別に作り直した](../fixtures/README.md)。

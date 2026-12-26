@@ -5,6 +5,7 @@ import {CABIN_LIGHT_COLOR} from './lighting.js';
 import {createCondensateSight} from './condensate.js';
 import {addPlantLabel} from './plant-labels.js';
 import {furniture} from './furniture.js';
+import {bedLetters,fixture,vegetable} from './fixtures.js';
 
 // `baked`: hood, cabinet, trays, boxes and hoses come with the rack's own shape; here stay the parts that move, shine or are lettered.
 function waterRecovery(root,m,baked){
@@ -124,12 +125,19 @@ function createBabyLeafPlant(material,water,seed){
   const canopy=new THREE.Mesh(geometry,material);canopy.name='Baby leaf canopy';canopy.castShadow=true;canopy.receiveShadow=true;
   plant.add(canopy);return plant;
 }
+// A plant from studies/fixtures/build in its basket, turned its own way.
+function potted(crop,p,random){
+  const plant=vegetable(crop,p*2+crop+Math.floor(p/3));if(!plant)return null;
+  for(const part of plant.children){part.rotation.y=random()*Math.PI*2;part.scale.setScalar(.93+random()*.15);}
+  plant.userData.swayPhase=random()*Math.PI*2;plant.userData.lean=(random()-.5)*.08;return plant;
+}
 export function createPlantRack(m,x){
   if(!THREE.UniformsLib.LTC_HALF_1)RectAreaLightUniformsLib.init();
   const root=new THREE.Group();root.name='Wall vegetable rack';root.position.x=x;
   const greens=[0x39651b,0x254f2a,0x315e28].map(color=>new THREE.MeshStandardMaterial({color,roughness:.84,envMapIntensity:.14,side:THREE.DoubleSide,vertexColors:true}));
   const baked=furniture('growRack');if(baked)root.add(baked);
-  box(root,m.dark,0,1.27,-1.03,2.90,2.48,.15,.03);
+  const beds=fixture('growBeds','grow beds');              // troughs, pots and the wall behind them
+  if(beds)root.add(beds,bedLetters());else box(root,m.dark,0,1.27,-1.03,2.90,2.48,.15,.03);
   if(!baked){
     for(const side of [-1,1]){
       box(root,m.metal,side*1.42,1.27,-.76,.045,2.46,.53);
@@ -143,17 +151,18 @@ export function createPlantRack(m,x){
   growDiffuser.userData.cabinAlwaysPowered=true;
   for(let i=0;i<3;i++){
     const y=1.80-i*.62,plants=[];
-    box(root,m.enamel,-.16,y,-.66,2.32,.14,.54,.025);
-    box(root,m.dark,-.16,y+.078,-.65,2.22,.014,.42);
+    if(!beds){box(root,m.enamel,-.16,y,-.66,2.32,.14,.54,.025);box(root,m.dark,-.16,y+.078,-.65,2.22,.014,.42);}
     if(!baked)box(root,m.metal,-.16,y+.47,-.66,2.32,.04,.49);
     box(root,growDiffuser,-.16,y+.444,-.60,2.20,.014,.30).name=`Grow light diffuser ${i+1}`;
     box(root,growDiffuser,-.16,y+.426,-.393,2.16,.026,.018).name=`Grow light front lens ${i+1}`;
     const growLight=new THREE.RectAreaLight(CABIN_LIGHT_COLOR,5.5,2.20,.30);
     growLight.name=`Plant grow light ${i+1}`;growLight.position.set(-.16,y+.431,-.60);growLight.rotation.x=-Math.PI/2;root.add(growLight);
     if(!baked)for(const z of [-.83,-.39])box(root,m.metal,-.16,y+.452,z,2.30,.06,.025);
-    for(const side of [-1,1])rod(root,m.black,[side*1.35,y,-.83],[side*1.18,y,-.70],.020);
+    for(const side of [-1,1])rod(root,m.black,[side*1.35,y,-.83],[beds&&side>0?.995:side*1.18,y,-.70],.020);
     for(let p=0;p<6;p++){
       const seed=7141+i*311+p*97,random=plantRandom(seed+83);
+      const grown=beds&&potted(i,p,random);
+      if(grown){grown.position.set(-1.08+p*.37,y+.083,-.59);root.add(grown);plants.push(grown);continue;}
       const plant=createBabyLeafPlant(greens[i],recovery.water,seed);
       plant.position.set(-1.08+p*.37+(random()-.5)*.055,y+.09,-.59+(random()-.5)*.07);
       plant.rotation.z=plant.userData.lean;root.add(plant);plants.push(plant);

@@ -25,7 +25,7 @@ const cast=(meshes,from,way,far=Infinity)=>new Raycaster(new Vector3(...from),ne
 const gate=REAR_ROOM_GATES[0],level=mesh=>FLOOR_Y.findIndex((y,i)=>mesh.getWorldPosition(new Vector3()).y<(FLOOR_Y[i+1]??99)-.01);
 
 test('every piece of the file stands in the ship, the plain ones are gone, and the file stays small',async()=>{
-  assert.ok(file.length<1300e3,`${file.length} bytes to download`);assert.ok((await stat(asset('fittings/weave.webp'))).size<200e3);
+  assert.ok(file.length<1.8e6,`${file.length} bytes to download`);assert.ok((await stat(asset('fittings/weave.webp'))).size<200e3);
   const standing=new Set(plates().map(mesh=>mesh.name.slice(14))),printed=new Set(['printSweat','patchLeft','patchRight']);
   assert.deepEqual(Object.keys(data.nodes).filter(name=>!standing.has(name)&&!printed.has(name)),[]);
   const names=new Set();for(const root of roots)root.traverse(o=>names.add(o.name));

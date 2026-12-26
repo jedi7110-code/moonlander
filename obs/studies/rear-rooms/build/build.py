@@ -15,6 +15,7 @@ import pack
 import ops
 import laundry
 import stores
+import gate
 from kit import box, move, turn
 
 REACH = .75
@@ -29,6 +30,8 @@ def beside(name):
     rooms = {'1': [('rearRoom1', I), ('rearRoom1Fit', I)], '2': [('rearRoom2', I), ('rearRoom2Fit', I), ('rearRoom2Cloth', I), ('vanity', VANITY)], '3': [('rearRoom3', I), ('rearRoom3Fit', I), ('rearRoom3Cloth', I)]}
     if name.startswith('rearRoom'):
         return [(n, m) for n, m in rooms[name[8]] if n != name]
+    if name == 'gateFrame':
+        return [('rearRoom1', I)]
     if name == 'vanity':
         return [(n, np.linalg.inv(VANITY) @ m) for n, m in rooms['2'] if n == 'rearRoom2']
     return []
@@ -50,7 +53,7 @@ if __name__ == '__main__':
                 turned.append((self.name, finish, len(shape[1])))
             return plain(self, shape, finish, at, *more, **kw)
         kit.Body.add = watched
-    bodies = [b for module in (ops, laundry, stores) for b in module.bodies(work)[0]]
+    bodies = [b for module in (ops, laundry, stores, gate) for b in module.bodies(work)[0]]
     print('shaped', round(time.time() - t0, 1), 's', {b.name: b.triangles() for b in bodies}, flush=True)
     if '--check' in args:
         import joints
@@ -68,6 +71,9 @@ if __name__ == '__main__':
             for n, name, lo, hi, near in report[:16]:
                 print('   ', n, 'part(s)', name, lo, hi, 'nearest', near)
             bad += len(report)
+        parts, report = joints.loose([(named['gateFrame'], np.eye(4))], .006)
+        print(f'gate: {parts} parts, {len(report)} not joined', report[:6])
+        bad += len(report)
         print('faults', bad)
         sys.exit(1 if bad else 0)
     kept = os.path.join(work, 'rear-shade.npz')

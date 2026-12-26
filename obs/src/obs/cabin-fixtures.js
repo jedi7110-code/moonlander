@@ -37,12 +37,13 @@ export function finishCabinFixtures(view){
   rack.rows.forEach((row,index)=>{
     // Retain actual area-light shading on leaf surfaces; the cabin toon shader
     // does not implement RectAreaLight. No additional lights are introduced.
+    // (the leaves of fixtures.js bring a surface of their own)
     const leafMaterial=new MeshPhysicalMaterial({name:`Study / lit greens ${index+1}`,
       color:greens[index],roughness:.72,metalness:0,envMapIntensity:.14,side:DoubleSide,vertexColors:true,
       emissive:greens[index],emissiveIntensity:.035});
     const sources=new Set();
     for(const plant of row.plants)plant.traverse(mesh=>{
-      if(mesh.isMesh&&mesh.material.side===DoubleSide)sources.add(mesh.material);
+      if(mesh.isMesh&&mesh.material.side===DoubleSide&&!mesh.material.userData.livingLeaf)sources.add(mesh.material);
     });
     for(const plant of row.plants)plant.traverse(mesh=>{
       if(mesh.isMesh&&sources.has(mesh.material))mesh.material=leafMaterial;

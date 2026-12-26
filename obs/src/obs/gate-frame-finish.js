@@ -1,3 +1,4 @@
+import {rearPieceReady,gateFramePiece} from './rear-rooms-body.js';
 import {Box3,BufferGeometry,CanvasTexture,Group,Mesh,MeshStandardMaterial,RepeatWrapping,SRGBColorSpace} from 'three';
 
 export function fitGateFrame(frame,g){
@@ -132,5 +133,11 @@ export function finishGateFrames(root,gates){
     reveal.castShadow=reveal.receiveShadow=true;mesh.add(reveal);
     return {mesh,reveal,metal,paint:paint.materials};
   });
+  // Where the cast frame's file is there it takes the place of all of this: same outline, same stripes, same measures.
+  if(rearPieceReady('gateFrame'))for(const [index,{mesh}]of frames.entries()){
+    const g=gates[index],trim=mesh.parent,gate=trim.parent;
+    trim.traverse(part=>part.geometry?.dispose());trim.removeFromParent();
+    const frame=gateFramePiece(index);frame.position.set(g.x,g.floor,0);gate.add(frame);
+  }
   return {frames,...paint};
 }

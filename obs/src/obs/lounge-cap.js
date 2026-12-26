@@ -1,3 +1,4 @@
+import {capReady,dyedCap,printedFixture} from './fixtures.js';
 import {Group,Mesh,MeshStandardMaterial,BufferGeometry,Float32BufferAttribute,Vector3,CatmullRomCurve3,TubeGeometry,SphereGeometry,DoubleSide} from 'three';
 
 // Local +Z is the bill/front. Modest asymmetry suggests washed, softened cotton.
@@ -39,7 +40,31 @@ function billPoint(u,v){
   );
 }
 
+function embroideryMaterial(map,bumpMap){
+  // Reuse the original white artwork. A raised, curved cotton surface with
+  // fine bump reads as embroidery, without a rectangular backing/sticker.
+  const embroidery=new MeshStandardMaterial({name:'Cap / ivory TARAIRON embroidery',color:0xf1eee3,map,
+    alphaTest:.4,roughness:1,metalness:0,bumpMap,bumpScale:.00045,side:DoubleSide,
+    userData:{cabinKeepSurface:true,cabinNoOutline:true,castShadow:false}});
+  embroidery.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        float stitchPhase = vMapUv.x * 90.0 + vMapUv.y * 12.0;
+        float stitchDetail = 1.0 - smoothstep(0.4, 1.0, fwidth(stitchPhase));
+        diffuseColor.rgb *= 1.0 - 0.18 * (0.5 + 0.5 * cos(stitchPhase * 6.2831853)) * stitchDetail;
+      `);
+  };
+  embroidery.customProgramCacheKey=()=> 'tarairon-cap-embroidery-v1';
+  return embroidery;
+}
+// Sewn in studies/stair-tower/build/cap.py; the plain one below stays where that file is missing.
+function sewnCap(m){
+  const root=dyedCap('navy');root.name='Lounge / baseball cap';
+  const map=m.taraironLogo?.map;
+  if(map?.isTexture){const logo=printedFixture('capLogo',embroideryMaterial(map,m.cloth?.bumpMap??m.cushion?.bumpMap??null));logo.name='Cap / white embroidered TARAIRON logo';logo.castShadow=false;root.add(logo);}
+  return root;
+}
 export function createLoungeCap(m={}){
+  if(capReady())return sewnCap(m);
   const root=new Group();root.name='Lounge / baseball cap';
   const cloth=new MeshStandardMaterial({name:'Cap / faded navy cotton',color:0x2a3548,roughness:.97,metalness:0,
     bumpMap:m.cloth?.bumpMap??m.cushion?.bumpMap??null,bumpScale:.00035,side:DoubleSide,
@@ -79,19 +104,7 @@ export function createLoungeCap(m={}){
 
   const map=m.taraironLogo?.map;
   if(map?.isTexture){
-    // Reuse the original white artwork. A raised, curved cotton surface with
-    // fine bump reads as embroidery, without a rectangular backing/sticker.
-    const embroidery=new MeshStandardMaterial({name:'Cap / ivory TARAIRON embroidery',color:0xf1eee3,map,
-      alphaTest:.4,roughness:1,metalness:0,bumpMap:cloth.bumpMap,bumpScale:.00045,side:DoubleSide,
-      userData:{cabinKeepSurface:true,cabinNoOutline:true,castShadow:false}});
-    embroidery.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-        float stitchPhase = vMapUv.x * 90.0 + vMapUv.y * 12.0;
-        float stitchDetail = 1.0 - smoothstep(0.4, 1.0, fwidth(stitchPhase));
-        diffuseColor.rgb *= 1.0 - 0.18 * (0.5 + 0.5 * cos(stitchPhase * 6.2831853)) * stitchDetail;
-      `);
-    };
-    embroidery.customProgramCacheKey=()=> 'tarairon-cap-embroidery-v1';
+    const embroidery=embroideryMaterial(map,cloth.bumpMap);
     const geometry=grid(16,8,(u,v)=>{
       const height=.30+v*.40,radius=Math.pow(Math.cos(height*Math.PI/2),CROWN_ROUNDNESS);
       const angle=Math.asin((u-.5)*.076/(.102*radius));

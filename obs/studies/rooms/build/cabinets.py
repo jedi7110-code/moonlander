@@ -106,9 +106,9 @@ def water():
     leaf(b, d, door[2], door[3], 'cab', hinge=-1, slots=[(0, -.29, .30, .10, 3)])
     paddle(b, d @ move(.205, .06, -.006))
     card(b, d @ move(0, .30, -.006))
-    # Cups on their hooks, and the towel nobody admits to.
-    b.add(tube([(-.36, 1.018, 0), (-.36, 1.018, .050), (-.10, 1.018, .050), (-.10, 1.018, 0)], .006, 8, radius=.014, caps=False), 'bright', m)
-    dress.towel(b, m @ move(-.235, 1.012, -.012), .19, .40, 'oat', 4)
+    # Between the two brackets of the tray: the towel nobody admits to.
+    b.add(tube([(-.265, 1.018, 0), (-.265, 1.018, .050), (-.005, 1.018, .050), (-.005, 1.018, 0)], .006, 8, radius=.014, caps=False), 'bright', m)
+    dress.hung(b, m @ move(-.135, 1.018, .050), 'water', 'oat', 'teal')
     return [b]
 
 

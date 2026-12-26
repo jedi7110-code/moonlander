@@ -1,6 +1,7 @@
 import {CanvasTexture,Group,Mesh,MeshBasicMaterial,SRGBColorSpace} from 'three';
 import {box,cylinder} from './materials.js';
 import {openPanelBox,panelFaceGeometry} from './panel-surfaces.js';
+import {SCREEN_PLACE,SERVICE_LAMPS,wallLettering,wallPiece} from './viewing-wall-body.js';
 import {VIEWING_WALL,viewingWallPanelX} from './viewing-wall-profile.js';
 
 // Reuse the five bays vacated by extinguishers; windows and existing controls
@@ -127,15 +128,32 @@ function servicePanel(m,diffuser){
   return root;
 }
 
-export function addViewingWallDetails(parent,m,floors,diffuser){
+// What shines in the cast pieces: the lamps behind their slots, the picture behind the round-cornered frame.
+function castService(diffuser){
+  const root=new Group();root.name='POV / slotted service panel';
+  for(const [x,y,h]of SERVICE_LAMPS){const glow=new Mesh(panelFaceGeometry(.040,h+.004),diffuser);glow.name='Service light slot';glow.position.set(x,y,.0105);root.add(glow);}
+  return root;
+}
+function castMonitor(artwork){
+  const root=new Group(),{width,height,at}=SCREEN_PLACE,geometry=panelFaceGeometry(width,height),uv=geometry.attributes.uv,[x,y,w,h]=SCREEN;root.name='POV / navigation monitor';
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(x+uv.getX(i)*w)/W,1-(y+(1-uv.getY(i))*h)/H);
+  const screen=new Mesh(geometry,artwork);screen.name='Navigation monitor face';screen.position.set(...at);root.add(screen);return root;
+}
+export function addViewingWallDetails(parent,m,floors,diffuser,{cast=false}={}){
   const root=new Group();root.name='POV / recessed wall details';parent.add(root);
   const artwork=new MeshBasicMaterial({name:'POV / navigation monitor artwork',map:monitorTexture(),color:0xffffff,toneMapped:false});
   artwork.userData.castShadow=false;
-  const templates={service:servicePanel(m,diffuser),monitor:navigationMonitor(m,artwork)};
+  const templates=cast?{service:castService(diffuser),monitor:castMonitor(artwork)}:{service:servicePanel(m,diffuser),monitor:navigationMonitor(m,artwork)},signs=[];
   for(const {deck,panel,kind}of VIEWING_WALL_DETAILS){
     const detail=templates[kind].clone();detail.name=`POV detail / ${deck} / ${kind}`;
     detail.position.set(viewingWallPanelX(panel),floors[deck]+1.54,VIEWING_WALL.faceZ-.008);detail.rotation.y=Math.PI;
     root.add(detail);
+    if(!cast)continue;
+    const x=viewingWallPanelX(panel),floor=floors[deck];
+    root.add(wallPiece(kind==='service'?'wallService':'wallMonitor',x,floor,1.54,{region:`window wall fittings ${deck}`,shift:(panel*.21)%1}));
+    if(kind==='service')signs.push(['wiring',x-.105,1.700,.0215,.230,floor]);
+    else signs.push(['nav',x+.24,1.54-.246,.1465,.250,floor],['feed',x-.330,1.54-.150,.1465,.180,floor]);
   }
+  if(signs.length)root.add(wallLettering(signs));
   return root;
 }

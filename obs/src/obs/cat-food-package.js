@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {fixture,fixtureReady,printedFixture} from './fixtures.js';
 
 export const CAT_FOOD_PRINT='assets/obs/cat-food-luna.webp';
 export const CAT_FOOD_PRINT_SIZE=[1024,512];
@@ -13,6 +14,8 @@ export function createCatFoodMaterial(map=null){
 // One printed mesh, including the pinched heat seals and side gussets. The back
 // uses the second half of the same atlas; empty wrappers retain the same print.
 export function createCatFoodPouch(material,{empty=false}={}){
+  const folded=printedFixture(empty?'foodPouchEmpty':'foodPouch',material);   // studies/fixtures/build/catfood.py
+  if(folded){folded.name=empty?'Cat food / empty LUNA pouch':'Cat food / sealed LUNA pouch';return folded;}
   const depth=empty?.05:.14,positions=[],uvs=[];
   const ys=[-.125,-.104,.102,.125],widths=[.106,.115,.115,.112];
   const point=(row,col,side)=>{
@@ -47,6 +50,10 @@ export function createCatFoodPouch(material,{empty=false}={}){
 }
 
 export function createCatFoodCarton(material){
+  if(fixtureReady('foodCarton','foodCartonPrint')){
+    const root=fixture('foodCarton'),print=printedFixture('foodCartonPrint',material);root.name='Cat food / LUNA supply carton';
+    print.name='Cat food / LUNA pasted sheets';print.castShadow=false;root.add(print);return root;
+  }
   const geometry=new THREE.BoxGeometry(.61,.272,.43),uv=geometry.attributes.uv;
   // BoxGeometry: right, left, top, bottom, front, back. Keep the artwork upright.
   for(let face=0;face<6;face++)for(let i=0;i<4;i++){

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {box,cylinder,rod} from './materials.js';
 import {createLoungeTitanium} from './machined-metals.js';
 import {createLoungeCoffee} from './lounge-table-props.js';
+import {fixture} from './fixtures.js';
 
 // An original shipboard bean-to-cup appliance. All lettering is baked once;
 // the dispensing bay is open geometry, not a black rectangle on a solid box.
@@ -63,6 +64,13 @@ function housing(root,material,name,x,y,z,w,h,d,corner=.025,opening=null){
   g.translate(0,0,-(d-bevel*2)/2);const mesh=new THREE.Mesh(g,material);mesh.name=`Coffee / ${name}`;mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);return mesh;
 }
 
+// Park the empty mug on the left of the grid, with its handle turned toward
+// the aisle. Keep the cup upright and the dispensing area clear.
+function parkedMug(m){
+  const mug=createLoungeCoffee(m,{filled:false});mug.name='Coffee / TARAIRON mug';
+  mug.position.set(-.285,.185,.19);mug.rotation.y=-Math.PI/4;return mug;
+}
+
 export function createCoffeeMachine(m={},titanium=createLoungeTitanium()){
   const root=new THREE.Group();root.name='Atelier coffee vending machine';
   const dark=new THREE.MeshStandardMaterial({name:'Coffee / graphite ceramic',color:0x172021,metalness:.25,roughness:.43});
@@ -74,6 +82,20 @@ export function createCoffeeMachine(m={},titanium=createLoungeTitanium()){
     userData:{cabinAlwaysPowered:true,cabinKeepSurface:true,cabinNoOutline:true,castShadow:false}});
   const light=new THREE.MeshBasicMaterial({name:'Coffee / warm work strip',color:0xd7c7a2,toneMapped:false,
     userData:{cabinAlwaysPowered:true,castShadow:false}});
+  // The machine from studies/fixtures/build; prints, display, lamp, the hoppers' glass and the mug are added here.
+  const baked=fixture('coffeeMachine','coffee machine');
+  if(baked){
+    root.add(baked);
+    print(root,ink,'brand',0,1.345,.3250,.80,.10);print(root,screen,'screen',-.15,1.09,.3315,.440,.260);print(root,ink,'gauge',.315,1.185,.3745,.131,.131);
+    for(const [key,x]of [['espresso',-.219],['americano',.219]])print(root,ink,key,x,.80,.3632,.380,.120);
+    print(root,ink,'tray',0,.107,.3716,.43,.067);print(root,ink,'service',-.5098,.97,-.020,.40,.075).rotation.y=-Math.PI/2;
+    box(root,light,0,.7225,.07,.532,.012,.024).name='Coffee / cup bay light';
+    const glass=new THREE.MeshStandardMaterial({name:'Coffee / hopper glass',color:0xb9c4bd,roughness:.10,metalness:0,transparent:true,opacity:.20,depthWrite:false});
+    glass.userData={cabinKeepSurface:true,cabinNoOutline:true,castShadow:false};
+    for(const x of [-.225,.225]){const jar=new THREE.Mesh(new THREE.CylinderGeometry(.1172,.1172,.158,40,1,true),glass);jar.name='Coffee / hopper glass';jar.position.set(x,1.558,-.075);jar.castShadow=false;root.add(jar);}
+    root.add(parkedMug(m));root.userData.coffee={mug:root.getObjectByName('Coffee / TARAIRON mug'),atlas:map,options:['espresso','americano']};
+    return root;
+  }
   // Strong side cheeks, a recessed back and removable bottom pan.
   // Reuse the lounge leg's satin titanium, including trim, controls and spouts.
   housing(root,titanium,'rear casing',0,.73,-.24,1.00,1.40,.18);
@@ -117,10 +139,7 @@ export function createCoffeeMachine(m={},titanium=createLoungeTitanium()){
   box(root,dark,0,.162,.07,.79,.009,.48).name='Coffee / drain well';
   for(let i=0;i<18;i++)box(root,titanium,-.37+i*.0435,.175,.08,.018,.019,.43).name='Coffee / removable drain grate';
   print(root,ink,'tray',0,.107,.376,.43,.067);
-  // Park the empty mug on the left of the grid, with its handle turned toward
-  // the aisle. Keep the cup upright and the dispensing area clear.
-  const mug=createLoungeCoffee(m,{filled:false});mug.name='Coffee / TARAIRON mug';
-  mug.position.set(-.285,.185,.19);mug.rotation.y=-Math.PI/4;root.add(mug);
+  const mug=parkedMug(m);root.add(mug);
   // Closed twin-grinder cartridges give the upper housing a purposeful service seam.
   for(const x of [-.215,.215]){
     housing(root,dark,'sealed bean cartridge',x,1.51,-.07,.365,.11,.37,.014);

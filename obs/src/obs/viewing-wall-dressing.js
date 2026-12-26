@@ -1,4 +1,5 @@
 import {Box3,CatmullRomCurve3,Group,Mesh,Curve,CubicBezierCurve3,LineCurve3,TubeGeometry,Vector3} from 'three';
+import {wallPiece} from './viewing-wall-body.js';
 import {VIEWING_WALL,viewingWallWindow,viewingWallPanelX} from './viewing-wall-profile.js';
 
 // The near wall faces inward (-Z). Keep each pressure compartment independent
@@ -35,11 +36,14 @@ function boxLead([x,y,z],material){
   const lead=new Mesh(new TubeGeometry(path,12,.0095,7,false),material);lead.name='Switch box lead';return lead;
 }
 
-export function addViewingWallDressing(parent,templates,floors){
+export function addViewingWallDressing(parent,templates,floors,{cast=false}={}){
   if(!templates)return;
   const root=new Group();root.name='POV / near wall equipment';parent.add(root);
   const face=VIEWING_WALL.faceZ,gap=.008,pipeGeometry=wallReturnPipeGeometry();
   for(const [deck,layout] of VIEWING_WALL_DRESSING.entries())for(const [kind,x,y] of layout){
+    if(cast&&kind==='pipes'){
+      const lines=wallPiece('wallPipes',x,floors[deck],1.503,{region:`window wall fittings ${deck}`,shift:(x*.173+deck*.31+4)%1});lines.name=`POV equipment / ${deck} / pipes`;root.add(lines);continue;
+    }
     const item=templates[kind].clone();item.name=`POV equipment / ${deck} / ${kind}`;
     item.position.set(0,0,0);item.rotation.set(0,0,0);
     if(kind==='pipes')for(const part of item.children){

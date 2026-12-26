@@ -2,12 +2,15 @@
 
 2026-12-26に作り直し。門の奥にある、当直室（LEVEL 1）・洗濯室（LEVEL 2）・貯蔵室（LEVEL 3）。
 
-新旧の比較（左が以前）: [当直室](review/before-after-rear1.jpg)、[洗濯室](review/before-after-rear2.jpg)、[掛かっている服](review/before-after-closetTop.jpg)、[貯蔵室](review/before-after-rear3.jpg)
+新旧の比較（左が以前）: [入り口の枠](review/before-after-gate.jpg)、[当直室の机](review/before-after-desk.jpg)、[当直室](review/before-after-rear1.jpg)、[洗濯室](review/before-after-rear2.jpg)、[掛かっている服](review/before-after-closetTop.jpg)、[貯蔵室](review/before-after-rear3.jpg)
 
 ## 決まったこと
 
 - **服は布の計算で吊るす**（ユーザー指示「簡略化されすぎなのでリアルに」）。型紙どおりに切った平らな布を縫い合わせ、ハンガーに掛けて重さで垂らす。しわは手で作らない。
 - 棚の靴はマイロが履いているブーツそのもの（[手持ちケースなどの決まり](../fittings/README.md)と同じ）。
+- **奥の部屋の入り口の八角枠は、形と色を変えない**（ユーザー指示）。2026-12-27に作り直したのは厚み、ボルト、ゴム、内側の鋼の3段だけ。縞の幅と角度、白 `#eeeae0`、橙 `#b33c28` は以前の値。
+- **当直室の机には、画面を開いたノート型の端末。** 望遠鏡、鉛筆、定規は左の端に寄せる（ユーザー指示）。
+- **タオルは布の計算で掛ける**（ユーザー指示「貫通しないように」）。`../stair-tower/build/towels.py`。
 - 布には鋼板の錆や剥げを出さない。`rear-rooms-body.js` の布の材質が、織り目 `fittings/weave.webp` を使う。
 
 ## 変えていないもの
@@ -24,7 +27,8 @@
 | `build/clothes.py` | 襟、前立て、ポケット、縫い目、ハンガー、ジーンズ、胸の印刷 |
 | `build/common.py` | 内張り、梁、門の内側の縁、灯りの覆い、配管、棚、たたんだ布 |
 | `build/ops.py`・`laundry.py`・`stores.py` | それぞれの部屋の家具と小物 |
-| `build/build.py` | `public/assets/obs/rear/rear.bin`（約1.2 MB）へ書き出す |
+| `build/gate.py` | 入り口の八角枠 `gateFrame`。`src/obs/gate-frame-finish.js` が置く |
+| `build/build.py` | `public/assets/obs/rear/rear.bin`（約1.7 MB）へ書き出す |
 | `src/obs/rear-rooms-body.js` | 読み込み、材質、文字。`rear.bin` が読めないときは以前の形に戻る |
 
 動く物（洗濯機の扉など）と印刷ラベルは `src/obs/rear-room-furnishings.js`、洗面台は `src/obs/grooming.js`、門と灯りは `src/obs/bulkhead-gate.js`。
@@ -38,7 +42,7 @@ B=/Applications/Blender.app/Contents/MacOS/Blender; W=作業用フォルダー
 $B -b --factory-startup --python studies/rear-rooms/build/drape.py -- $W
 $B -b --factory-startup --python studies/rear-rooms/build/build.py -- $W --check
 $B -b --factory-startup --python studies/rear-rooms/build/build.py -- $W --shade
-node --test tests/obs-rear-rooms-body.test.js tests/obs-rear-rooms.test.js tests/obs-gate.test.js
+node --test tests/obs-rear-rooms-body.test.js tests/obs-rear-rooms.test.js tests/obs-gate.test.js tests/obs-towels.test.js
 ```
 
 気をつけること：

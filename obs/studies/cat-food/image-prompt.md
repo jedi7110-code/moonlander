@@ -5,7 +5,7 @@
 - Original fictional LUNA branding. Ingredient and analysis copy are fictional game-prop artwork, not animal feeding advice or verified product specifications.
 - Print master: `print-master.png`; generated artwork has the front on the left and back on the right.
 - Runtime asset: `../../public/assets/obs/cat-food-luna.webp`, 1024 × 512, quality 86 WebP. Resized/encoded with cwebp; no changes to the artwork.
-- One shared texture/material across the held pouch, discarded wrapper and delivery/stored cartons. Pouches: 40 triangles; cartons: 12 triangles each. No runtime canvas redraw or additional lights.
+- One shared texture/material across the held pouch, discarded wrapper and delivery/stored cartons. Pouches: 40 triangles; cartons: 12 triangles each. (Since 2026-12-27 the shapes come from `../fixtures/build/catfood.py`: a gusseted pouch with folds and seals, a taped carton with a printed label; the artwork is unchanged. The plain ones remain as the fallback.) No runtime canvas redraw or additional lights.
 - Preview: `/obs/equipment-label-study.html?view=cat-food`; flat artwork: `?view=cat-food-atlas`.
 - OBS uses the same factories through `ship.js` and `droid-service.js`; empty/full grip dimensions remain 0.23 × 0.25, with depths 0.05 / 0.14.
 

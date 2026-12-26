@@ -2,7 +2,7 @@
 
 2026-12-26に作り直し。
 
-新旧の比較（左が以前）: [ソファー](review/before-after-sofa.jpg)、[医療アーム](review/before-after-arms.jpg)、[手持ちケース](review/before-after-case.jpg)、[黄色いケース](review/before-after-case-yellow.jpg)。近くから: [革](review/leather.jpg)、[ブーツ](review/boots-ready-room.jpg)
+新旧の比較（左が以前）: [ソファー](review/before-after-sofa.jpg)、[医療アーム](review/before-after-arms.jpg)、[手持ちケース](review/before-after-case.jpg)、[黄色いケース](review/before-after-case-yellow.jpg)。近くから: [革](review/leather.jpg)、[ブーツ](review/boots-ready-room.jpg)（宇宙服の部屋に置いていた頃。今はここには置かない）
 
 カーティスを船外へ出す場面のカプセル3つと台車: [新旧の比較](review/before-after-transit.jpg)、[結末の場面](review/film-disposal.jpg)
 

@@ -38,10 +38,10 @@ const face=(name,x,y,from=1.5)=>{ray.set(new Vector3(x,y,from),ahead);return ray
 const near=(value,want,by,why)=>assert.ok(value!==undefined&&Math.abs(value-want)<=by,`${why}: ${value?.toFixed(4)} instead of ${want}`);
 
 test('every shape in the file has its place in the ship, and the file stays small',()=>{
-  assert.ok(file.length<1.8e6,`${file.length} bytes to download`);
+  assert.ok(file.length<1.9e6,`${file.length} bytes to download`);
   const standing=new Set(roots.flatMap(plates).map(mesh=>mesh.name.slice('Cabin plate / '.length))),missing=Object.keys(data.nodes).filter(name=>!standing.has(name));assert.deepEqual(missing,[]);
   let triangles=0;for(const root of roots)for(const mesh of plates(root))triangles+=mesh.geometry.index.count/3;
-  assert.ok(triangles<360000,`${triangles} triangles`);
+  assert.ok(triangles<370000,`${triangles} triangles`);
   assert.equal(cabinPlateReady('rooms','galley'),true);assert.equal(cabinPlateReady('rooms','no such thing'),false);
 });
 

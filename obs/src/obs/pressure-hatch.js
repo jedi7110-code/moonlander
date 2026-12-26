@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {box,cylinder} from './materials.js';
+import {fixture,fixtureReady,hatchLetters,leafLetters} from './fixtures.js';
 import {pressureHatchFinish,finishPressureHatch} from './pressure-hatch-finish.js';
 
 // Metres. The two leaves remain inside this cassette at every opening amount.
@@ -59,10 +60,23 @@ function lockModule(parent,finish,signal,side,inner){
   return module;
 }
 
+// The door from studies/fixtures/build: case, two leaves; glass, lamps and lettering are added here.
+function bakedHatch({inner,finish,signal,cassette}){
+  const root=new THREE.Group(),region=inner?'inner hatch':'EVA hatch';root.name='Biparting pocket hatch';
+  root.add(fixture('hatchCase',region),hatchLetters(inner));
+  const door=new THREE.Group(),left=new THREE.Group(),right=new THREE.Group();
+  door.name='Pressure door assembly';left.name='Left pocket leaf';right.name='Right pocket leaf';root.add(door);door.add(left,right);
+  left.add(fixture('hatchLeafLeft',region),leafLetters(true,inner));right.add(fixture('hatchLeafRight',region),leafLetters(false,inner));
+  solid(left,finish.glass,path(panePoints),-.006,.012,'Angular safety window').castShadow=false;
+  for(const side of [-1,1])box(right,signal,PRESSURE_LOCK_SERVICE.x-side*.044,PRESSURE_LOCK_SERVICE.y+.072,side*(lockFace+.019),.070,.013,.007,.003).name='Pressure lock status strip';
+  door.userData.leaves=[left,right];root.userData={door,signal,inner,cassette};return root;
+}
+
 export function createPressureHatch({inner=false,materials=null,cassette=STANDARD_HATCH_CASSETTE,mountingSeal=false}={}){
   const root=new THREE.Group();root.name='Biparting pocket hatch';
   const finish=pressureHatchFinish(materials);
   const signal=new THREE.MeshBasicMaterial({name:'Pressure hatch / powered status',color:0x85e3af,toneMapped:false});signal.userData.cabinAlwaysPowered=true;
+  if(cassette===REFERENCE_HATCH_CASSETTE&&fixtureReady('hatchCase','hatchLeafLeft','hatchLeafRight'))return bakedHatch({inner,finish,signal,cassette});
   const aperture=perimeter(w,h,c),outer=perimeter(cassette.width,cassette.height,.06).map(([x,y])=>[x,y+cassette.offsetY]);
   for(const side of [-1,1]){
     ring(root,finish.paint,outer,aperture,side>0?.120:-.165,.045,`Pocket cassette cover / ${side>0?'front':'back'}`);

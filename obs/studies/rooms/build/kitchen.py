@@ -64,7 +64,7 @@ def lower(b):
             catch(b, move((x0 + x1) / 2 + s * (w / 2 - .050), y1 + .022, FRONT - .003))
     for s in (-1, 1):                                    # side panels down to the toe space
         panel(b, side(s * 1.528, 0, -.46, s), rect(1.20, .884, 0, (0, .564)), 0, -.030, 'olive', corner=.004, edge=.005, cell=.18, wear=.08, rim=.28)
-    dress.towel(b, move(.43, .802, FRONT - .015), .22, .44, 'oat', 2)
+    dress.hung(b, move(.355, .821, FRONT + .034), 'drawer', 'oat', 'navy')
 
 
 def upper(b):
@@ -142,7 +142,8 @@ def upper(b):
             for a in (0, 60, 120):
                 loop = [(.026 * math.sin(t) * math.cos(math.radians(a)), h0 - l + .040 - .055 * (1 - math.cos(t)), .026 * math.sin(t) * math.sin(math.radians(a))) for t in np.linspace(0, math.tau, 19)]
                 b.add(rope(loop, .0013, 4), 'bright', move(px, 0, zt))
-    dress.towel(b, move(1.300, yr - .026, BACK - .004), .16, .34, 'denim', 7)
+    hook(1.300)
+    dress.hung(b, move(1.300, yr - .052, BACK + .067), 'tools', 'denim', loop=.0075)
     hook(.93)
     b.add(lathe([(0, .080), (.040, .086), (.043, .088), (.043, .084), (.003, .076), (.003, 0)], 26, 'metal'), 'iron', move(.93, yr - .185, BACK + .060) @ UP, dirt=.1)
     b.add(plate([(-.010, 0), (.010, 0), (.008, .10), (-.008, .10)], .006, .002, closed=True), 'iron', move(.93, yr - .108, BACK + .062))

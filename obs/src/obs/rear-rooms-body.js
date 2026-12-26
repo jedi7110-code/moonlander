@@ -7,6 +7,7 @@ import {blockType,createSignInk,createSignMesh} from './painted-signs.js';
 
 export const useRearRooms=(data,maps)=>useCabinPlate('rear',data,maps);
 export const rearRoomsReady=()=>cabinPlateReady('rear');
+export const rearPieceReady=name=>cabinPlateReady('rear',name);
 let weave=null;
 export async function loadRearRooms({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,...options}={}){
   const sheet=new THREE.TextureLoader().loadAsync(`${base}fittings/weave.webp`);sheet.catch(()=>{});
@@ -45,6 +46,8 @@ let hard=null,soft=null;
 const plate=()=>{if(!hard){hard=createOwnPlateMaterial({also:lamplight,key:'-rear'});hard.name='Cabin plate / rear rooms';}return hard;};
 const cloth=()=>{if(!soft){soft=createOwnPlateMaterial({also:clothLook,key:'-rear-cloth'});soft.name='Cabin plate / rear rooms, cloth';soft.side=THREE.DoubleSide;}return soft;};
 export const rearPiece=(name,{woven=false,region,castShadow=false}={})=>cabinPlate('rear',[name],region,{surface:woven?cloth():plate(),castShadow});
+// The eight-sided frame round the way in, in the cabin's own light. y from its deck.
+export function gateFramePiece(level){const root=cabinPlate('rear',['gateFrame'],`gate ${level}`);root.name='Eight-sided gate frame / cast';return root;}
 const LEVEL={operations:1,laundry:2,stores:3};
 // Lining and everything fixed in one room, drawn round its own middle: x from the gate's, y from its deck.
 export function rearRoomLining(room){const root=rearPiece(`rearRoom${LEVEL[room]}`,{region:`rear room ${LEVEL[room]}`});root.name='Rear room lining';return root;}
@@ -53,6 +56,7 @@ export function rearRoomFittings(room,m){
   root.add(rearPiece(`rearRoom${level}Fit`,{region}));
   if(cabinPlateReady('rear',`rearRoom${level}Cloth`))root.add(rearPiece(`rearRoom${level}Cloth`,{region:`${region} cloth`,woven:true}));
   if(room==='laundry')for(const [name,material]of [['printSweat',m.sweatshirtPrint],['patchLeft',m.workShirtPatchLeft],['patchRight',m.workShirtPatchRight]])root.add(printed(name,material));
+  if(room==='operations')root.add(terminalScreen());
   root.add(lettering(room));return root;
 }
 // Prints lie on the cloth fold for fold; their picture runs from 0 to 1 over the piece.
@@ -97,7 +101,7 @@ const Q=Math.PI/2;
 const card=(key,frame)=>[key,frame,.078],FLOOR=.1125;
 const left=(z,y,x)=>at(x,y,z,Q),right=(z,y,x)=>at(x,y,z,-Q);
 const WORDS={
-  operations:[['sky',right(-3.87,1.640,1.0970),1.140],['chart',at(-.10,.9095,-5.140,0,-Q,-.03),.700],
+  operations:[['sky',right(-3.87,1.640,1.0970),1.140],['chart',at(-.215,.9095,-5.140,0,-Q,-.03),.700],
     ...[['recA',-3.490,.440],['recB',-4.100,.440],['recC',-4.120,1.120]].map(([key,z,y])=>[key,left(z-.09,y+FLOOR+.235,-.7315),.150]),
     ...['box1','box2','box3','box4'].map((key,k)=>card(key,left(-3.79+.468-k*.312,1.440+FLOOR+.110,-.7375))),
     card('charts',left(-3.4825,.225+FLOOR,-.7285)),card('spares',left(-4.0925,.225+FLOOR,-.7285)),
@@ -111,4 +115,40 @@ const WORDS={
 function lettering(room){
   ink??=createSignInk({name:'Rear rooms / lettering',...PAPER,draw});
   const mesh=createSignMesh(WORDS[room].map(([key,frame,width])=>({key,frame,width})),{name:'Rear room lettering',...PAPER,ink});mesh.castShadow=false;return mesh;
+}
+
+// ---- the watch's portable terminal on the desk (terminal() in studies/rear-rooms/build/ops.py): what it shows
+export const LAPTOP={at:[.150,.908,-5.125],turn:-7*Math.PI/180,hinge:[0,.0335,-.1235],lean:-17*Math.PI/180,screen:[0,.1460,.0080],size:[.300,.200]};
+export function terminalFrame(){
+  const base=new THREE.Matrix4().makeRotationY(LAPTOP.turn).setPosition(...LAPTOP.at),lid=new THREE.Matrix4().makeRotationX(LAPTOP.lean).setPosition(...LAPTOP.hinge);
+  return base.multiply(lid).multiply(new THREE.Matrix4().makeTranslation(...LAPTOP.screen));
+}
+function drawTerminal(c,W,H){
+  const C={ground:'#07110e',line:'#294c39',dim:'#688c70',text:'#accda6',bright:'#d1e6b7',green:'#90cc9e',amber:'#dbbf79'};
+  const say=(text,x,y,size=20,color=C.text,align='left')=>{c.font=`600 ${size}px "Courier New",monospace`;c.fillStyle=color;c.textAlign=align;c.textBaseline='alphabetic';c.fillText(text,x,y);};
+  const line=(points,color=C.line,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();};
+  c.fillStyle=C.ground;c.fillRect(0,0,W,H);
+  say('WATCH LOG  /  LEVEL 1',24,40,24,C.bright);say('3817',W-24,40,20,C.dim,'right');line([[24,54],[W-24,54]]);
+  // Left: the ship's way through the stars the telescope has measured.
+  c.strokeStyle=C.line;c.lineWidth=2;c.strokeRect(24,74,352,286);
+  for(let i=1;i<6;i++){line([[24+i*352/6,74],[24+i*352/6,360]],'#14271e',1);if(i<5)line([[24,74+i*286/5],[376,74+i*286/5]],'#14271e',1);}
+  let seed=77;const random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<54;i++){const r=.8+random()**4*2.6;c.fillStyle=i%7?C.dim:C.bright;c.beginPath();c.arc(32+random()*336,82+random()*270,r,0,7);c.fill();}
+  line([[40,330],[110,292],[176,262],[236,214],[284,190]],C.green,3);c.setLineDash([8,8]);line([[284,190],[330,150],[366,96]],C.amber,2);c.setLineDash([]);
+  c.strokeStyle=C.bright;c.lineWidth=3;c.beginPath();c.arc(284,190,9,0,7);c.stroke();say('US',300,204,18,C.bright);say('BURN 14 S',250,140,16,C.amber);
+  [['HEADING','214.6'],['PITCH','-03.2'],['DRIFT','0.004'],['NEXT FIX','02:40']].forEach(([key,value],i)=>{say(key,400,100+i*40,18,C.dim);say(value,W-24,100+i*40,24,i===3?C.amber:C.bright,'right');});
+  line([[400,236],[W-24,236]]);
+  ['23:10  STAR FIX TAKEN, 5 OF 5','23:55  ANTENNA B QUIET','00:30  LUCY ON THE CHARTS AGAIN','01:15  STAR FIX TAKEN, 4 OF 5'].forEach((text,i)=>say(text,400,264+i*28,16,i===2?C.amber:C.text));
+  line([[24,384],[W-24,384]]);
+  c.strokeStyle=C.line;c.strokeRect(24,402,W-48,52);line(Array.from({length:91},(_,i)=>[30+i*(W-60)/90,428-13*Math.sin(i*.9)*Math.exp(-(((i-52)/13)**2))-(random()-.5)*7]),C.green,2);
+  say('LISTENING  /  BAND 3',24,490,18,C.dim);say('> _',W-90,490,22,C.bright);
+}
+let display=null;
+function terminalScreen(){
+  if(!display){
+    display=new THREE.MeshBasicMaterial({name:'Watch terminal / screen',color:0xffffff,toneMapped:false});display.userData.cabinKeepSurface=display.userData.cabinNoOutline=true;
+    if(typeof document==='undefined')display.color.setHex(0x0c1a14);
+    else{const canvas=document.createElement('canvas');canvas.width=768;canvas.height=512;drawTerminal(canvas.getContext('2d'),768,512);display.map=new THREE.CanvasTexture(canvas);display.map.colorSpace=THREE.SRGBColorSpace;display.map.anisotropy=8;}
+  }
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(...LAPTOP.size),display);mesh.name='Watch terminal screen';mesh.applyMatrix4(terminalFrame());mesh.userData.castShadow=mesh.castShadow=mesh.receiveShadow=false;return mesh;
 }

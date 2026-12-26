@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import {box,cylinder,rod,pipe} from './materials.js';
 import {addEquipmentLabel} from './equipment-labels.js';
+import {fixture,fixtureReady} from './fixtures.js';
 
 // Shared geometry and materials are merged with the static cabin.
 export function addFireExtinguishers(parent,m,floors){
+  if(fixtureReady('extinguisher','extinguisherHose','extinguisherMount')){
+    const bottle=fixture('extinguisher','fire extinguisher');
+    // from studies/fixtures/build: bottle, hose and cradle
+    const unit=new THREE.Group(),hose=fixture('extinguisherHose','fire extinguisher');hose.name='Fire extinguisher / continuous hose';
+    unit.add(bottle,hose);printed(unit,m,.0838);
+    return hung(parent,unit,fixture('extinguisherMount','fire extinguisher'),floors);
+  }
   const unit=new THREE.Group();
   const red=new THREE.MeshStandardMaterial({name:'Fire extinguisher / red enamel',color:0xa23f35,roughness:.43,metalness:.06});
   const black=new THREE.MeshStandardMaterial({name:'Fire extinguisher / hose',color:0x202525,roughness:.78});
@@ -29,11 +37,18 @@ export function addFireExtinguishers(parent,m,floors){
 
   cylinder(unit,m.metal,0,.542,.056,.042,.048,.042,16).rotation.x=Math.PI/2;
   cylinder(unit,white,0,.542,.083,.032,.008,.032,16).rotation.x=Math.PI/2;
-  addEquipmentLabel(unit,m,'gauge',{y:.542,z:.089,width:.063,round:true});
+  printed(unit,m,.089);
+  return hung(parent,unit,bracket,floors);
+}
+
+function printed(unit,m,gauge){
+  addEquipmentLabel(unit,m,'gauge',{y:.542,z:gauge,width:.063,round:true});
   addEquipmentLabel(unit,m,'extinguisher',{y:.292,width:.146,height:.292,radius:.118});
   const inspection=addEquipmentLabel(unit,m,'inspection',{y:.315,width:.078,height:.078,radius:.1185});
   inspection.rotation.y=-1.43;
+}
 
+function hung(parent,unit,bracket,floors){
   // Same position on every deck, above the cat duct and right of the ladder.
   return floors.map((floor,index)=>{
     const placed=unit.clone();placed.name=`Fire extinguisher deck ${index+1}`;

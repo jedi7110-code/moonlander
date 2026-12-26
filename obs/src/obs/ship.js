@@ -19,6 +19,8 @@ import {furniture,furnitureReady,partsCase,pilotDesk,washDoor} from './furniture
 import {createEVAReadyRoom} from './eva-ready-room.js';
 import {loadReadyRoomBody} from './ready-room-body.js';
 import {fitting,leather,loadFittings} from './fittings.js';
+import {capReady,fixture,fixtureReady,loadFixtures,stairCaps} from './fixtures.js';
+import {loadViewingWall} from './viewing-wall-body.js';
 import {createSpareBoots} from './spare-boots.js';
 import {loadRearRooms} from './rear-rooms-body.js';
 import {loadCrewBoots} from './crew-boots.js';
@@ -224,7 +226,7 @@ function hangLoungeCap(root,m){
   const cap=createLoungeCap(m);cap.rotation.set(.75,-.24,-.12,'YXZ');
   // Hook the open rear hem over the left arm's rounded front corner. The
   // hollow crown cups the end and the curved bill hangs down, clear of the seat.
-  cap.position.set(5.32,.805,.260);root.add(cap);
+  cap.position.set(5.32,capReady()?.7910:.805,.260);root.add(cap);     // (the sewn one's hem sits a little higher)
 }
 export function createLounge(m){
   const root=createLoungeSofa(m);root.name='Lounge furniture';
@@ -505,11 +507,16 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const supplyHatch=hatch(staticRoot,animated,m,positionX(1110),0);
   staticRoot.add(createCargoStowage(m));
   const bowlX=positionX(CAT_BOWL.x),bowlY=FLOOR_Y[CAT_BOWL.floor],bowlZ=CAT_BOWL.depth;
-  cylinder(staticRoot,m.metal,bowlX,bowlY+.07,bowlZ,.16,.10,.20,28);
-  cylinder(staticRoot,m.dark,bowlX,bowlY+.121,bowlZ,.16,.012,.16,28);
+  const bowl=fixtureReady('catBowl','catKibble')?fixture('catBowl'):null;
+  if(bowl){bowl.name='Cat bowl on its mat';bowl.position.set(bowlX,bowlY,bowlZ);staticRoot.add(bowl);}
+  else{
+    cylinder(staticRoot,m.metal,bowlX,bowlY+.07,bowlZ,.16,.10,.20,28);
+    cylinder(staticRoot,m.dark,bowlX,bowlY+.121,bowlZ,.16,.012,.16,28);
+  }
   const foodGroup=new THREE.Group();foodGroup.position.set(bowlX,bowlY,bowlZ);animated.add(foodGroup);
-  const catFood=new THREE.MeshStandardMaterial({name:'Cat food / brown kibble',color:CAT_BOWL.foodColor,roughness:.9});
-  for(let i=0;i<18;i++){const a=i*2.4,r=.025+Math.sqrt(i/18)*.13;ball(foodGroup,catFood,Math.cos(a)*r,CAT_BOWL.foodHeight,Math.sin(a)*r,.025,.018,.022);}
+  if(bowl)foodGroup.add(fixture('catKibble',undefined,{castShadow:false}));
+  const catFood=bowl?null:new THREE.MeshStandardMaterial({name:'Cat food / brown kibble',color:CAT_BOWL.foodColor,roughness:.9});
+  for(let i=0;i<18&&!bowl;i++){const a=i*2.4,r=.025+Math.sqrt(i/18)*.13;ball(foodGroup,catFood,Math.cos(a)*r,CAT_BOWL.foodHeight,Math.sin(a)*r,.025,.018,.022);}
   yield;
   const cargo=[],catFoodPackage=m.catFoodPackage??createCatFoodMaterial();
   ['food','water','catfood'].forEach((key,i)=>{
@@ -573,6 +580,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
     const ready=createEVAReadyRoom(m,FLOOR_Y[DECK.OPERATIONS]);
     staticRoot.add(ready);
     const boots=createSpareBoots();if(boots)staticRoot.add(boots);
+    const caps=stairCaps();if(caps)staticRoot.add(caps);
     // Keep the coaming, sill and both hinges fixed. The thick plug
     // must withdraw from the wall before swinging into the ready room.
     const hatch=ready.getObjectByName('Outer airlock / sealed');
@@ -613,7 +621,7 @@ export function buildShip(sourceMaterials,options){
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
   // Without their files the towers and decks keep their plain shapes: the cabin works either way.
-  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadReadyRoomBody(),loadFittings(),loadRearRooms(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

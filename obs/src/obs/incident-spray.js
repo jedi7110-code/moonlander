@@ -8,7 +8,7 @@ export function createSpray(scene,bottle,milo){
   const stowed=bottle.getObjectByName('Fire extinguisher / continuous hose');
   const hand=milo.userData.arms.find(a=>a.side===1).hand;
   const group=new THREE.Group();group.name='Extinguisher discharge';group.visible=false;scene.add(group);
-  const rubber=stowed.material;
+  const rubber=stowed.material??new THREE.MeshStandardMaterial({name:'Fire extinguisher / hose',color:0x202525,roughness:.78});
   const nozzle=new THREE.Group();group.add(nozzle);
   for(const [r1,r2,len,y,mat] of [
     [.025,.026,.18,0,rubber],[.053,.025,.106,.137,rubber],
@@ -23,7 +23,8 @@ export function createSpray(scene,bottle,milo){
   const link=new THREE.Object3D(),up=v(0,1,0);
   const powder=createPowder(scene);
   const tip=v(),direction=v(),a=v(),b=v();
-  return function update(fight){
+  update.root=group;return update;
+  function update(fight){
     const aim=fight?.aim??0;
     group.visible=aim>0;stowed.visible=!group.visible;
     if(!group.visible)return powder(fight,tip,direction);
@@ -45,5 +46,5 @@ export function createSpray(scene,bottle,milo){
     }
     hose.instanceMatrix.needsUpdate=true;
     powder(fight,tip,direction);
-  };
+  }
 }

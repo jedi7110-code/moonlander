@@ -5,6 +5,7 @@ import {EVA_PASSAGE,CABIN_AISLE} from './layout.js';
 import {createHangingSuit} from './eva-gear.js';
 import {createEquipmentRack} from './eva-equipment.js';
 import {EVA_SPOT_LAYOUT} from './lighting.js';
+import {RACK_PANELS,fixture,fixtureReady,rackLetters} from './fixtures.js';
 import {createPressureHatch,animatePressureHatch,PRESSURE_HATCH,PRESSURE_LOCK_SERVICE,REFERENCE_HATCH_CASSETTE,pressureCassetteOutline} from './pressure-hatch.js';
 export {PRESSURE_HATCH} from './pressure-hatch.js';
 
@@ -45,9 +46,22 @@ export function createEVAHatch(m,y,inner=false){
   return root;
 }
 
-export function createEVABay(m,y){return finishPreparationSteps(createEVABaySteps(m,y));}
-export function* createEVABaySteps(m,y){
-  const root=new THREE.Group();root.name='EVA preparation bay';const suits=[];
+// A padded berth for each suit, closed round it: studies/fixtures/build/suitrack.py.
+export function createSuitRack(y){
+  if(!fixtureReady('suitRack','suitBerth'))return null;
+  const root=fixture('suitRack','suitRack');
+  for(const x of EVA_BAY.suitX){const berth=fixture('suitBerth','suitRack');berth.position.x=x-EVA_BAY.suitX[1];root.add(berth);}
+  root.name='Suit rack';root.position.set(EVA_BAY.suitX[1],y,0);
+  const lamp=(name,color,strength)=>{const material=new THREE.MeshStandardMaterial({name:`Suit rack / ${name}`,color:0x141613,roughness:.35,emissive:color,emissiveIntensity:strength});material.userData.cabinKeepSurface=material.userData.cabinNoOutline=true;return material;};
+  const shut=lamp('locked lamp',0x46d07a,1.1),charge=lamp('charge lamp',0xf0a63c,1.1),strip=lamp('berth lamp',0xffe2bd,1.25);
+  const add=(geometry,material,name,...at)=>{const mesh=new THREE.Mesh(geometry,material);mesh.name=name;mesh.position.set(...at);mesh.castShadow=false;mesh.userData.castShadow=false;root.add(mesh);return mesh;};
+  const bead=new THREE.SphereGeometry(.0105,12,8),tube=new THREE.BoxGeometry(.496,.006,.052);
+  for(const x of RACK_PANELS){add(bead,shut,'Suit rack lamp / locked',x-.022,1.655,-.3355);add(bead,charge,'Suit rack lamp / charge',x-.022,1.610,-.3355);}
+  for(const x of EVA_BAY.suitX)add(tube,strip,'Suit rack lamp / berth',x-EVA_BAY.suitX[1],2.3465,-.570);
+  root.add(rackLetters());return root;
+}
+// Where the file is missing: the plain rail over a grating.
+function createSuitRail(root,m,y){
   for(const x of [7.25,10.88]){
     box(root,m.dark,x,y+1.36,-1.25,.085,2.66,.19,.015);
     box(root,m.metal,x,y+.19,-.70,.10,.16,1.14,.014);
@@ -55,8 +69,15 @@ export function* createEVABaySteps(m,y){
   rod(root,m.metal,[7.25,y+EVA_BAY.railY,-1.04],[10.88,y+EVA_BAY.railY,-1.04],.046);
   box(root,m.dark,9.05,y+.12,-.69,3.71,.12,1.25,.025);
   for(let i=0;i<25;i++)box(root,m.metal,7.34+i*.141,y+.186,-.68,.075,.013,1.06);
+}
+
+export function createEVABay(m,y){return finishPreparationSteps(createEVABaySteps(m,y));}
+export function* createEVABaySteps(m,y){
+  const root=new THREE.Group();root.name='EVA preparation bay';const suits=[];
+  const stowed=createSuitRack(y);
+  if(stowed)root.add(stowed);else createSuitRail(root,m,y);
   for(const [index,x]of EVA_BAY.suitX.entries()){
-    const suit=createHangingSuit(index);suit.position.set(x,y+.35,EVA_BAY.suitZ);suit.rotation.y=(index-1)*.16;root.add(suit);suits.push(suit);
+    const suit=createHangingSuit(index);suit.position.set(x,y+.35,EVA_BAY.suitZ);suit.rotation.y=stowed?0:(index-1)*.16;root.add(suit);suits.push(suit);
     yield;
   }
   root.add(createEVASpotlights(m,y));

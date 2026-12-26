@@ -162,8 +162,8 @@ def linenwall(b):
     """Right wall by the door: towels on hooks, a peg bag, the iron's board folded away."""
     q = wall(-1) @ move(-2.640, 1.640, .0)
     dress.hooks(b, q, 3, .155)
-    dress.towel(b, q @ move(-.155, .02, .012), .24, .62, 'towelrust', 1.)
-    dress.towel(b, q @ move(.0, .02, .012), .25, .68, 'towelsand', 2.2)
+    dress.hung(b, q @ move(-.155, .014, .068), 'hookA', 'towelrust', 'whitecloth', loop=.0075)
+    dress.hung(b, q @ move(.0, .014, .068), 'hookB', 'towelsand', 'towelsage', loop=.0075)
     m = wall(-1) @ move(-4.020, 0, .0)                    # board, on its two brackets
     line = [(-.150, .36), (.150, .36), (.150, 1.36), (.120, 1.58), (.060, 1.72), (0, 1.76), (-.060, 1.72), (-.120, 1.58), (-.150, 1.36)]
     b.add(plate(fillet(line, .03, 2).tolist(), .026, .010, closed=True), 'towelsage', m @ move(0, 0, .034))
@@ -229,9 +229,9 @@ def vanity(b):
     b.add(box(.56, .090, .016, .003, base=True), 'girder', move(0, 2.140, -.214))
                                                           # ring and hand towel on the end of the cabinet
     r = side(.420, .700, .040, 1)
-    b.add(torus(.070, .0050, 26, 7), 'chrome', r @ move(0, -.030, .018) @ UP)
-    b.add(lathe([(-.001, .022), (.006, .022), (.010, .010), (.022, .009), (.022, 0)], 14), 'chrome', r @ move(0, .040, 0) @ UP)
-    dress.towel(b, r @ move(0, -.095, -.024), .17, .40, 'towelsand', .4)
+    b.add(torus(.070, .0050, 26, 7), 'chrome', r @ move(0, -.030, .036) @ UP)
+    b.add(lathe([(-.001, .022), (.006, .022), (.010, .010), (.040, .009), (.040, 0)], 14), 'chrome', r @ move(0, .040, 0) @ UP)
+    dress.hung(b, r @ move(0, -.100, .036), 'ring', 'towelsand', 'whitecloth')
 
 
 def bodies(work):

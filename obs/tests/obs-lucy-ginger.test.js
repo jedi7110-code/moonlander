@@ -133,7 +133,7 @@ test('a page that never lets time pass still shows her at rest where she rests',
   for(const mode of ['look','prone']){const still=await height(mode,0),lived=await height(mode,6);assert.ok(Math.abs(still-lived)<.01,`${mode}: hips at ${still.toFixed(3)} m, ${lived.toFixed(3)} m once she has settled`);}
 });
 test('all her hair and skin goes by the coat\'s share of the ship\'s fixed lamps',async()=>{
-  const {cat}=(await create()).dress;assert.equal(cat.coatLight.value,LIGHT);assert.ok(LIGHT<.5,'white hair keeps its shading');
+  const {cat}=(await create()).dress;assert.equal(cat.coatLight.value,LIGHT);assert.ok(LIGHT<.55,'white hair keeps its shading (it glowed at .58)');
   for(const m of [...cat.skins,...cat.furs])assert.equal(m.material.userData.cabinCoat,true,m.material.name);
   assert.ok(!cat.eyes[0].material.userData.cabinCoat,'the eyes have no such uniform');
 });

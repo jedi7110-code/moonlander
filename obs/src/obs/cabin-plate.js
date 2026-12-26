@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {createCraftMaterial,unpackCraft} from './exterior-craft-body.js';
 
-const FILES={stairs:'stairs/tower.bin',deck:'deck/frame.bin',rooms:'rooms/rooms.bin',shell:'shell/shell.bin',ready:'ready/ready.bin',fittings:'fittings/fittings.bin',rear:'rear/rear.bin'};
+const FILES={stairs:'stairs/tower.bin',deck:'deck/frame.bin',rooms:'rooms/rooms.bin',shell:'shell/shell.bin',ready:'ready/ready.bin',fittings:'fittings/fittings.bin',rear:'rear/rear.bin',fixtures:'fixtures/fixtures.bin',wall:'wall/wall.bin'};
 let material=null,sheets=null,painted=null;
 const shapes={},loading={};
 
@@ -73,6 +73,8 @@ export function useCabinPlate(name,data,maps){
 export const createOwnPlateMaterial=options=>createPlateMaterial(painted,options);
 // `node`: also ask for one piece (a file from before that piece was added leaves the plain one standing).
 export const cabinPlateReady=(name,node=null)=>Boolean(node===null?shapes[name]:shapes[name]?.[node]);
+// The bare shapes, for what brings a surface of its own.
+export const cabinShapes=(name,node)=>shapes[name]?.[node]??[];
 export function loadCabinPlate(name,{base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,anisotropy=4}={}){
   if(shapes[name])return Promise.resolve();
   return loading[name]??=(async()=>{

@@ -102,8 +102,8 @@ test('three hanging suits have separate silhouettes, clear boots, and a sealed r
   let previous=null;
   for(const [index,weapon]of bay.equipmentRack.userData.weapons.entries()){
     const box=new Box3().setFromObject(weapon);assert.equal(weapon.userData.rackSlot,index+1);
-    assert.ok(box.max.y-box.min.y>1.2);assert.ok(box.max.x-box.min.x<.5);
-    if(previous)assert.ok(box.min.x>previous.max.x,'three stored weapons have separate silhouettes');previous=box;
+    assert.ok(box.max.x-box.min.x>1.2,'they lie flat');assert.ok(box.max.y-box.min.y<.5);
+    if(previous)assert.ok(box.max.y<previous.min.y,'three stored weapons have separate silhouettes');previous=box;
     assert.ok(weapon.getObjectByName('Rifle body'));
     const light=weapon.getObjectByName('Rifle charge lights').material;
     assert.ok(light.emissiveIntensity<=1&&light.emissive.b>light.emissive.r,'the charge lights stay a restrained cyan');

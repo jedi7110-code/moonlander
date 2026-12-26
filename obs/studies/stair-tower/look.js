@@ -86,7 +86,6 @@ const VIEWS={
   caseGym:{at:[2.2,1.15,.9],to:[1.8,.14,-.89],fov:44,h:1200},
   bootsLeft:{at:[-15.1,.75,.1],to:[-15.55,.12,-1.38],fov:36,h:1200},
   bootsRight:{at:[15.4,4.1,.1],to:[15.79,3.5,-1.36],fov:36,h:1200},
-  bootsReady:{at:[15.75,7.55,.75],to:[15.42,6.90,-.78],fov:32,h:1200},
   // capsules and trolley on their way to the outer door (put them there with disposalProps)
   transit:{at:[13.75,8.35,3.6],to:[15.45,7.65,.70],fov:36},
   transitNear:{at:[14.0,8.25,2.35],to:[15.35,7.55,.70],fov:46},
@@ -111,6 +110,20 @@ const VIEWS={
   readyHatch:{at:[14.9,8.35,.9],to:[17.5,8.05,.9],fov:62,h:1300},
   povReady:{at:[14.3,8.40,1.2],to:[16.2,8.1,-1.6],fov:72,wall:true},
   povReadyOut:{at:[13.9,8.40,.9],to:[17.5,8.1,.9],fov:72,wall:true},
+  // the airlock's sliding doors, the coffee machine, an extinguisher, the vegetables
+  slideIn:{at:[4.75,8.45,1.3],to:[8.4,8.15,.75],fov:56,h:1400},
+  slideOut:{at:[10.6,8.35,1.9],to:[13.1,8.1,.8],fov:62,h:1400},
+  slideBack:{at:[15.9,8.35,1.7],to:[13.2,8.1,.8],fov:62,h:1400},
+  slideLock:{at:[12.2,8.35,1.35],to:[13.1,8.05,.95],fov:50,h:1200},
+  suits:{at:[9.05,8.55,3.6],to:[9.05,8.12,-.8],fov:46,h:1200},
+  suitsNear:{at:[9.45,8.5,.75],to:[9.05,8.35,-.8],fov:50,h:1200},
+  coffee:{at:[9.55,5.35,1.05],to:[10.2,4.98,-1.12],fov:50,h:1500},
+  coffeeNear:{at:[9.90,4.95,.15],to:[10.2,4.62,-1.0],fov:56,h:1300},
+  povCoffee:{at:[10.0,5.0,.7],to:[10.2,4.35,-1.1],fov:60,wall:true},
+  extinguisher:{at:[1.35,4.92,-.35],to:[1.01,4.72,-1.405],fov:44,h:1700},
+  greens:{at:[-6.0,1.80,1.1],to:[-6.0,1.42,-.6],fov:56},
+  greensNear:{at:[-6.55,2.16,.10],to:[-6.85,1.98,-.60],fov:46},
+  greensWall:{at:[-5.4,1.62,.8],to:[-6.2,1.45,-.6],fov:66,wall:true},
 };
 export async function look({port,only=Object.keys(VIEWS),tag='',view=globalThis.cabinView,wall=false}){
   const Camera=view.camera.constructor,renderer=view.renderer,size=renderer.getSize(new view.pointer.constructor()),ratio=renderer.getPixelRatio(),out=[];
@@ -152,7 +165,7 @@ export async function stage({plain=false,files={}}={}){
   w.WebSocket=class{addEventListener(){}send(){}close(){}};
   const other=Object.entries(files);
   if(other.length)w.fetch=(what,...more)=>{const swap=other.find(([name])=>String(what?.url??what).includes(name));return swap?real(swap[1]):real(what,...more);};
-  if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin|shell\/shell\.bin|ready\/ready\.bin|fittings\/fittings\.bin|rear\/rear\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
+  if(plain)w.fetch=(what,...more)=>String(what?.url??what).match(/stairs\/tower\.bin|deck\/frame\.bin|rooms\/rooms\.bin|shell\/shell\.bin|ready\/ready\.bin|fittings\/fittings\.bin|fixtures\/fixtures\.bin|rear\/rear\.bin|wall\/wall\.bin/)?Promise.resolve(new w.Response('',{status:404})):real(what,...more);
   for(let i=0;i<170&&!(w.cabinView?.startupLighting&&w.document.getElementById('lighting-hint')?.hidden===false);i++)await new Promise(done=>setTimeout(done,200));
   return w;
 }

@@ -101,7 +101,7 @@ export function createLoungeCoffeeStation(m,casePaint,titanium){
   // Leave the floor below the coffee machine clear for the visitor's reach.
   const hardCase=equipmentCase(root,m,casePaint,1.35,.04,-.46,.83,.43,null,'caseLounge');
   hardCase.rotation.y=.12;hardCase.name='Lounge protective equipment case';
-  const spray=createMaintenanceSprayCan(m,machine.getObjectByName('Coffee / machined side cheek').material);
+  const spray=createMaintenanceSprayCan(m,machine.getObjectByName('Coffee / machined side cheek')?.material??titanium);
   // Rest on the flat top of the case body, outside the handle and its mounts.
   spray.position.set(-.285,.436,-.035);spray.rotation.y=-.26;hardCase.add(spray);
   root.userData.coffeeMachine=machine;root.userData.hardCase=hardCase;root.userData.maintenanceSpray=spray;

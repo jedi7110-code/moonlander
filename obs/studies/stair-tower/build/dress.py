@@ -3,9 +3,12 @@
 A piece is drawn in its own frame: x to the viewer's right, y up, z towards the viewer, its foot or its hook at the origin.
 """
 import math
+import os
 import numpy as np
 from kit import A, along, box, circle, drum, frame, inset, lathe, move, nut, plate, rect, torus, tube, turn, unit
 from shop import FINE, UP, Body, cloth, ellipse, gauge, loft, panel, strip
+
+HUNG = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'towels.npz'))
 
 HOOK = turn('z', 90)                                    # carries the lathe's +x axis onto +y
 at = lambda x, y, z, yaw=0: move(x, y, z) @ turn('y', yaw)
@@ -111,15 +114,33 @@ def coat(b, m, length=.82, width=.44, finish='navy', sleeves=True, seed=0, linin
     b.add(loft([[(.085 * math.cos(k * math.tau / 14) * f, .005 + dy, .060 + .045 * math.sin(k * math.tau / 14) * f) for k in range(14)] for dy, f in ((-.045, 1.25), (-.005, 1.05), (.022, .92))]), lining or finish, m, tint=1.08)
 
 
-def towel(b, m, w=.30, h=.62, finish='oat', seed=0):
-    f = lambda u, v: (m @ np.r_[(u - .5) * w * (1 - .35 * (1 - v) ** 6 - .05 * math.sin(v * 3)), .03 - h * v, .055 + .018 * math.sin(u * 14 + seed + v * 1.5) * (.35 + v) + .012 * math.sin(u * 5 + 2 * seed), 1])[:3]
-    cloth(b, f, 18, 8, finish, .007)
-
-
-def cap(b, m, finish='khaki'):
-    dome = [(.0, .098), (.03, .099), (.062, .088), (.088, .060), (.100, .024), (.102, 0)]
-    b.add(lathe(dome, 18, 'paint'), finish, m @ HOOK)
-    b.add(plate([(-.085, .02)] + [(.090 * math.cos(a), .06 + .085 * math.sin(a)) for a in np.linspace(math.pi, 0, 9)] + [(.085, .02)], .006, .002, closed=True), finish, m @ move(0, .004, .03) @ turn('x', 78), tint=.9)
+def hung(b, m, name, finish='oat', stripe=None, loop=None):
+    """A towel as the cloth of towels.py has fallen. m: where the bar's middle, or the bend of the hook, is. `stripe`: colour woven in near both ends."""
+    g = HUNG[name].astype(float)
+    nu, nv = g.shape[0] - 1, g.shape[1] - 1
+    thick = .0034
+    n = np.cross(np.gradient(g, axis=0), np.gradient(g, axis=1))
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+    P = np.concatenate([(g + n * thick / 2).reshape(-1, 3), (g - n * thick / 2).reshape(-1, 3)])
+    size, at = (nu + 1) * (nv + 1), lambda i, j: i * (nv + 1) + j
+    uv = lambda i, j, k=0: (40 + j * 3.6 + k * 300, 262 + i / nu * 236)
+    made = {}
+    def face(j, points, sheet_):
+        end = min(j, nv - 1 - j)
+        made.setdefault(stripe if stripe and end in (4, 5, 8) else finish, []).append((points, np.array(sheet_)))
+    for i in range(nu):
+        for j in range(nv):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            face(j, tuple(at(*k) for k in q), [uv(*k) for k in q])
+            face(j, tuple(at(*k) + size for k in q)[::-1], [uv(*k, 1) for k in q][::-1])
+    rim = [(i, 0) for i in range(nu)] + [(nu, j) for j in range(nv)] + [(i, nv) for i in range(nu, 0, -1)] + [(0, j) for j in range(nv, 0, -1)]
+    for a, c in zip(rim, rim[1:] + rim[:1]):
+        face(min(a[1], c[1], nv - 1), (at(*a) + size, at(*c) + size, at(*c), at(*a)), [uv(*a), uv(*c), uv(*c), uv(*a)])
+    for f, rows in made.items():
+        b.add((P, [q for q, _ in rows], [u for _, u in rows]), f, m)
+    if loop:                                             # the tape it hangs by, over the hook
+        c = g[nu // 2, 0]
+        b.add(tube([c + A(-.007, -.004, 0), A(-.005, -.001, .001), A(0, loop, 0), A(.005, -.001, .001), c + A(.007, -.004, 0)], .0013, 5, radius=.004, steps=3), finish, m)
 
 
 def coil(b, m, r=.15, n=5, rope=.011, finish='oat', seed=3):
@@ -370,11 +391,10 @@ def left(tower):
     carton(b, at(-16.62, 0, 1.72, 14))
     hooks(b, rear(-15.54, 1.60), 3, .20)
     coat(b, rear(-15.68, 1.64, .03), .80, .40, 'navy', seed=.4, lining='wool')
-    towel(b, rear(-15.38, 1.62, .02), .22, .56, 'oat', 1.)
-    cap(b, at(-17.20, .706, -.36, 80), 'khaki')
+    hung(b, rear(-15.34, 1.614, .068), 'stairs', loop=.0075)
     bucket(b, at(-14.98, 0, -1.33, 20))
     mop(b, (-14.86, .0, -1.24), (-14.80, 1.42, WALL + .03))
-    broom(b, (-15.22, .0, -1.40), (-15.30, 1.30, WALL + .03))
+    broom(b, (-15.20, .0, -1.40), (-15.20, 1.30, WALL + .03))
     # First landing: the quiet corner, with the best echo on board.
     y = MID
     lean = move(-17.26, y + .004, -1.16) @ turn('y', 45) @ turn('x', -9)
@@ -428,7 +448,6 @@ def right(tower):
     hooks(b, rear(-15.62, 1.60), 3, .15)
     strap(b, rear(-15.77, 1.62, .03), 'signal', .74)
     strap(b, rear(-15.62, 1.62, .03), 'ochre', .62)
-    cap(b, at(-17.22, .944, -.28, 100), 'rail')
     # The landing: stairs are the longest run on board, and this is where they stretch.
     y = MID
     matroll(b, at(-17.34, y, -.95, 62), .066, .60, 'wool')

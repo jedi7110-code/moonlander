@@ -398,14 +398,9 @@ def bench(b):
         b.add(box(.47, .012, .40, .003, base=True), 'leafdark', move(x, top + .017, (front + back) / 2))
         for pz in (-.10, .10):                            # stitched channels
             b.add(tube([(x - .215, top + .0805 - .0045, (front + back) / 2 + pz), (x, top + .0805 - .0110 * (1 if i in (1, 2) else .6), (front + back) / 2 + pz), (x + .215, top + .0805 - .0045, (front + back) / 2 + pz)], .0028, 5, 'paint', radius=.2, caps=False), 'seatseam')
-    # Two lockers let into the slope below, a blanket and a book for the wait. (The boots: src/obs/spare-boots.js.)
+    # Two lockers let into the slope below: what is loose goes in there, nothing lies about where the outer door opens.
     for x in (SEAT - .52, SEAT + .52):
         shell.hatch(b, LOW @ move(x, .335, 0), .62, .26, 'sage')
-    y = top + .078
-    for k, (t, d) in enumerate(((.026, .0), (.024, .004), (.022, -.003))):
-        b.add(box(.33, t, .27, .009, base=True), 'navy', move(SEAT - .76 + d, y + .012 + k * .023, (front + back) / 2 + d) @ turn('y', 2 * k - 3))
-    b.add(box(.135, .022, .195, .003, base=True), 'teal', move(SEAT + .72, y + .010, (front + back) / 2 + .02) @ turn('y', -24))
-    b.add(box(.129, .017, .190, .001, base=True), 'paper', move(SEAT + .7215, y + .010, (front + back) / 2 + .021) @ turn('y', -24))
 
 
 def tethers(b):

@@ -1,4 +1,4 @@
-// The second pair of each man, and what he took off before the lock: the very boots he wears (crew-boots.js), not a likeness.
+// The second pair of a man, never in the ready room (loose things would leave by its outer door): the very boots he wears (crew-boots.js), not a likeness.
 import {Group} from 'three';
 import {crewBoot,crewBootsReady} from './crew-boots.js';
 import {HEIGHT} from './figure-size.js';
@@ -9,7 +9,6 @@ const KIND={milo:'brown',curtis:'black'},ANKLE=.107;       // height of the ankl
 export const SPARE_BOOTS=[
   {who:'curtis',deck:'LIFE_SUPPORT',x:-15.555,z:-1.385,turn:[.16,-.05],apart:.150},   // under the coats of the left stairs
   {who:'curtis',deck:'HABITATION',x:15.800,z:-1.370,turn:[.06,-.19],apart:.155},      // by the crates of the right stairs
-  {who:'milo',deck:'OPERATIONS',x:15.420,z:-.790,turn:[.24,-.13],apart:.165},         // before the bench of the ready room
 ];
 let still={};
 // Same leather and pictures, but lit like the men and not like the cabin's drawn parts.

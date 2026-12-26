@@ -18,7 +18,7 @@ export const LUCY_BODY_VERSION='20261225-1';
 const address=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/lucy/lucy-body.bin?v=${LUCY_BODY_VERSION}`;
 // How much of the ship's light her coat takes, so that white hair keeps its shading, what the floor
 // throws back, and how far her colours are softened (studies/lucy-ginger/README.md).
-export const LIGHT=.46,BOUNCE=[.110,.086,.068],TONE=[.80,.022];
+export const LIGHT=.50,BOUNCE=[.110,.086,.068],TONE=[.80,.022];
 const SETTLED=30;                                            // seconds after which nothing of an earlier pose is left
 
 const picture=async(bytes,anisotropy)=>{

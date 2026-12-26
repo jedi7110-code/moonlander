@@ -7,6 +7,7 @@ import {EVA_BAY,EVA_HATCH_FIT} from './eva.js';
 import {FOOTLIGHT} from './viewing-footlights.js';
 import {addViewingWallDressing} from './viewing-wall-dressing.js';
 import {addViewingWallDetails} from './viewing-wall-details.js';
+import {lampFrame,viewingWallReady,wallDeck} from './viewing-wall-body.js';
 import {VIEWING_WALL as PROFILE,VIEWING_WALL_TOWER as TOWER,VIEWING_WALL_RIGHT_TOWER as RIGHT_TOWER,viewingWallWindow,viewingWallPanelX,viewingWallFaceZ} from './viewing-wall-profile.js';
 
 function octagon(path,w,h,corner=.12,cy=0,cx=0){
@@ -57,11 +58,14 @@ function viewport(parent,m,x,floor){
   const seal=octagon(new Shape(),w+.035,h+.035,.14);
   seal.holes.push(octagon(new Path(),w-.070,h-.070,.105));
   extrusion(parent,'POV / window seal',seal,m.rubber,x,floor+y,z+.014,.06);
-  const glass=new Mesh(new ShapeGeometry(octagon(new Shape(),w,h)),m.windowGlass);
-  glass.name='POV / pressure window glass';glass.position.set(x,floor+y,z+.145);glass.rotation.y=Math.PI;parent.add(glass);
+  pane(parent,m,x,floor);
   for(const dx of [-.54,.54])for(const dy of [-.37,.37]){
     const bolt=cylinder(parent,m.dark,x+dx,floor+y+dy,z-.091,.019,.014,.019,6);bolt.rotation.x=Math.PI/2;bolt.name='Window frame fastener';
   }
+}
+function pane(parent,m,x,floor){
+  const glass=new Mesh(new ShapeGeometry(octagon(new Shape(),PROFILE.windowWidth,PROFILE.windowHeight)),m.windowGlass);
+  glass.name='POV / pressure window glass';glass.position.set(x,floor+PROFILE.windowY,PROFILE.faceZ+.145);glass.rotation.y=Math.PI;parent.add(glass);
 }
 function exteriorSpace(bays){
   const root=new Group();root.name='POV / space beyond windows';
@@ -122,6 +126,8 @@ export function createViewingWall(m,{mergeStatic=true,stairTower=false,rightTowe
   const lastIndex=floor=>towerFloor(floor)?RIGHT_TOWER.lastIndex:PROFILE.count-1;
   const windowAt=(index,floor)=>viewingWallWindow(index)&&!(index>=PROFILE.count&&floor===FLOOR_Y[DECK.LIFE_SUPPORT]);
   const bays=[];
+  // The whole wall from Blender where its file is there and the ship is complete; what closes it off behind stays as it is.
+  const cast=stairTower&&rightTower&&readyRoom&&viewingWallReady();
   const span=(name,material,y,z,h,d,half,floor)=>{const left=stairTower?leftEdge:-half,right=towerFloor(floor)?rightEdge(floor):half;return solid(name,material,(left+right)/2,y,z,right-left,h,d);};
   const diffuser=new MeshBasicMaterial({name:'POV / concealed footlight diffuser',color:0xffdfb3,toneMapped:false});
   diffuser.userData.castShadow=false;
@@ -152,8 +158,19 @@ export function createViewingWall(m,{mergeStatic=true,stairTower=false,rightTowe
     extrusion(root,'Front pressure backing',backing,m.rubber,wallX,floor+mid,PROFILE.faceZ+.052,.16);
     slope(root,'Lower pressure backing',m.dark,wallX,floor,wallWidth,PROFILE.bottom,PROFILE.knee,.052,.16);
     slope(root,'Upper pressure backing',m.dark,wallX,floor,wallWidth,PROFILE.shoulder,PROFILE.top,.052,.16);
+    const footlights=x=>{
+      footlight('Footlight recess',m.rubber,x,floor,.104,front-.009,1.47,.077,.012);
+      footlight('Concealed footlight strip',diffuser,x,floor,FOOTLIGHT.y,FOOTLIGHT.wallFaceZ+FOOTLIGHT.inset,FOOTLIGHT.width,FOOTLIGHT.height,.008);
+    };
+    if(cast)root.add(wallDeck({floor,firstIndex,lastIndex:lastIndex(floor),windowAt:i=>windowAt(i,floor),lock:floor===operations}));
     for(let i=firstIndex;i<=lastIndex(floor);i++){
       const x=FOOTLIGHT.firstX+i*FOOTLIGHT.spacing;
+      if(cast){
+        footlights(x);if(!windowAt(i,floor))continue;
+        pane(root,{windowGlass},x,floor);
+        const lamp=box(root,overhead,0,0,0,1.056,.318,.012,.006);lamp.name='Upper louvered diffuser';lamp.applyMatrix4(lampFrame(x,floor).multiply(new Matrix4().makeTranslation(0,0,.012)));
+        continue;
+      }
       const face=rectangle(1.48,height);
       if(windowAt(i,floor))face.holes.push(octagon(new Path(),PROFILE.windowWidth,PROFILE.windowHeight,.12,PROFILE.windowY-mid));
       extrusion(root,'Front cabin panel',face,m.enamel,x,floor+mid,PROFILE.faceZ,.045);
@@ -164,14 +181,13 @@ export function createViewingWall(m,{mergeStatic=true,stairTower=false,rightTowe
       const vent=surfaceMount(root,'POV / lower ventilation',x,floor,PROFILE.bottom,PROFILE.knee);
       box(vent,m.dark,0,0,.022,1.10,.23,.028).name='Lower vent recess';
       for(let n=0;n<4;n++)box(vent,m.metal,0,(n-1.5)*.05,.047,1.03,.016,.026).name='Lower vent louver';
-      footlight('Footlight recess',m.rubber,x,floor,.104,front-.009,1.47,.077,.012);
-      footlight('Concealed footlight strip',diffuser,x,floor,FOOTLIGHT.y,FOOTLIGHT.wallFaceZ+FOOTLIGHT.inset,FOOTLIGHT.width,FOOTLIGHT.height,.008);
+      footlights(x);
       for(const dx of [-.69,.69])for(const dy of [-height/2+.09,height/2-.09]){
         const bolt=cylinder(root,m.metal,x+dx,floor+mid+dy,PROFILE.faceZ-.012,.018,.015,.018,6);bolt.rotation.x=Math.PI/2;
       }
     }
     // Close the narrow end bays using the same cross-section as the panels.
-    for(const [left,right]of [[leftEdge,viewingWallPanelX(firstIndex)-.76],[FOOTLIGHT.firstX+lastIndex(floor)*FOOTLIGHT.spacing+.76,rightEdge(floor)]]){
+    if(!cast)for(const [left,right]of [[leftEdge,viewingWallPanelX(firstIndex)-.76],[FOOTLIGHT.firstX+lastIndex(floor)*FOOTLIGHT.spacing+.76,rightEdge(floor)]]){
       const width=right-left,x=(left+right)/2;
       solid('Front end bay',m.enamel,x,floor+mid,PROFILE.faceZ+.0225,width,height,.045);
       slope(root,'Lower end bay',m.enamel,x,floor,width,PROFILE.bottom,PROFILE.knee);
@@ -179,7 +195,7 @@ export function createViewingWall(m,{mergeStatic=true,stairTower=false,rightTowe
     }
     span('Front skirting',m.dark,floor+.029,front-.049,.064,.09,13.1,floor);
     span('Front sill backing',m.dark,floor+.069,front+.104,.154,.20,13.15,floor);
-    span('Front ceiling seam',m.dark,floor+3.02,front-.073,.16,.14,13.1,floor);
+    if(!cast)span('Front ceiling seam',m.dark,floor+3.02,front-.073,.16,.14,13.1,floor);
     span('Front interdeck closure',m.dark,floor+3.21,PROFILE.edgeZ+.105,.22,.21,13.15,floor);
   }
   // Side walls stop at z=1.595; the roof now reaches the forward deck edge.
@@ -201,7 +217,7 @@ export function createViewingWall(m,{mergeStatic=true,stairTower=false,rightTowe
   const roofOutside=PROFILE.faceZ+.24;
   solid('Central roof return',m.dark,0,10.31,(front+roofOutside)/2,1.10,.26,roofOutside-front);
   pressureReturns(root,m,operations);
-  addViewingWallDressing(root,m.fixtures,FLOOR_Y);
-  addViewingWallDetails(root,m,FLOOR_Y,overhead);
+  addViewingWallDressing(root,m.fixtures,FLOOR_Y,{cast});
+  addViewingWallDetails(root,m,FLOOR_Y,overhead,{cast});
   const result=mergeStatic?batchStatic(root):root;result.add(exteriorSpace(bays));result.name=root.name;result.visible=false;return result;
 }

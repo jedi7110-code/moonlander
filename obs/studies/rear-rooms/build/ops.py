@@ -81,7 +81,7 @@ def desk(b):
     m = move(0, 0, z)
     b.add(box(w, .040, d, .008, base=True), 'tabledeck', m @ move(0, y - .020, 0), wear=.10, dirt=.05)
     b.add(plate([(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)], .010, .003, [between(-w / 2 + .030, w / 2 - .030, -d / 2 + .030, d / 2 - .030)], closed=True), 'chrome', m @ frame((0, y - .001, 0), (1, 0, 0), (0, 1, 0)), wear=.2)
-    paper(b, m @ frame((-.10, y + .0012, .03), (1, 0, .03), (0, 1, 0)), .78, .54, 'paper')
+    paper(b, m @ frame((-.215, y + .0012, .03), (1, 0, .03), (0, 1, 0)), .78, .54, 'paper')
     for s in (-1, 1):
         for zz in (-.300, .300):
             b.add(tube([(s * .600, y - .030, z + zz), (s * .600, FLOOR + .012, z + zz)], .0175, 12, 'paint', caps=False), 'rackpaint', wear=.12)
@@ -107,26 +107,89 @@ def desk(b):
     b.add(lathe([(-.030, .020), (.012, .026), (.050, .046), (.110, .072), (.110, .066), (.052, .040), (.014, .018), (.014, 0)], 24, 'paint'), 'signal', shade, wear=.08)
     b.add(rope([o + A(-.045, .010, -.02), o + A(-.05, .003, -.07), o + A(-.02, .003, -.105)], .0035, 6), 'rubber')
     # A mug, dividers, pencils, a logbook, the headset.
-    q = move(.400, y + .002, z + .160)
+    q = move(.480, y + .002, z + .150)
     b.add(lathe([(0, 0), (0, .036), (.003, .039), (.088, .039), (.090, .036), (.010, .034), (.010, 0)], 24, 'paint'), 'cream', q @ turn('z', 90), wear=.04)
     b.add(torus(.024, .0048, 18, 7, 'paint', arc=(-100, 100)), 'cream', q @ move(.037, .046, 0) @ turn('y', 90) @ turn('z', 0) @ turn('x', 90))
     b.add(lathe([(.070, 0), (.070, .0335), (.0702, 0)], 20, 'paint'), 'soil', q @ turn('z', 90))
     q = move(-.500, y + .002, z + .020) @ turn('y', 17)
     b.add(box(.170, .024, .235, .003, base=True), 'wine', q @ move(0, .012, 0), wear=.05)
     b.add(box(.163, .018, .230, .001, base=True), 'paper', q @ move(.004, .012, .001))
-    for k, (x, zz, a) in enumerate(((.10, .20, 24), (.13, .17, 31), (-.20, -.13, -40))):
+    for k, (x, zz, a) in enumerate(((-.26, .22, 24), (-.23, .19, 31), (-.30, -.13, -40))):
         b.add(drum(.150, .0036, .001, 6, 'paint'), ('ochre', 'signal', 'ochre')[k], move(x, y + .0062, z + zz) @ turn('y', a), wear=.02)
     for s in (-1, 1):
-        b.add(tube([(-.02, y + .006, z + .02), (-.02 + s * .030, y + .006, z + .150)], .0022, 6), 'chrome')
-    b.add(lathe([(0, 0), (0, .007), (.006, .008), (.010, 0)], 10), 'chrome', frame((-.02, y + .003, z + .018), (0, 1, 0), (0, 0, 1)))
+        b.add(tube([(-.14, y + .006, z + .02), (-.14 + s * .030, y + .006, z + .150)], .0022, 6), 'chrome')
+    b.add(lathe([(0, 0), (0, .007), (.006, .008), (.010, 0)], 10), 'chrome', frame((-.14, y + .003, z + .018), (0, 1, 0), (0, 0, 1)))
     # A small brass telescope on its stand, for the hours when nothing happens.
-    c = A(-.330, y, z - .215)
+    # Pushed into the corner: the place in the middle is the terminal's.
+    c = A(-.545, y, z - .235)
     for k in range(3):
         a = math.radians(90 + k * 120)
         b.add(tube([c + A(0, .150, 0), c + A(.085 * math.cos(a), .004, .085 * math.sin(a))], .0052, 8, 'paint'), 'darkwood')
     b.add(drum(.080, .010, .003, 14), 'copper', move(*(c + A(-.008, .140, 0))) @ turn('z', 90))
     t = along(c + A(.040, .172, .150), c + A(-.060, .250, -.130))
     b.add(lathe([(0, 0), (0, .013), (.018, .015), (.020, .0115), (.090, .0115), (.092, .015), (.190, .015), (.192, .0195), (.300, .0195), (.303, .0225), (.322, .0225), (.322, .0185), (.310, .0180), (.310, 0)], 22), 'copper', t, wear=.1)
+
+
+def keycap(w, d, h=.0062, e=.0021):
+    P = [(sx * (w / 2 - k), sy * (d / 2 - k) + k * .3, y) for y, k in ((0, 0), (h, e)) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    return np.array(P), [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], None
+
+
+TERMINAL = move(.150, .908, -5.170 + .045) @ turn('y', -7)            # LAPTOP in src/obs/rear-rooms-body.js lays the picture on its screen
+LID_ = TERMINAL @ move(0, .0335, -.1235) @ turn('x', -17)
+
+
+def terminal(b):
+    """The watch's portable terminal, standing open: a thick case that has been carried about, real keys, a ball to steer with."""
+    w, d = .384, .268
+    m = TERMINAL
+    b.add(box(w, .0210, d, .005, base=True), 'case', m @ move(0, .0140, 0), wear=.16, dirt=.03)
+    b.add(box(w - .010, .0060, d - .010, .002, base=True), 'bezel', m @ move(0, .0275, 0), wear=.10)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            b.add(lathe([(-.0005, 0), (-.0005, .0100), (.0040, .0110), (.0045, 0)], 12, 'paint'), 'rubber', m @ move(sx * .160, 0, sz * .100) @ turn('z', 90))
+            b.add(box(.030, .0265, .030, .007, base=True), 'rubber', m @ move(sx * (w / 2 - .012), .0142, sz * (d / 2 - .012)))
+    top_ = m @ frame((0, .0304, 0), (1, 0, 0), (0, 1, 0))               # its y runs away from the reader
+    b.add(plate(rect(.334, .112, .006), .0012, .0004, closed=True), 'black', top_ @ move(0, .032, -.0002))
+    pitch = .01905
+    for r, (count, first) in enumerate(((16, 1.), (15, 1.5), (15, 1.75), (14, 2.25))):
+        x, y = -.1605, .0745 - r * pitch
+        for k in range(count + 1):
+            wide = first if k == 0 else 1.
+            if x + pitch > .1655:
+                break
+            last = x + pitch * (wide + 1) > .1655
+            wide = (.1645 - x) / pitch if last else wide
+            finish = 'signal' if (r, k) == (0, 0) else 'grey' if k == 0 or last or r == 0 and 5 <= k <= 8 else 'cream'
+            b.add(keycap(pitch * wide - .0024, pitch - .0026), finish, top_ @ move(x + pitch * wide / 2, y, .0008), wear=.03)
+            x += pitch * wide
+    for x, wide, finish in ((-.1395, 2.1, 'grey'), (-.0930, 2.4, 'grey'), (.0095, 7.9, 'cream'), (.1095, 2.2, 'grey'), (.1475, 1.6, 'grey')):
+        b.add(keycap(pitch * wide - .0024, pitch - .0026), finish, top_ @ move(x, .0745 - 4 * pitch, .0008), wear=.03)
+    # Ball and its two buttons in the hand rest, status lamps over the keys.
+    b.add(lathe([(-.001, .0205), (.0018, .0205), (.0026, .0180), (.0010, .0150), (.0010, 0)], 24), 'steel', top_ @ move(0, -.074, 0) @ UP)
+    b.add(lathe([(0, .0130), (.0050, .0125), (.0095, .0085), (.0115, .0040), (.0120, 0)], 20, 'paint'), 'signal', top_ @ move(0, -.074, .0004) @ UP)
+    for s in (-1, 1):
+        b.add(plate(rect(.044, .017, .004), .0036, .0012, closed=True), 'grey', top_ @ move(s * .050, -.074, -.0004), wear=.08)
+    for k in range(4):
+        b.add(box(.0095, .0036, .0016, .0005), 'rail' if k == 0 else 'leaf', top_ @ move(.108 + k * .0145, .1010, 0), glow=.55)
+    b.add(plate(rect(.084, .0135, .002), .0014, .0005, closed=True), 'steel', top_ @ move(-.118, .1010, -.0002))
+    # Sockets on its right side and the lead to the wall.
+    for z in (-.055, -.020, .018):
+        b.add(plate(rect(.026, .0095, .002), .0018, .0005, closed=True), 'black', m @ frame((w / 2, .0140, z), (0, 0, -1), (1, 0, 0)) @ move(0, 0, -.0006))
+    b.add(box(.020, .013, .026, .003, base=True), 'bezel', m @ move(.110, .0145, -d / 2 - .012))
+    b.add(rope([(m @ np.r_[p, 1])[:3] for p in ((.110, .0145, -d / 2 - .022), (.112, .0075, -d / 2 - .055), (.150, .0045, -.200), (.170, .0045, -.235))] + [(.290, .9130, -5.170 - .3480), (.292, .9000, -5.170 - .3690), (.292, .800, -5.170 - .3730)], .0032, 7), 'rubber')
+    # The lid: two barrels to turn on, a deep frame round the glass, a latch, a handle on top.
+    q = LID_
+    for s in (-1, 1):
+        b.add(drum(.070, .0095, .002, 14, start=-.035), 'bezel', m @ move(s * .120, .0330, -.1250), wear=.12)
+    b.add(plate(rect(w, .262, .012, (0, .1400)), .0190, .005, closed=True), 'case', q @ move(0, 0, -.0130), wear=.16, dirt=.03)
+    b.add(plate(rect(w - .016, .246, .010, (0, .1400)), .0060, .002, [rect(.3080, .2060, .006, (0, .1460))], closed=True), 'bezel', q @ move(0, 0, .0045), wear=.08)
+    b.add(box(.3100, .2080, .0016, .0004), 'black', q @ move(0, .1460, .0052))
+    for s in (-1, 1):
+        for y in (.030, .252):
+            b.add(nut(.0036, .0020), 'steel', q @ move(s * .1720, y, .0100))
+    b.add(plate(rect(.060, .0095, .002), .0012, .0004, closed=True), 'steel', q @ move(0, .0300, .0100))
+    b.add(tube([(-.070, .2690, -.004), (-.070, .2880, -.004), (.070, .2880, -.004), (.070, .2690, -.004)], .0058, 9, 'paint', radius=.010, steps=4, caps=False), 'rubber', q)
 
 
 def stool(b):
@@ -200,6 +263,7 @@ def bodies(work):
     f = Body('rearRoom1Fit', FINE, 122)
     instruments(f)
     desk(f)
+    terminal(f)
     stool(f)
     bench(f)
     return [b, f], {}
