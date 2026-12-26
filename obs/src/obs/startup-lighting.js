@@ -115,6 +115,11 @@ const fragmentHeader=`
       float emergency = cabinSoftPool(vec3(spacing / 1.65, height / 0.66, (p.z - 2.55) / 1.75));
       emergency *= smoothstep(0.7, 1.05, abs(p.x)) * (1.0 - smoothstep(12.6, 13.0, abs(p.x)));
       emergency *= 1.0 - smoothstep(2.52, 2.75, p.z);
+      #ifdef CABIN_COAT_SPILL
+        // A cat stands wholly inside the pool: lit alike from every side she would seem to glow.
+        // The fixtures are low on the near wall, so only what is turned to them is lit.
+        emergency *= max(0.0, dot(surfaceNormal, vec3(0.0, 0.2425, 0.9701)));
+      #endif
       // The access shaft is on a separate, steady safety circuit.
       float shaft = (1.0 - smoothstep(0.38, 0.95, abs(p.x))) * (1.0 - smoothstep(0.35, 1.6, abs(p.z - ${(LADDER_LIGHT_LAYOUT.sourceZ-.06).toFixed(2)})));
       shaft *= smoothstep(-0.08, 0.12, p.y) * (1.0 - smoothstep(13.1, 13.4, p.y));
@@ -150,6 +155,9 @@ const fragmentHeader=`
 const BAKED_SPILL=`vec3 bakedSpill = cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));
             float bakedLit = cabinBootActive > 0.5 ? clamp(cabinBootPower(), 0.0, 1.0) : 1.0;
             gl_FragColor.rgb += diffuseColor.rgb * mix(bakedSpill, mix(vec3(dot(bakedSpill, vec3(0.2126, 0.7152, 0.0722))), bakedSpill, 0.2), bakedLit);`;
+
+// A coat of hair takes only its own share of any light (coatLight, declared by its material).
+const COAT_SPILL='gl_FragColor.rgb += diffuseColor.rgb * coatLight * cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));';
 
 // Short-range point lights (see limitCabinLights) evaluated in the material's own
 // RE_Direct, exactly like three's PointLight, but only by pixels within range:
@@ -236,10 +244,10 @@ export class CabinStartupLighting {
           Object.assign(shader.uniforms,{cabinShaderLightsOn:on,cabinShaderLightPositions:positions,cabinShaderLightColors:colors,cabinShaderLightFalloff:falloff});
           shader.fragmentShader=shaderLightHeader(lights.length)+shader.fragmentShader.replace('#include <lights_fragment_end>',shaderLightLoop);
         }
-        shader.fragmentShader=(fixture?'#define CABIN_BOOT_FIXTURE\n':'')+(spill?'#define CABIN_PRACTICAL_SPILL\n':'')+fragmentHeader+shader.fragmentShader.replace('#include <tonemapping_fragment>',
+        shader.fragmentShader=(fixture?'#define CABIN_BOOT_FIXTURE\n':'')+(spill?'#define CABIN_PRACTICAL_SPILL\n':'')+(spill&&material.userData.cabinCoat?'#define CABIN_COAT_SPILL\n':'')+fragmentHeader+shader.fragmentShader.replace('#include <tonemapping_fragment>',
           `if (cabinBootActive > 0.5) gl_FragColor.rgb *= cabinBootPower();
           #ifdef CABIN_PRACTICAL_SPILL
-            ${material.userData.cabinBaked?BAKED_SPILL:'gl_FragColor.rgb += diffuseColor.rgb * cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));'}
+            ${material.userData.cabinCoat?COAT_SPILL:material.userData.cabinBaked?BAKED_SPILL:'gl_FragColor.rgb += diffuseColor.rgb * cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));'}
           #endif
           #include <tonemapping_fragment>`);
         if(spill)applyBathroomLightingShader(shader,bathrooms);
