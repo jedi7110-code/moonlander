@@ -80,3 +80,15 @@ test('reversing during the deck transfer retraces the supported pose without a s
     after.points.slice(1).forEach((point,i)=>assert.ok(point.distanceTo(before.points[i+1])<1e-7,`transfer ${from}->${to}, ${progress}, joint ${i} snaps by ${point.distanceTo(before.points[i+1])}`));
   }
 });
+
+test('sent elsewhere while still getting on the ladder, he goes on getting on it at the same pace',()=>{
+  const climb=again=>{
+    const actor=new CrewMotion({floor:0,x:LADDER_X}),heights=[];
+    actor.goTo({floor:1,x:900});
+    for(let i=0;i<240;i++){if(again&&i===24)actor.goTo({floor:2,x:500});actor.update(1/60);heights.push(actor.y);}
+    return heights;
+  };
+  const plain=climb(false),sent=climb(true);
+  assert.notEqual(plain[23],plain[0],'he is on the ladder by then');
+  sent.forEach((y,i)=>assert.ok(Math.abs(y-plain[i])<1e-6,`frame ${i}: ${y} for ${plain[i]}`));
+});

@@ -14,6 +14,11 @@ export async function loadMouseBody(){
   return {gltf,map,normalMap};
 }
 
+// Sitting up: how far pelvis, loin, chest, neck and head tip (radians), and how far the pelvis drops and moves back (metres).
+// She holds herself on two paws only, so the middle of her weight has to stand over them: rump low above the heels,
+// back upright, chest over the feet (tests/obs-mouse-body.test.js weighs her). She straightens at the loin: a pelvis
+// tipped much past .9 folds the skin above the tail into a dark pocket.
+export const SIT={tip:[-.88,-.80,.02,.60,1.0],low:.0050,back:.0240};
 // Where the ball of each paw stands under her, and how high the marker sits that the footfall tests follow.
 const STANCE={front:{x:.0125,z:.028},rear:{x:.0185,z:-.032}},MARK=.006,TURN=Math.PI*2;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
@@ -107,12 +112,12 @@ export function createMouseBody(assets,{clippingPlanes=[],tone=[1,1,1]}={}){
     // Walking she sways a little; bounding she folds as the hind paws land and stretches as they push off.
     const sway=wave(1,.25)*walk,fold=wave(1,.95)*bound,rock=wave(1,.24)*bound,sniff=Math.sin(time*16)*u;
     trunk([
-      [-.92*u+.05*walk+.16*fold-.10*rock,.07*sway,-.05*sway],
-      [-.34*u+.02*bound-.02*fold,-.07*sway,.02*sway],
-      [-.06*u-.22*fold+.03*rock,-.07*sway,.03*sway],
-      [.34*u-.07*(1-u)-.03*bound+.05*fold,.03*sway+look*.12,0],
-      [.92*u+.02-.08*bound+.02*fold+.07*rock+.03*sniff-.02*wave(2,.1)*walk,.04*sway,Math.sin(time*3)*.04*u],
-    ],.0012*sway,-.0010*(1-bound)+.0030*bound+.0034*wave(2,.80)*bound+.0009*wave(2,.1)*walk-.0050*u+.0004*Math.sin(time*7)*u,-.0100*u,u,look);
+      [SIT.tip[0]*u+.05*walk+.16*fold-.10*rock,.07*sway,-.05*sway],
+      [SIT.tip[1]*u+.02*bound-.02*fold,-.07*sway,.02*sway],
+      [SIT.tip[2]*u-.22*fold+.03*rock,-.07*sway,.03*sway],
+      [SIT.tip[3]*u-.07*(1-u)-.03*bound+.05*fold,.03*sway+look*.12,0],
+      [SIT.tip[4]*u+.02-.08*bound+.02*fold+.07*rock+.03*sniff-.02*wave(2,.1)*walk,.04*sway,Math.sin(time*3)*.04*u],
+    ],.0012*sway,-.0010*(1-bound)+.0030*bound+.0034*wave(2,.80)*bound+.0009*wave(2,.1)*walk-SIT.low*u+.0004*Math.sin(time*7)*u,-SIT.back*u,u,look);
     for(const leg of legs){
       const {rear,side,paw,key}=leg,step=gait.feet[key],s=rear?STANCE.rear:STANCE.front,near=mouseGather(mouse,key),state=feet[key]={...step};
       const lift=step.lift*(1-near.amount)+near.lift;if(near.moving||near.amount===1)state.planted=!near.moving;
@@ -124,8 +129,8 @@ export function createMouseBody(assets,{clippingPlanes=[],tone=[1,1,1]}={}){
       pitch=THREE.MathUtils.lerp(pitch,rear?.04:.05,near.amount);
       paw.position.set(foot.x,MARK+lift,foot.z);
       if(!rear&&u>0){
-        // Sitting up she folds the forepaws under her chin.
-        at.set(side*(.0072+.0004*sniff),-.0490,-.0010).applyQuaternion(Q.chest).add(P.chest);at.y+=.0008*sniff;
+        // Sitting up she folds the forepaws before her breast, clear of the chin.
+        at.set(side*(.0080+.0004*sniff),-.0455,-.0185).applyQuaternion(Q.chest).add(P.chest);at.y+=.0008*sniff;
         foot.lerp(at,u);pitch=THREE.MathUtils.lerp(pitch,.62,u);paw.position.copy(foot);state.planted=false;
       }
       toe.copy(foot);toe.y+=leg.ground;

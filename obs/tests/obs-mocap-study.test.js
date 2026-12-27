@@ -6,7 +6,7 @@ import {Box3,MeshStandardMaterial,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {cloneMiloSkinGeometry} from '../src/obs/milo-elbow.js';
-import {applyMocapWalk,sampleWalk} from '../src/obs/mocap-walk.js';
+import {applyMocapWalk,sampleWalk,HAND_ROOM} from '../src/obs/mocap-walk.js';
 import {BathroomVisit} from '../src/obs/bathroom.js';
 
 const data=JSON.parse(await readFile(new URL('../src/obs/milo-walk-cycle.json',import.meta.url)));
@@ -124,7 +124,7 @@ test('measured walking closes the upper arms without losing forward swing or elb
     for(const {arm,elbow,side}of root.userData.arms){
       const prefix=side<0?'Left':'Right',a=p[prefix+'ForeArm'].clone().sub(p[prefix+'Arm']).normalize(),b=p[prefix+'Hand'].clone().sub(p[prefix+'ForeArm']).normalize();
       const actual=new Vector3(0,-1,0).applyQuaternion(arm.quaternion).applyQuaternion(root.userData.chest.quaternion.clone().invert());
-      assert.ok(Math.abs(Math.atan2(actual.x,-actual.y)-.34*Math.atan2(a.dot(x),-a.dot(y)))<1e-9);
+      assert.ok(Math.abs(Math.atan2(actual.x,-actual.y)-.34*Math.atan2(a.dot(x),-a.dot(y))-side*HAND_ROOM)<1e-9);
       opening.push(Math.atan2(actual.x*side,-actual.y)*180/Math.PI);
       assert.ok(Math.abs(actual.z-a.dot(z))<1e-9,'front-to-back swing is retained');
       const bend=Math.acos(new Vector3(0,-1,0).dot(new Vector3(0,-1,0).applyQuaternion(elbow.quaternion)))-Math.acos(a.dot(b));

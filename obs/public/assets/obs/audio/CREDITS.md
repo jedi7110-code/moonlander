@@ -478,7 +478,11 @@ The 5.65 s transformation starts on an untreated human groan at 0.464 s in the W
 
 Milo uses separate human takes from the WAV at 38.776, 40.358, 29.816 and 35.918 seconds. Playback ratios are 1.02, 1.03, 0.99 and 1.085. Only short fades and quiet 27 ms and 52 ms reflections were mixed into the individual takes. No creature layers or synthetic vocals are used for Milo.
 
-`incident-voices.mp3` contains two pain takes, the transformation, a lunge, three attacks, three hit reactions and a final collapse for Curtis, plus three hit reactions and a collapse for Milo. Clip offsets are in `incident-audio.js`. Mono 24 kHz, 96 kbps, 21.45 seconds, 258,381 bytes. SHA-256 `9877ba4c0c7200fdbfcdd7ced194ace4bc3652a9e5db287ac94ae2bac57beb6d`.
+`incident-voices.mp3` contains two pain takes, the transformation, a lunge, three attacks, three hit reactions and a final collapse for Curtis, plus three hit reactions and a collapse for Milo. Clip offsets are in `incident-audio.js`. The cries take up the first 21.45 seconds.
+
+Milo's spoken lines follow them (2026-12-27), in Japanese and in English. They are synthetic: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, Apache License 2.0, run locally through the [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) model files v1.1. Japanese voice `jm_kumo`, whose training recordings come from the [Koniwa](https://github.com/koniwa/koniwa) corpus (tnc, "kumonoito"), CC BY 3.0. English voice `am_michael`. To make him sound alarmed, the pitch was raised and its swing widened, and force and a little breath were added, less so in the lines after the fight (`studies/audio/tension.py`). Levels, two short reflections and light saturation were applied. Made by `studies/audio/milo-lines.py`, which also writes the times in `src/obs/milo-voice.js`.
+
+Whole reel: mono 24 kHz, 96 kbps, 44.50 seconds, 535,148 bytes. SHA-256 `9c6a7588683c844f2216206c901c2f603c68fd0f0511e8d242c46c102495645a`.
 
 ## Curtis — bandaged forearm, 2026-12-18
 

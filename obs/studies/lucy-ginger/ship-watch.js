@@ -95,7 +95,7 @@ export async function begin(check,ready,most=20000){const {pump,window:W}=check,
 // Measures her on her way through the passage, for phases of her walk `shift` metres apart: how deep a paw goes into floor or sill, how far a
 // paw wanders that today's Lucy keeps still (mm), and how fast her legs turn (degrees a second).
 export async function measurePassage(check,{from=1,to=2,shift=0,most=12000}={}){
-  const {guest:G,window:W,pump}=check,C=W.cabinSim.cat,view=G.view,V=G.THREE.Vector3,names=['paw3_L','paw3_R','feet_L','feet_R'],SOLE={paw3_:[[0,-.005,.026],[0,-.0055,-.010]],feet_:[[0,-.0045,.026],[0,-.0045,-.004]]},EDGE=-1.235,TOP=.053;
+  const {guest:G,window:W,pump}=check,C=W.cabinSim.cat,view=G.view,V=G.THREE.Vector3,names=['paw3_L','paw3_R','feet_L','feet_R'],SOLE={paw3_:[[0,-.005,.0193],[0,-.0055,-.010]],feet_:[[0,-.0045,.026],[0,-.0045,-.004]]},EDGE=-1.235,TOP=.053;
   const lead=names.map(n=>{let b=null;G.today.traverse(o=>{if(!b&&o.isBone&&o.name===n)b=o;});return b;}),r={sink:[0,''],slip:[0,''],spin:[0,''],knee:[0,''],frames:0};
   await send(check,{from,to});C.motion.depthWalkDistance+=shift;const draw=view.renderScene,start=performance.now();let last=null;view.renderScene=()=>{};
   const note=(k,v,at)=>{if(!Number.isFinite(v))throw new Error('not a number '+at);if(v>r[k][0])r[k]=[+v.toFixed(1),at+' '+C.motion.portal.phase+' z '+C.motion.z.toFixed(2)];};

@@ -8,13 +8,14 @@ import {undress,touchable,furLayers} from './lucy-fur.js';
 import {createLucyPosture} from './lucy-fur-pose.js';
 import {createGingerLucy,strandMap} from './lucy-ginger-body.js';
 import {createDriver,createGingerMotion} from './lucy-ginger-motion.js';
+import {createStride} from './lucy-ginger-stride.js';
 import {sampleCatPath} from './cat-stair-gait.js';
 import {LUCY} from './lucy.js';
 import {openPack} from './lucy-pack.js';
 
 // More layers than this cannot be told apart even close to her face, and every one of them costs its share of the lamps.
 export const SIZE=1.65,LAYERS=13;
-export const LUCY_BODY_VERSION='20261225-1';
+export const LUCY_BODY_VERSION='20261227-25';
 const address=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/lucy/lucy-body.bin?v=${LUCY_BODY_VERSION}`;
 // How much of the ship's light her coat takes, so that white hair keeps its shading, what the floor
 // throws back, and how far her colours are softened (studies/lucy-ginger/README.md).
@@ -60,7 +61,7 @@ export const sillOf=(root,passage)=>({low:passage.crouch,sill:{way:Math.cos(pass
 export function wearGinger(root,asset,{layers=LAYERS,light=LIGHT,bounce=BOUNCE,tone=TONE}={}){
   const {coat,planes,back}=undress(root),posture=createLucyPosture(root,asset.posture),{lids}=root.userData.cabin;
   const {bones}=coat.skeleton,k=bones.findIndex(b=>b.name==='Bone.004'||b.name==='Bone004'),skull=bones[k],tip=new THREE.Vector3(...asset.nose).applyMatrix4(coat.bindMatrix).applyMatrix4(coat.skeleton.boneInverses[k]);
-  let depth={};
+  let depth={},trip=null;const stride=createStride();
   const worn=name=>name!=='Blink'?depth[name]??0:lids.some(m=>m.visible)?1:coat.morphTargetInfluences?.[coat.morphTargetDictionary?.Blink]??0;
   const cat=createGingerLucy(asset.parts,{layers,light,bounce,tone,planes}),driver=createDriver(root,{worn,nose:out=>out.copy(tip).applyMatrix4(skull.matrixWorld)}),motion=createGingerMotion(cat,driver,SIZE);
   motion.recall(asset.known);cat.root.scale.setScalar(SIZE);cat.root.name='Lucy';cat.root.matrixAutoUpdate=false;root.add(cat.root);
@@ -72,15 +73,19 @@ export function wearGinger(root,asset,{layers=LAYERS,light=LIGHT,bounce=BOUNCE,t
   const at=new THREE.Vector3(),inverse=new THREE.Matrix4();let told=null,lived=false;
   const dress={cat,motion,skull:own,eye,face:[cat.skins[cat.face],cat.furs[cat.face],...cat.eyes,cat.hair,cat.tufts],skin:cat.skins[0],setLayers:cat.setLayers,release:posture.release,
     // The leader need not crouch before a low opening: this body ducks in its own way, and her paws would slide.
-    leading:options=>options.passage?.crouch?{...options,passage:{...options.passage,crouch:0}}:options,
+    // And on level floor her steps are longer than the leader's, whose clip goes slower for it (lucy-ginger-stride.js).
+    leading:options=>stride.lead(options.passage?.crouch?{...options,passage:{...options.passage,crouch:0}}:options),
+    // How far the leader's clip has come when she has walked so far: where the stairs' gait takes over.
+    led:stride.ledTo,fading:stride.fading,
     // Call after animateCabinLucy, with the same options; onStairs: the trip and the moment, encounter: her meeting with Curtis.
     // A picture in which no time passes leaves her as she is: her joints follow the leader's no faster than a cat's can, and in no time
     // at all that means not at all. Where time has never passed (a study that stands still) she is at once where the leader has her.
     update({onStairs=null,encounter=null,...options}){
       if(options.dt===0&&lived)return told;
       const dt=options.dt===0?SETTLED:options.dt??1/60;lived=options.dt>0;
+      if(onStairs)stride.stairs(trip?.trip===onStairs.trip?onStairs.t-trip.t:0);trip=onStairs&&{trip:onStairs.trip,t:onStairs.t};
       depth=posture({...options,onStairs:Boolean(onStairs)});
-      const {passage,turn}=options,out=told=motion.update(dt,{...options,...(passage&&!turn?sillOf(root,passage):{}),stairs:stairsAhead(root,onStairs),alarm:alarmOf(encounter)??options.alarm});
+      const {passage,turn}=options,out=told=motion.update(dt,{...options,...(passage&&!turn?sillOf(root,passage):{}),stride:stride.on,stairs:stairsAhead(root,onStairs),alarm:alarmOf(encounter)??options.alarm});
       root.updateMatrix();cat.root.matrix.compose(cat.root.position,cat.root.quaternion,cat.root.scale).premultiply(inverse.copy(root.matrix).invert());cat.root.updateMatrixWorld(true);
       return out;
     },

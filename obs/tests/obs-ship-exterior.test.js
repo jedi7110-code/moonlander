@@ -104,7 +104,9 @@ test('service equipment can be hidden without losing the pressure hull or engine
     assert.equal(ship.dockHatches.length,2);
     assert.ok(ship.dockHatches.every(hatch=>hatch.children.filter(child=>child.isMesh).length===1),'only the two moving pressure hatches need separate batches');
     assert.equal(ship.dockCapture.group.children.filter(mesh=>mesh.isMesh).length,3,'six capture claws and their actuators share three instanced batches');
-    assert.ok(draws-ship.dockHatches.length-3<120,`hull budget plus two pressure hatches and three capture batches uses ${draws} meshes`);
+    let ladder=0;ship.probeLadder.root.traverse(o=>{if(o.isMesh)ladder++;});
+    assert.equal(ladder,13,'the boarding ladder: four batches for its cassette and three for each of its three sliding stages');
+    assert.ok(draws-ship.dockHatches.length-3-ladder<120,`hull budget plus two pressure hatches, three capture batches and the ladder uses ${draws} meshes`);
   }finally{ship.dispose();}
 });
 test('rotation speed and the displayed centrifugal acceleration use the same physical radius',()=>{

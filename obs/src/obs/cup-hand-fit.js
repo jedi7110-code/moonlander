@@ -1,7 +1,7 @@
 import {MathUtils} from 'three';
 import {createGripHandGeometry} from './tablet-pose.js';
 import {cloneMiloSkinGeometry} from './milo-elbow.js';
-import {repairDigitLabels} from './repair-hand-fit.js';
+import {createHeldHandGeometry,poseHeldHand,RESTING_HAND} from './held-hand.js';
 
 // Fit the imported fingers to their controllers before closing around the
 // small handle. Blend in while reaching, so the idle hand never changes shape
@@ -9,18 +9,22 @@ import {repairDigitLabels} from './repair-hand-fit.js';
 export const setCupHandFit=(root,weight)=>setHandFit(root,weight,1);
 export const setMealHandFit=(root,weight)=>setHandFit(root,weight,0);
 export const setTeaserHandFit=(root,weight)=>setHandFit(root,weight,-1);
-export const setRepairHandFit=(root,weight)=>setHandFit(root,weight,-1,true);
-function setHandFit(root,weight,side,repair=false){
+// The hand hung on its real joints (held-hand.js) from beginning to end of what he does with it, as it takes hold and lets
+// go from the resting hand by those: side -1 his right hand only, 0 both.
+export const setHeldHandFit=(root,side)=>setHandFit(root,1,side,true);
+function setHandFit(root,weight,side,held=false){
   const skin=root.userData.bodySkin;if(!skin)return;
+  if(held)root.userData.heldHands=side;
+  else if(root.userData.heldHands!==undefined){delete root.userData.heldHands;for(const rig of root.userData.arms)poseHeldHand(rig,RESTING_HAND);}
   let cache=root.userData.diningHandFit;
   if(!cache&&weight>0)cache=root.userData.diningHandFit={original:skin.geometry,variants:{}};
   if(!cache)return;
   if(weight===0){skin.geometry=cache.original;return;}
-  const key=repair?'repair':side;
+  const key=held?`held ${side}`:side;
   let fit=cache.variants[key];
   if(!fit){
     skin.geometry=cache.original;
-    const original=cache.original,target=createGripHandGeometry(skin,side,repair?repairDigitLabels(original):null),geometry=cloneMiloSkinGeometry(skin),vertices=[];
+    const original=cache.original,target=held?createHeldHandGeometry(skin,side):createGripHandGeometry(skin,side),geometry=cloneMiloSkinGeometry(skin),vertices=[];
     const a=original.attributes,b=target.attributes;
     for(let i=0;i<a.position.count;i++){
       if(a.armRegion.getX(i)<.95||a.position.getY(i)>.934||(side&&a.position.getX(i)*side<0))continue;

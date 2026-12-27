@@ -11,7 +11,7 @@ from sculpting import smoothstep, lerp
 EYES = {
     'milo': dict(
         centre=.50, deep=-.004, radius=.236,
-        upper=dict(height=.057, skew=.86, round=.62, tall=.29, hold=.06, crease=.026, crease_at=.36, crease_width=.09, roll=.034, roll_at=.17, roll_width=.15),
+        upper=dict(height=.058, skew=.95, round=.62, tall=.29, hold=.06, crease=.026, crease_at=.30, crease_width=.09, roll=.040, roll_at=.17, roll_width=.15),
         lower=dict(height=-.052, skew=1.18, round=.70, tall=.24, hold=.05, crease=.006, crease_at=.42, crease_width=.12, roll=.010, roll_at=-.20, roll_width=.10)),
     'curtis': dict(
         centre=.50, deep=.004, radius=.236,
@@ -68,9 +68,9 @@ def milo(p):
     # Fuller lips than the scan's.
     _push(p, s, _spot(u, y, z, .0, .55, 2.25, .34, .07, .25), fwd=.030)
     _push(p, s, _spot(u, y, z, .0, .33, 2.22, .32, .08, .25), fwd=.045)
-    # The start of a smile: the corners of the mouth go up and in, the cheeks fill above them.
-    _push(p, s, _spot(u, y, z, .56, .45, 2.0, .16, .14, .4), up=.045, fwd=-.02)
-    _push(p, s, _spot(u, y, z, .78, .78, 1.9, .20, .22, .4), fwd=.035, up=.02)
+    # The mouth at rest: its corners tuck in, neither up nor down; a little cheek above them.
+    _push(p, s, _spot(u, y, z, .56, .45, 2.0, .16, .14, .4), fwd=-.02)
+    _push(p, s, _spot(u, y, z, .78, .78, 1.9, .20, .22, .4), fwd=.025)
     # The cap of the scan is a touch wide over the ears.
     top = smoothstep(1.9, 2.7, y) * smoothstep(-1.4, -.2, z)
     p[:, 0] -= (p[:, 0] - MID) * .045 * top
@@ -106,4 +106,48 @@ def curtis(p):
     return p
 
 
-SCULPT = {'milo': milo, 'curtis': curtis}
+# What the pictures give Milo is a chin too long for his nose, a wide mouth and slack skin from chin to
+# throat. These places on the finished face are drawn to better proportions; the rest follows smoothly.
+# (out from the middle, y, z), then the move in millimetres (out, up, forward).
+REFIT = [
+    ((0, -.25, 2.17), (0, 6, 1.5)), ((0, -.53, 2.08), (0, 9, 0)),                                # chin
+    ((.35, -.20, 2.05), (0, 5, 1)), ((.38, -.42, 1.95), (0, 7.5, 0)),
+    ((0, -.66, 1.75), (0, 12, 0)), ((0, -.80, 1.45), (0, 13.5, -1)), ((0, -.95, 1.05), (0, 12, -3)),   # under it, to the throat
+    ((.50, -.60, 1.20), (0, 12, -1)), ((.85, -.42, .62), (-3, 8, -3)), ((1.05, -.32, .50), (-4, 4, -2)), ((0, -1.15, .95), (0, 2, -2)),
+    ((.65, -.38, 1.60), (-4, 5, 0)), ((.90, -.18, 1.30), (-6, 1, 0)), ((1.20, .22, .60), (-3, 0, 0)),  # the edge of the jaw
+    ((1.05, .40, 1.55), (-4, 0, 0)), ((1.05, .70, 1.60), (-.3, 0, .2)), ((1.25, .62, 1.20), (0, 0, 0)),   # the cheek: firm, not hollow
+    ((1.12, 1.22, 1.70), (2, 2, 2)), ((.85, 1.25, 1.87), (.5, 1.5, 1.8)), ((1.25, 1.25, 1.47), (2, 1.5, 1.2)),   # cheekbone
+    ((.57, .52, 2.00), (-4.5, -1.2, 1)), ((0, .12, 2.15), (0, 1.5, 0)), ((0, 1.71, 2.16), (0, 4, 0)), ((.34, 1.01, 2.18), (-1.3, 0, 0)),   # mouth, fold over the chin, nose
+    ((.30, 1.96, 2.14), (0, 2.4, .5)), ((.63, 1.98, 2.10), (0, 1.8, .8)), ((1.07, 1.94, 1.71), (.8, 1, 1.2)),   # brow: level, over deep eyes
+    ((.95, 1.69, 1.74), (1.5, -.4, 0)),                                                          # outer corner of the eye
+] + [(at, (0, 0, 0)) for at in (
+    (.31, 1.68, 1.87), (.62, 1.71, 1.92), (0, 2.1, 2.2),
+    (0, 1.15, 2.59), (0, .86, 2.32), (0, .47, 2.20), (0, .63, 2.30), (0, .27, 2.27),
+    (1.42, .81, .33), (1.62, 1.89, .10), (1.71, 1.39, -.20), (0, 3, 1.9), (1.2, 2.9, .4), (0, 3.9, .1), (0, 2.6, -1.8),
+    (0, -1.45, .87), (.70, -1.40, .65), (1.12, -1.2, .10), (1.05, -.70, .15), (0, .5, -1.35), (1, .4, -.8), (0, -1.2, -1.3), (1.9, -1.8, -.4), (0, -2.2, .2))]
+
+
+def _refit():
+    c, d = [], []
+    for (u, y, z), move in REFIT:
+        for s in ((-1, 1) if u else (0,)):
+            c.append((MID + s * u, y, z))
+            d.append((s * move[0] / 55, move[1] / 55, move[2] / 55))
+            if (u, y) == (.57, .52):                  # the scan's mouth sits a little to his left, and hangs on his right
+                d[-1] = (d[-1][0] - 1.4 / 55, d[-1][1] + (1.6 / 55 if s < 0 else 0), d[-1][2])
+    c, d = np.array(c, float), np.array(d, float)
+    n, P = len(c), np.c_[np.ones(len(c)), c]
+    A = np.block([[-np.linalg.norm(c[:, None] - c[None], axis=2) - .02 * np.eye(n), P], [P.T, np.zeros((4, 4))]])
+    return c, np.linalg.solve(A, np.vstack([d, np.zeros((4, 3))]))
+
+
+def refit(p, field=_refit()):
+    c, w = field
+    out = np.empty_like(p)
+    for a in range(0, len(p), 20000):
+        q = p[a:a + 20000]
+        out[a:a + 20000] = q - np.linalg.norm(q[:, None] - c[None], axis=2) @ w[:-4] + np.c_[np.ones(len(q)), q] @ w[-4:]
+    return out
+
+
+SCULPT = {'milo': lambda p: refit(milo(p)), 'curtis': curtis}

@@ -29,12 +29,12 @@ export function printMugLogo(cup,map,{centerY=.067}={}){
     };
     material.customProgramCacheKey=()=> 'tarairon-ceramic-print-v1';cache.set(map,material);
   }
-  const position=cup.geometry.attributes.position,profile=cup.geometry.parameters.points,uv=[];
+  const position=cup.geometry.attributes.position,normal=cup.geometry.attributes.normal,profile=cup.geometry.parameters?.points,uv=[];
   for(let i=0;i<position.count;i++){
-    const x=position.getX(i),y=position.getY(i),z=position.getZ(i),row=i%profile.length;
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
     // Only the outer wall between the foot and rim; never print in the cup,
     // on its handle, or across the rear-side angular seam.
-    const radius=Math.hypot(x,z),outer=(row===2||row===3)&&Math.abs(z)>radius*.5;
+    const radius=Math.hypot(x,z),wall=profile?[2,3].includes(i%profile.length):y>.009&&y<.121&&(normal.getX(i)*x+normal.getZ(i)*z)>.9*radius,outer=wall&&Math.abs(z)>radius*.5;
     // Matching front/back prints stay readable when the resting cup is turned
     // handle-left or Milo lifts it; keep the handle-side seams unprinted.
     const angle=z<0?Math.atan2(-x,-z):Math.atan2(x,z);

@@ -2,6 +2,7 @@ import {feedingRig} from './incident-feeding.js';
 import * as THREE from 'three';
 import {createCurtis} from './curtis-model.js?v=print12';
 import {animateMilo} from './characters.js';
+import {MiloPoseBlend} from './milo-pose-blend.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {posePursuitStairs} from './incident-stairs.js';
@@ -142,6 +143,7 @@ export async function createIncidentCast(view){
     castShadow.scale.set(.95+2.25*growth,.74+1.38*growth,1);
     view.curtis.root.visible=false;
   }
+  const blend=new MiloPoseBlend(milo);let shownAt=null;
   function player(frame,t,fight){
     const stairs=fight?.stairs,level=fight?.y??DECK_Y;
     const speed=fight?.velocity??0;
@@ -161,8 +163,13 @@ export async function createIncidentCast(view){
     }
     else animateMilo(milo,{moving:stepping,gait:fight?undefined:pickupGait(t),climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
       facing:fight?.facing??1,time:t,dt:0,health:view.incident.brain.health});
+    // Setting off, stopping and turning about are taken up over a moment, as in the cabin (the film may be cut, or
+    // shown again from an earlier moment). What his arms do besides comes on top of that.
+    const since=t-(shownAt??t),cut=since<0||since>.25;shownAt=t;if(cut)blend.reset();
+    blend.blend(cut?0:since,{detect:!stairs});
     const alarm=ease(2.2,3.5,t)*(1-ease(12.5,14.6,t));
-    const hurt=ease(.16,.56,fight?.hurt??0);
+    // (thrown back within a few frames, not from one to the next)
+    const hurt=ease(.16,.52,fight?.hurt??0)*(1-ease(.54,.61,fight?.hurt??0));
     const lift=ease(0,.145,fight?.swing??0),drop=ease(.145,.31,fight?.swing??0);
     const settle=ease(.34,.59,fight?.swing??0),hit=drop-settle;
     const cock=lift-drop;
@@ -176,7 +183,9 @@ export async function createIncidentCast(view){
     });
     if(!frame.held){bottle.position.copy(home);bottle.quaternion.identity();}
     if(fallen)fallMilo(milo,bottle,fight.fall,level,fight.side);
-    milo.userData.updateWristTwists?.();updateMiloNeck(milo,{attached:true});
+    milo.userData.updateWristTwists?.();
+    blend.elbows.apply(cut?0:since,{detect:!stairs});
+    updateMiloNeck(milo,{attached:true});
     milo.updateMatrixWorld(true);updateMiloBandage(milo);
     bottle.updateMatrixWorld(true);spray(fight);
   }

@@ -164,9 +164,9 @@ function without(index,covered){
 function leaveOutCovered(skin,{sleeve,rides,room}){
   const {position,normal,armRegion}=skin.geometry.attributes;
   // The arm inside a sleeve is drawn a little thinner, more the deeper in, so that the cloth has
-  // room to lie on it in every pose. From outside only the opening shows it.
+  // room to lie on it in every pose. It begins above the hem: lower down it shows as a step in the arm.
   for(let i=0;i<position.count;i++){
-    const d=armRegion.getX(i)>.3?room*(.35*smoothstep(position.getY(i),sleeve-.014,sleeve+.004)+.65*smoothstep(position.getY(i),sleeve,sleeve+.040)):0;
+    const d=armRegion.getX(i)>.3?room*smoothstep(position.getY(i),sleeve+.008,sleeve+.055):0;
     if(d)position.setXYZ(i,position.getX(i)-normal.getX(i)*d,position.getY(i)-normal.getY(i)*d,position.getZ(i)-normal.getZ(i)*d);
   }
   if(skin.material.userData.sleeveLine)skin.material.userData.sleeveLine.value=sleeve;

@@ -181,7 +181,8 @@ test('bug: SEAM-06 - any joint swapped faster than a person can move is taken up
     assert.ok(seconds>=MILO_POSE_BLEND.seconds-2*c.dt&&seconds<=MILO_POSE_BLEND.longest+2*c.dt,`taken up over ${seconds.toFixed(2)} s`);
     assert.ok(fastest<=limit,`turns ${fastest.toFixed(1)} rad/s (limit ${limit})`);
     // motion within the limit, or not looked for, is left exactly as it is
-    const small=new Quaternion().setFromAxisAngle(axis,limit*c.dt*.8);
+    // (an arm also gathers its speed: its hand, .7 m away at most, is held to a change of speed)
+    const ofArm=root.userData.arms.some(a=>joint===a.arm||joint===a.elbow),small=new Quaternion().setFromAxisAngle(axis,Math.min(limit*c.dt*.8,ofArm?MILO_POSE_BLEND.jolt*c.dt*c.dt/.75:Infinity));
     pose(true);joint.quaternion.multiply(small);const asked=joint.quaternion.clone();assert.equal(blend.apply(c.dt),false);assert.ok(joint.quaternion.angleTo(asked)<1e-6,'motion within the limit is left alone');
     pose(false);const quick=joint.quaternion.clone();assert.equal(blend.apply(c.dt,{detect:false}),false);assert.ok(joint.quaternion.angleTo(quick)<1e-6,'quick exact motion is left alone');
   },{runs:120});

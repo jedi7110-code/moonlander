@@ -290,7 +290,7 @@ export function createCurtisChange(root,actor){
     root.visible=phi<1.97;man(phi,t,frame.grip);
     const showing=phi>.02;actor.group.visible=showing;
     const human=his(),R=c.rest,F=human.P;
-    actor.pose(t,action);
+    actor.pose(action.clock??t,action);
     const goal={P:{},D:{}};for(const n of c.order){goal.P[n]=c.P[n].clone();goal.D[n]=c.D[n].clone();}
     const ache=spasm(t),e={},g={};
     for(const n of c.order){
@@ -372,6 +372,15 @@ export function createCurtisChange(root,actor){
       if(done)return;
       done=true;phase.value=9;root.visible=false;actor.group.visible=true;
       for(const n of c.order){c.girth[n].set(1,1,1);c.stretch[n]=1;}
+    },
+    // Back to the man, whole, whatever was played before: for one who is looked at outside the film.
+    calm(){
+      done=false;phase.value=-1;root.visible=true;actor.group.visible=false;
+      for(const [o,p,q,s] of rest){o.position.copy(p);o.quaternion.copy(q);o.scale.copy(s);}
+      for(const [mesh] of toggles)mesh.visible=mesh.userData.changeShown!==false;
+      bandage.visible=true;if(root.userData.bioSensor)root.userData.bioSensor.group.visible=true;
+      if(root.userData.watch)root.userData.watch.group.visible=true;   // the film has it off him from the start
+      root.updateMatrixWorld(true);
     },
     joint(name){
       const at={elbow:['R_elbow'],hand:['R_wrist'],head:['head',v(0,1.66,.95)]}[name];

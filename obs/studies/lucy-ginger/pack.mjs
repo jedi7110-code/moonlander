@@ -15,10 +15,12 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createCabinLucy,animateCabinLucy} from '../../src/obs/lucy-cabin.js';
 import {prepareLucyFur,dressLucy} from '../../src/obs/lucy-fur.js';
 import {readBody,createGingerLucy} from '../../src/obs/lucy-ginger-body.js';
-import {createDriver,createGingerMotion,DIP,FEAR} from '../../src/obs/lucy-ginger-motion.js';
+import {createDriver,createGingerMotion,DEEP,DIP,FEAR} from '../../src/obs/lucy-ginger-motion.js';
 import {smooth} from '../../src/obs/lucy-ginger-shapes.js';
 import {SIZE} from '../../src/obs/lucy-ginger.js';
 import {cipher} from '../../src/obs/lucy-pack.js';
+import {sizeHead} from './head-size.mjs';
+import {joinCoat} from './join-coat.mjs';
 
 globalThis.self??=globalThis;
 const LIGHT={body:11000,head:6500};                          // triangles of the lighter net
@@ -29,7 +31,7 @@ const glb=name=>new GLTFLoader().parseAsync(read(lucy(name)),'');
 // Today's Lucy in her fur, and the new cat after her, as the check pages set them up.
 const fur=prepareLucyFur(await glb('lucy-fur.glb')),posture=(({rests,stand,sleep})=>({rests,stand,sleep}))(fur.facts);
 const today=createCabinLucy({gltf:await glb('lucy-cabin.glb'),poses:JSON.parse(fs.readFileSync(lucy('lucy-approved.json')))},{random:()=>.5}),dress=dressLucy(today,fur);new Scene().add(today);
-const parts=['body','head'].map(name=>({...readBody(read(mixed(name+'.bin'))),map:null,strands:null})),cat=createGingerLucy(parts);
+const parts=joinCoat(sizeHead(['body','head'].map(name=>({...readBody(read(mixed(name+'.bin'))),map:null,strands:null})))),cat=createGingerLucy(parts);
 const driver=createDriver(today,{skin:dress.skin,shapes:fur.shapes}),motion=createGingerMotion(cat,driver,SIZE);
 let clock=1000;
 const pose=(o,dt=1/30)=>{dress.release();const all={time:clock+=dt,dt,yaw:0,headingControlled:true,facing:1,walkDistance:0,mode:'idle',remaining:60,actionTime:0,...o};animateCabinLucy(today,all);dress.update(all);};
@@ -37,7 +39,7 @@ const settle=()=>{for(let i=0;i<90;i++)pose({});},hold=(mode,t)=>{settle();pose(
 const start=()=>{settle();for(let t=0;t<FEAR.recoil.at;t+=1/60)pose({fright:smooth(0,.22,t)},1/60);return driver();};
 const stride=()=>{settle();for(let i=0;i<60;i++)pose({moving:true,walkDistance:.26*i/30});return driver();};
 settle();motion.update(0);
-const {shapes,...known}=motion.learn({sit:hold('look',6),sleep:hold('sleep',5),dip:hold('stretch',DIP.at),flinch:start(),walk:stride()});
+const {shapes,...known}=motion.learn({sit:hold('look',6),sleep:hold('sleep',5),dip:hold('stretch',DIP.at),deep:hold('stretch',DEEP.at),flinch:start(),walk:stride()});
 
 const arrays={},chunks=[];let size=0;
 const TYPES={i8:Int8Array,u8:Uint8Array,i16:Int16Array,u16:Uint16Array,f32:Float32Array},TOP={i8:127,i16:32767};
@@ -77,5 +79,5 @@ for(const n in shapes)if(shapes[n].tufts)put(`tufts/${n}/shift`,'i16',shapes[n].
 
 const head=Buffer.from(JSON.stringify({facts:{parts:facts,shapes:Object.keys(shapes),known,posture,nose:dress.nose},arrays})),pad=Buffer.alloc((4-(head.length%4))%4,32),long=Buffer.alloc(4);long.writeUInt32LE(head.length+pad.length);
 const plain=Buffer.concat([long,head,pad,...chunks]),tight=zlibSync(plain,{level:9}),nonce=Uint8Array.from(randomBytes(12));
-const out=lucy('lucy-body.bin');fs.writeFileSync(out,Buffer.concat([nonce,cipher(tight,new Uint32Array(nonce.buffer))]));
-console.log(fileURLToPath(out),(fs.statSync(out).size/1e6).toFixed(2),'MB, open',(plain.length/1e6).toFixed(2),'MB');
+const out=process.argv[2]??fileURLToPath(lucy('lucy-body.bin'));fs.writeFileSync(out,Buffer.concat([nonce,cipher(tight,new Uint32Array(nonce.buffer))]));
+console.log(out,(fs.statSync(out).size/1e6).toFixed(2),'MB, open',(plain.length/1e6).toFixed(2),'MB');

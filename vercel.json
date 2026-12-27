@@ -42,6 +42,10 @@
       "destination": "/obs/dist/ship-exterior-cinema.html"
     },
     {
+      "source": "/obs/character-viewer.html",
+      "destination": "/obs/dist/character-viewer.html"
+    },
+    {
       "source": "/obs/ship-exterior-study.html",
       "destination": "/obs/dist/ship-exterior-study.html"
     },

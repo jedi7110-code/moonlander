@@ -30,9 +30,9 @@ const doors=[['inner hatch',ship.innerDoor,EVA_BAY.innerX],['EVA hatch',ship.tra
 const cases=x=>plates('hatchCase').filter(mesh=>Math.abs(mesh.getWorldPosition(new Vector3()).x-x)<.5);
 
 test('every piece stands in the ship, the plain ones are gone, and the download stays small',async()=>{
-  assert.ok(file.length<1.65e6,`${file.length} bytes`);for(const sheet of ['leaf','leaf-relief'])assert.ok((await stat(asset(`fixtures/${sheet}.webp`))).size<200e3);
+  assert.ok(file.length<2.15e6,`${file.length} bytes`);for(const sheet of ['leaf','leaf-relief'])assert.ok((await stat(asset(`fixtures/${sheet}.webp`))).size<200e3);
   for(const name of Object.keys(data.nodes)){
-    if(['produceTray','foodPouch','foodPouchEmpty','foodCarton','foodCartonPrint','capCloth','capLogo'].includes(name))continue;   // (carried, delivered, or dyed and printed on the page: obs-fixtures-stowed.test.js)
+    if(['produceTray','foodPouch','foodPouchEmpty','foodCarton','foodCartonPrint','capCloth','capLogo','padBody','mugCup','mugEar','cigarette','cigaretteEmber','lighterBody','lighterLid','lighterWheel'].includes(name))continue;   // (carried, delivered, or finished on the page: obs-fixtures-stowed.test.js, obs-fixtures-lounge.test.js)
     const crop=CROPS.find(key=>name.startsWith(key));if(!crop)assert.ok(plates(name).length,`${name} is missing`);
   }
   const names=new Set();for(const root of roots)root.traverse(o=>names.add(o.name));

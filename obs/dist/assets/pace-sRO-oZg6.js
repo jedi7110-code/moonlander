@@ -1,0 +1,1 @@
+const e={dayMs:9e5,needDecay:.35,catDecay:.6,autonomousNeedThreshold:65},o=54,s=Object.freeze({speed:.58,period:1.4,stance:.64}),D=s.speed*s.period,c=1.2,t={height:.42,slowFrom:.65,seconds:3},a={height:.4,seconds:3},d={seconds:3,miloHeight:.42,droidHeight:.4};export{o as C,s as D,t as L,D as a,c as b,d as c,e as d,a as e};

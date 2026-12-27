@@ -1,6 +1,7 @@
 import {ExtrudeGeometry,Group,Mesh,Shape} from 'three';
 import {box,cylinder} from './materials.js';
 import {LOUNGE_SEAT,LOUNGE_TABLE} from './layout.js';
+import {fixture,fixtureReady} from './fixtures.js';
 
 function panelGeometry(width,depth,radius,sections){
   const x=width/2,z=depth/2,r=radius,shape=new Shape();
@@ -23,6 +24,13 @@ function panelGeometry(width,depth,radius,sections){
 export function createLoungeTableFrame(titanium,topMaterial){
   const root=new Group();root.name='Lounge table';
   const top=LOUNGE_SEAT.top+.32,underside=top-.08,baseThickness=.028;
+  // (built in studies/fixtures/build/lounge.py; what follows is the plain one)
+  if(fixtureReady('tableTop','tablePost','tableFoot')){
+    for(const [piece,name,y]of [['tableFoot','Table floor mounting plate',0],['tablePost','Table pedestal',(baseThickness+underside)/2],['tableTop','Tabletop',underside]]){
+      const part=fixture(piece,'lounge table');part.name=name;part.position.y=y;root.add(part);
+    }
+    return root;
+  }
   box(root,titanium,0,baseThickness/2,0,.34,baseThickness,.30,.004).name='Table floor mounting plate';
   cylinder(root,titanium,0,(baseThickness+underside)/2,0,.056,underside-baseThickness,.056,24).name='Table pedestal';
   for(const x of[-.12,.12])for(const z of[-.10,.10]){

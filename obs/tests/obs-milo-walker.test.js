@@ -201,8 +201,13 @@ test('a pose swapped within one frame is taken up over a moment; exact quick mot
   while(frames<120){pose(-1.6);const active=blend.apply(dt);fastest=Math.max(fastest,Math.abs(arm.rotation.x-previous)/dt);previous=arm.rotation.x;frames++;if(!active)break;}
   assert.ok(Math.abs(arm.rotation.x+1.6)<1e-6&&frames*dt>=MILO_POSE_BLEND.seconds-.02&&frames*dt<=MILO_POSE_BLEND.longest+.02,`${frames} frames`);
   assert.ok(fastest<MILO_POSE_BLEND.turn.arm,`at most ${fastest.toFixed(1)} rad/s`);
-  // below the limit nothing is changed
-  pose(-1.6+20*dt);assert.equal(blend.apply(dt),false);assert.ok(Math.abs(arm.rotation.x-(-1.6+20*dt))<1e-9);
+  // below the limit nothing is changed: an arm that gathers speed ...
+  let x=-1.6,speed=0;
+  for(let i=0;i<10;i++){speed+=MILO_POSE_BLEND.jolt*.5*dt;x+=speed*dt;pose(x);assert.equal(blend.apply(dt),false,`${speed.toFixed(1)} rad/s`);assert.ok(Math.abs(arm.rotation.x-x)<1e-9);}
+  // ... but not one that is at full speed from one frame to the next: the hand would be 15 cm further on
+  blend.reset();pose(-1.6);blend.apply(dt);pose(-1.6);blend.apply(dt);
+  pose(-1.6+20*dt);assert.equal(blend.apply(dt),true);assert.ok(arm.rotation.x<-1.5);
+  for(let i=0;i<60;i++){pose(-1.6+20*dt);blend.apply(dt);}
   // not looked for where the motion is quick and exact
   pose(-.05);assert.equal(blend.apply(dt,{detect:false}),false);assert.ok(Math.abs(arm.rotation.x+.05)<1e-9);
   // the figure's frame moved while the body stays where it is (onto the bike): nothing to take up ...

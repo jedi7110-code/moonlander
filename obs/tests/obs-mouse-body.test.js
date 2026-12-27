@@ -67,6 +67,19 @@ test('she gathers her paws one by one, sits up with her forepaws off the floor, 
   }
   assert.ok(left<-.4&&right>.35,'two deliberate glances');
 });
+test('sitting up she carries her weight over her hind feet, not ahead of her toes',async()=>{
+  const m=await create(),{geometry:g,skeleton}=m.skin,index=g.index.array,n=g.attributes.position.count,a=new Vector3(),b=new Vector3(),c=new Vector3(),x=new Vector3();
+  const foot=Array.from({length:n},(_,i)=>{let bone=0,most=-1;for(let k=0;k<4;k++){const w=g.attributes.skinWeight.getComponent(i,k);if(w>most){most=w;bone=g.attributes.skinIndex.getComponent(i,k);}}return /^foot/.test(skeleton.bones[bone].name);});
+  for(let t=.6;t<2.6;t+=.25){
+    m.update(survey(t));skeleton.update();let volume=0,moment=0,heel=9,toes=-9;
+    for(let i=0;i<index.length;i+=3){
+      m.skin.getVertexPosition(index[i],a);m.skin.getVertexPosition(index[i+1],b);m.skin.getVertexPosition(index[i+2],c);
+      const v=a.dot(x.crossVectors(b,c));volume+=v;moment+=v*(a.z+b.z+c.z)/4;
+    }
+    for(let i=0;i<n;i++)if(foot[i]&&m.skin.getVertexPosition(i,a).y<.006){heel=Math.min(heel,a.z);toes=Math.max(toes,a.z);}
+    const share=(moment/volume-heel)/(toes-heel);assert.ok(share>.35&&share<.65,`her weight stands at ${share.toFixed(2)} of the foot (0 heel, 1 toes) at ${t}`);
+  }
+});
 test('no joint snaps anywhere in an appearance: in a thirty-second of a frame nothing moves far',async()=>{
   // At sixty frames a second a quick paw and a snapping knee look alike; in steps this fine only a snap is left.
   const m=await create(),sim=new MouseChase({random:()=>.5}),rate=1920;sim.appear(0);const before={},names=['head','chest','paw_L','paw_R','foot_L','foot_R','fore_L','fore_R','shin_L','shin_R','tail6'];let frames=0,ran=0;

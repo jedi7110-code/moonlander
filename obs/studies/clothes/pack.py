@@ -286,6 +286,7 @@ def jacket():
 
 if __name__=='__main__':
     import os
+    sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import cuffs,waist
     # A garment that was not draped anew in WORK stays as it is in the file.
     old={}
     if os.path.exists(OUT):
@@ -295,6 +296,8 @@ if __name__=='__main__':
         if os.path.exists(f'{WORK}/{n}.npz'):head,arrays=globals()[n]();body=b''.join(a.tobytes()+b'\0'*(-a.nbytes%4) for a in arrays)
         elif n in old:head,body=dict(old[n][0]),old[n][1];print(n,'kept')
         else:continue
+        if n=='tee':head,body=waist.take_in(head,body) # (the back, drawn in to the line the user drew)
+        if n!='trousers':head,body=cuffs.even(head,body) # (the hems of the sleeves, crumpled between arm and ribs)
         head['bytes']=len(blob);heads.append(head);blob+=body
     head=json.dumps(heads).encode();head+=b' '*(-len(head)%4);out=b'CLTH'+struct.pack('<I',len(head))+head+blob
     open(OUT,'wb').write(out);print('written',OUT,len(out),'gzipped',len(gzip.compress(out)))

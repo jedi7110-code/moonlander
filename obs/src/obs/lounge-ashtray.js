@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import {LOUNGE_ASHTRAY} from './layout.js';
 import {whiteCeramic} from './cabin-fixtures.js';
+import {fixture} from './fixtures.js';
 
 // A shallow moulded ceramic dish, with three cigarette rests on either side.
 export function createLoungeAshtray(){
   const root=new THREE.Group();root.name='Lounge / ochre ceramic ashtray';
   root.scale.setScalar(LOUNGE_ASHTRAY.scale);
+  const glazed=fixture('tableAshtray','lounge table');
+  if(glazed){root.add(glazed);root.position.set(LOUNGE_ASHTRAY.x,LOUNGE_ASHTRAY.y,LOUNGE_ASHTRAY.z);return root;}
   const ceramic=whiteCeramic.clone();ceramic.name='Lounge / glazed ochre ceramic';
   ceramic.color.setHex(0x80683b);ceramic.roughness=.72;ceramic.clearcoat=.06;
   ceramic.envMapIntensity=.45;ceramic.specularIntensity=.45;

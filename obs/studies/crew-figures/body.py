@@ -147,7 +147,8 @@ def build():
             q = q + r * (move * .45)[:, None]
     # Where arm and trunk, or thigh and trunk, part, the skin lies in one soft fold.
     x, y, z = q.T
-    pit = smoothstep(1.27, 1.33, y) * smoothstep(1.46, 1.39, y) * smoothstep(.115, .140, abs(x)) * smoothstep(.215, .190, abs(x))
+    # (on the arm only round the armpit itself: lower down this would thin it, and the biceps under it would stand out like a ball)
+    pit = np.where(region > .5, smoothstep(1.335, 1.385, y), smoothstep(1.27, 1.33, y)) * smoothstep(1.46, 1.39, y) * smoothstep(.115, .140, abs(x)) * smoothstep(.215, .190, abs(x))
     groin = smoothstep(.050, .015, abs(x)) * smoothstep(.80, .85, y) * smoothstep(1.02, .96, y)
     q = relax(q, f, np.maximum(pit * .5, groin * .6), 26)
     q = collar(q, f, region)
@@ -179,7 +180,7 @@ def collar(q, f, region):
 def fingers(d, q, f, side, region):
     """Knuckles, tendons and finger ends on the kept hands, a millimetre at most, and where each point
     lies on its finger: how far along (0 at the knuckle, 1 at the tip), how far round to the back of
-    the finger (1) or its pad (-1), and how far to one side. The nails and creases are drawn from that."""
+    the finger (1) or its pad (-1), and how far to one side. (The nails and creases are drawn from nails(), which goes by the real joints.)"""
     digit = np.zeros((len(q), 4))
     n = normals(q, f)
     out = np.zeros(len(q))
@@ -232,6 +233,54 @@ def fingers(d, q, f, side, region):
     return q + n * np.clip(out, -.0018, .0022)[:, None], digit
 
 
+# Knuckle, middle joint, end joint and tip of each finger, little finger first, and root, knuckle, end joint and tip of
+# the thumb, on the right hand as the cabin has it: x to the thumb, -y along the fingers, z to the back of the hand
+# (HAND_JOINTS in src/obs/held-hand.js).
+HAND_JOINTS = np.array([
+    [[-.0400, -.0900, .0070], [-.0468, -.1275, .0000], [-.0503, -.1420, -.0070], [-.0530, -.1560, -.0110]],
+    [[-.0230, -.0940, .0090], [-.0257, -.1400, .0090], [-.0279, -.1620, .0015], [-.0287, -.1830, -.0030]],
+    [[-.0075, -.0955, .0085], [-.0053, -.1435, .0088], [-.0038, -.1690, .0045], [-.0040, -.1940, -.0003]],
+    [[.0105, -.0940, .0070], [.0183, -.1405, -.0015], [.0228, -.1640, -.0085], [.0250, -.1870, -.0115]],
+    [[.0180, -.0420, -.0100], [.0385, -.0800, -.0210], [.0465, -.1090, -.0300], [.0492, -.1340, -.0350]]])
+
+
+def nails(d, p, side, region):
+    """Where each point lies on its finger, for the nails and creases to be drawn from: how far along (middle joint
+    .5, end joint .8, tip 1), how far round to the back (1) or the pad (-1), and how far to the side of the middle
+    line, 1 being the edge of the finger's end. The last is a plain distance, so that a nail keeps its shape across
+    the facets."""
+    digit = np.zeros((len(p), 4))
+    ids = [i for i, b in enumerate(d['bones']) if re.search('finger|thumb', b)]
+    w = np.where(np.isin(d['skinIndex'], ids), d['skinWeight'], 0).sum(1)
+    for s in (-1, 1):
+        k = np.flatnonzero((w > .45) & (region > .9) & (side == s))
+        at = (p[k] - [s * .207, .934, 0]) * [-s, 1, 1]
+        found = []
+        for i, line in enumerate(HAND_JOINTS):
+            a, way = line[:-1], np.diff(line, axis=0)
+            size = np.linalg.norm(way, axis=1)
+            axis = way / size[:, None]
+            t = np.stack([(at - a[j]) @ axis[j] / size[j] for j in range(3)], 1)
+            on = np.stack([a[j] + np.clip(t[:, j], 0, 1)[:, None] * way[j] for j in range(3)], 1)
+            far = np.linalg.norm(at[:, None] - on, axis=2)
+            near = far.argmin(1)
+            r = at - on[np.arange(len(at)), near]
+            back = np.array([.78, .30, .55]) if i == 4 else np.array([0, 0, 1.])
+            back = unit(back - axis[2] * (back @ axis[2]))
+            across = np.cross(axis[2], back)
+            aside = (at - a[2]) @ across
+            along = np.clip(t, 0, 1) @ [.5, .3, .2]
+            up = r @ back / np.maximum(np.hypot(r @ back, r @ across), 1e-5)
+            found.append((far.min(1), along, up, aside))
+        nearest = np.argmin([v[0] for v in found], 0)
+        for i, (_, along, up, aside) in enumerate(found):
+            own = nearest == i
+            end = own & (along > .86) & (along < .96)
+            width = np.abs(aside[end]).max()
+            digit[k[own]] = np.stack([along, up, np.clip(aside / width, -2, 2), np.full(len(k), i == 4)], 1)[own]
+    return digit
+
+
 def lean(q, f, region):
     """Curtis is the slighter of the two: a few millimetres less muscle everywhere but on the bones."""
     n = normals(q, f)
@@ -244,11 +293,43 @@ def lean(q, f, region):
 
 
 
+# Where the forearm's turn sets in below the elbow, where it is in full swing, how much of it the skin has there and
+# how fast it grows (per metre): from there to the wrist it runs evenly.
+TURN = dict(top=1.135, even=1.036, share=.325, slope=5.3)
+
+
+def turning(y):
+    """The share of the hand's turn that the skin of the forearm takes at a height, coming in gently."""
+    span = TURN['top'] - TURN['even']
+    u = np.clip((TURN['top'] - y) / span, 0, 1)
+    return TURN['share'] * (3 * u ** 2 - 2 * u ** 3) + TURN['slope'] * span * (u ** 3 - u ** 2)
+
+
+def ease_turn(d, y, region, side):
+    """Hang the upper forearm between elbow and turning joints by that share. Set in within two centimetres, the turn
+    folds the skin over into a step, and the arm looks bent in its middle."""
+    new = smoothstep(TURN['even'] - .006, TURN['even'] + .014, y) * smoothstep(.90, .95, region) * (y < 1.16)
+    share = turning(y)
+    for s, letter in ((-1, 'L_'), (1, 'R_')):
+        elbow, fore1, fore2 = (d['bones'].index(letter + b) for b in ('elbow', 'fore1', 'fore2'))
+        for i in np.flatnonzero((new > 0) & (side == s)):
+            w = np.zeros(len(d['bones']))
+            np.add.at(w, d['skinIndex'][i], d['skinWeight'][i])
+            below = [k for k, b in enumerate(d['bones']) if re.match(letter + r'(elbow|fore\d|wrist\d)$', b)]
+            held, t = w[below].sum(), share[i]
+            w[below] *= 1 - new[i]
+            first, second = (t / .25, 0) if t <= .25 else (2 - t / .25, t / .25 - 1)
+            for k, v in ((elbow, 1 - first - second), (fore1, first), (fore2, second)):
+                w[k] += held * new[i] * v
+            top = np.argsort(-w)[:4]
+            d['skinIndex'][i], d['skinWeight'][i] = top, w[top] / w[top].sum()
+
+
 def write(path):
     """The file the cabin loads: the body in its bind pose."""
     d, q, f, side, region, digit = build()
     # Round the elbow (milo-elbow.js: heights 1.095 to 1.275) the skin goes with the arm alone, wherever on it a
-    # point came from: neither the forearm's turning part nor the chest has a share there.
+    # point came from: the chest has no share there, and the forearm's turning part only what ease_turn gives it.
     y = q[:, 1]
     named = lambda pattern: np.isin(d['skinIndex'], [i for i, b in enumerate(d['bones']) if re.search(pattern, b)])
     for pattern, bone, share in ((r'_(fore|wrist)\d', 'elbow', smoothstep(1.080, 1.094, y) * (region > .5)), (r'^(body|chest)$', 'arm', smoothstep(1.288, 1.276, y) * (region > .95))):
@@ -264,12 +345,14 @@ def write(path):
                     given[k], j[k] = w[k], to
                 w[:] = w - given
                 w[k] += given.sum()
+    ease_turn(d, y, region, side)
     turn = Hang(d, side)
     n = normals(q, f)
     m = np.zeros((len(q), 3, 3))
     m[:, 0, 0], m[:, 0, 2], m[:, 2, 0], m[:, 2, 2], m[:, 1, 1] = turn.a, turn.b, turn.c, turn.d, turn.sy
     bound = unit(np.linalg.solve(m, n[..., None])[..., 0])
     p = turn.bind(q)
+    digit = nails(d, p, side, region)
     slight = turn.bind(q + lean(q, f, region)) - p
     # Blood under the thin skin of knuckles, elbows and finger ends; the palm is another colour again.
     hand = (region > .9) * smoothstep(WRIST + .02, WRIST - .03, q[:, 1])
@@ -283,7 +366,7 @@ def write(path):
     flat = lambda a, k: [round(float(v), k) + 0. for v in np.asarray(a).ravel()]
     out = dict(source='studies/crew-figures/body.py', bones=bones, positions=flat(p, 5), normals=flat(bound, 3), uvs=flat(d['uv'], 4), indices=[int(v) for v in f.ravel()],
                joints=[int(v) for v in d['skinIndex'].ravel()], weights=flat(d['skinWeight'], 4), armRegions=flat(region, 3),
-               lean=[int(v) for v in np.round(slight * 1e5).ravel()], digits=flat(digit[:, :3], 2), tones=flat(np.stack([red, palm, digit[:, 3]], 1), 2),
+               lean=[int(v) for v in np.round(slight * 1e5).ravel()], digits=flat(digit[:, :3], 4), tones=flat(np.stack([red, palm, digit[:, 3]], 1), 2),
                tattooUvs=flat(d['tattooUv'], 4), tattooMasks=flat(d['tattooMask'], 3), bruiseUvs=flat(d['bruiseUv'], 3), bruiseMasks=flat(d['bruiseMask'], 3))
     json.dump(out, open(path, 'w'), separators=(',', ':'))
     print('>> body', len(p), 'points', os.path.getsize(path), 'bytes')

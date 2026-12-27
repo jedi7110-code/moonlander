@@ -29,11 +29,6 @@
 .key:disabled{opacity:1;color:#8c8674}
 #observation :is(.key,.need,.close):focus-visible{outline:2px solid #fff;outline-offset:1px;border-radius:4px;box-shadow:0 0 0 4px #1b1a15;z-index:2}
 
-/* The section board. */
-.panel-map{width:calc(240*var(--u));height:calc(102*var(--u));padding:3px}
-.panel-map svg{display:block;width:100%;height:100%;stroke-width:initial}
-.map-fault{display:none}.fault .map-fault{display:initial}
-.panel-map [data-lamp]>:first-child{opacity:0}.panel-map .selected>:first-child{opacity:.35}
 .panel-views{position:relative;width:calc(168*var(--u));height:calc(102*var(--u));display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .character-camera{display:flex;min-width:0}
 .character-view-controls{position:absolute;left:0;bottom:calc(100% + 24*var(--u));width:max-content;z-index:8;box-shadow:0 0 0 1px #0008,0 6px 16px #000a}
@@ -82,19 +77,18 @@ html[lang=en] .window{font-size:max(11px,calc(13*var(--u)))}
   .control-panel::after{display:none}
   /* The break between the rows. */
   .control-panel::before{position:static;order:2;flex:0 0 100%;height:0;background:none}
-  .control-panel>*{order:3}.panel-map,.panel-views,.panel-needs{order:1}
-  .control-panel>:is(.panel-map,.panel-needs,.panel-system){flex:1}.panel-map{max-width:340px}.panel-needs{justify-content:space-around}
+  .control-panel>*{order:3}.panel-views,.panel-needs{order:1}
+  .control-panel>:is(.panel-needs,.panel-system){flex:1}.panel-needs{justify-content:space-around}
 }
-/* Phones: the time and lamps, the board with its keys, the meters, then the other keys. */
+/* Phones: the time and lamps, the camera keys in one row, the meters, then the other keys. */
 @media(max-width:760px){
   #observation{--u:.8px;--type:12px}
   .control-panel::before{display:none}
-  .control-panel{display:grid;grid-template:"clock clock windows" auto "map views views" auto "needs needs needs" auto "calls system system" auto/minmax(0,4fr) minmax(0,1.8fr) minmax(0,3.2fr);gap:8px;padding:10px max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .control-panel{display:grid;grid-template:"clock clock windows" auto "views views views" auto "needs needs needs" auto "calls system system" auto/minmax(0,4fr) minmax(0,1.8fr) minmax(0,3.2fr);gap:8px;padding:10px max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
   .panel-clock{grid-area:clock;display:flex;align-items:center;gap:8px}.air{margin:0;gap:4px}.air .plate{padding-inline:4px;font-size:10.5px}
   .drums b{width:22px;height:26px;font-size:18px;line-height:26px;box-shadow:inset 0 0 0 1.5px #12130f,0 1px #fff9}
   .panel-windows{grid-area:windows;width:auto;height:26px;padding:3px;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .panel-map{grid-area:map;width:auto;max-width:none;height:86px}
-  .panel-views{grid-area:views;width:auto;height:86px}
+  .panel-views{grid-area:views;width:auto;height:auto;grid-template-columns:repeat(4,minmax(0,1fr))}
   .key{height:38px}
   .panel-needs{grid-area:needs;gap:3px}.need{flex:1;width:auto}.need .well{width:min(100%,36px);height:52px;margin-bottom:3px}
   .panel-calls{grid-area:calls;width:auto;height:86px}
@@ -109,7 +103,7 @@ html[lang=en] .window{font-size:max(11px,calc(13*var(--u)))}
   #observation{--u:.68px;--type:11px}
   .control-panel{display:flex;flex-wrap:nowrap;height:auto;padding-block:8px calc(8px + env(safe-area-inset-bottom));gap:6px}
   .control-panel>*{order:0}
-  .panel-map,.air{display:none}
+  .air{display:none}
   .control-panel::before,.control-panel::after{display:none}
   .key{height:32px}
   .panel-views,.panel-calls,.panel-windows,.control-panel>.panel-system{height:74px}

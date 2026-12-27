@@ -9,7 +9,9 @@ const surfaces=new WeakMap();
 // Grip variants must start from neutral skin, not a previous frame's crease.
 // Their own forearm/finger fitting can then be deformed independently.
 export function cloneMiloSkinGeometry(skin){
-  const geometry=skin.geometry.clone(),surface=surfaces.get(skin.geometry);
+  // (the shapes of the resting hands are one and the same for all of them)
+  const source=skin.geometry,shapes=source.morphAttributes;source.morphAttributes={};
+  const geometry=source.clone(),surface=surfaces.get(source);geometry.morphAttributes=source.morphAttributes=shapes;
   if(surface){
     for(const {i,z}of surface.crease)geometry.attributes.position.setZ(i,z);
     for(const i of surface.normalVertices)for(let k=0;k<3;k++)geometry.attributes.normal.array[i*3+k]=surface.normals[i*3+k];
@@ -21,7 +23,6 @@ function surfaceState(geometry,rigs){
   if(surfaces.has(geometry))return surfaces.get(geometry);
   const {position,armRegion}=geometry.attributes,crease=[],normalVertices=[],normalMask=new Uint8Array(position.count);
   for(let i=0;i<position.count;i++){
-    // (below 1.084 the forearm's twist sets in, which these plain normals know nothing of)
     const y=position.getY(i);if(armRegion.getX(i)<.95)continue;
     if(y>=1.087&&y<=1.30){normalVertices.push(i);normalMask[i]=1;}
     if(y<=1.095||y>=1.275)continue;
@@ -31,7 +32,20 @@ function surfaceState(geometry,rigs){
   const triangles=[],indices=geometry.index.array;
   for(let i=0;i<indices.length;i+=3)if(normalMask[indices[i]]||normalMask[indices[i+1]]||normalMask[indices[i+2]])triangles.push(indices[i],indices[i+1],indices[i+2]);
   const state={crease,normalVertices,normalMask,triangles,normals:geometry.attributes.normal.array.slice(),sums:new Float32Array(position.count*3)};
+  sumNormals(state,position.array);state.plain=state.sums.slice();
   surfaces.set(geometry,state);return state;
+}
+// The plain normals of the skin as it lies in the bind pose.
+function sumNormals({sums,normalMask,normalVertices,triangles},p){
+  for(const i of normalVertices){sums[i*3]=0;sums[i*3+1]=0;sums[i*3+2]=0;}
+  for(let t=0;t<triangles.length;t+=3){
+    const a=triangles[t],b=triangles[t+1],c=triangles[t+2],aa=a*3,bb=b*3,cc=c*3;
+    const ux=p[cc]-p[bb],uy=p[cc+1]-p[bb+1],uz=p[cc+2]-p[bb+2];
+    const vx=p[aa]-p[bb],vy=p[aa+1]-p[bb+1],vz=p[aa+2]-p[bb+2];
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+    for(const i of [a,b,c])if(normalMask[i]){sums[i*3]+=nx;sums[i*3+1]+=ny;sums[i*3+2]+=nz;}
+  }
+  for(const i of normalVertices){const k=i*3,length=Math.hypot(sums[k],sums[k+1],sums[k+2])||1;sums[k]/=length;sums[k+1]/=length;sums[k+2]/=length;}
 }
 
 function updateSurface(geometry,rigs){
@@ -45,19 +59,11 @@ function updateSurface(geometry,rigs){
   }
   // Only elbow normals change. Do not recompute the whole body every frame or
   // overwrite the wrist normals fitted for a cup, tablet or ladder grip.
-  const p=position.array,{sums,normalMask,normalVertices,triangles}=state;
-  for(const i of normalVertices){sums[i*3]=0;sums[i*3+1]=0;sums[i*3+2]=0;}
-  for(let t=0;t<triangles.length;t+=3){
-    const a=triangles[t],b=triangles[t+1],c=triangles[t+2],aa=a*3,bb=b*3,cc=c*3;
-    const ux=p[cc]-p[bb],uy=p[cc+1]-p[bb+1],uz=p[cc+2]-p[bb+2];
-    const vx=p[aa]-p[bb],vy=p[aa+1]-p[bb+1],vz=p[aa+2]-p[bb+2];
-    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
-    for(const i of [a,b,c])if(normalMask[i]){sums[i*3]+=nx;sums[i*3+1]+=ny;sums[i*3+2]+=nz;}
-  }
-  const straight=rigs.every(r=>r.bend<1e-6);
-  for(const i of normalVertices){
-    const k=i*3,length=Math.hypot(sums[k],sums[k+1],sums[k+2])||1;
-    normal.setXYZ(i,...(straight?[state.normals[k],state.normals[k+1],state.normals[k+2]]:[sums[k]/length,sums[k+1]/length,sums[k+2]/length]));
+  // The crease only tilts the skin's own normals: those know of the forearm's turn, plain ones do not.
+  sumNormals(state,position.array);const {sums,plain,normals}=state;
+  for(const i of state.normalVertices){
+    const k=i*3,x=normals[k]+sums[k]-plain[k],y=normals[k+1]+sums[k+1]-plain[k+1],z=normals[k+2]+sums[k+2]-plain[k+2],length=Math.hypot(x,y,z)||1;
+    normal.setXYZ(i,x/length,y/length,z/length);
   }
   position.needsUpdate=true;normal.needsUpdate=true;
   state.key=key;state.positionVersion=position.version;state.normalVersion=normal.version;
@@ -76,7 +82,8 @@ export function attachMiloElbow(root){
     support.position.copy(rig.elbow.position);rig.arm.add(support);
     const centre=new Matrix4().makeTranslation(-rig.side*BIND_ARM_X,-1.178,-ELBOW_CENTRE_Z);
     inverses[lower]=centre.clone();const middle=bones.length;bones.push(support);inverses.push(centre);
-    return{...rig,upper,lower,middle,support,elbowZ,handZ};
+    const turning=new Set(rig.forearm.map(({name})=>bones.findIndex(b=>b.name===`Milo skin ${prefix}_${name}`)));
+    return{...rig,upper,lower,middle,support,turning,elbowZ,handZ};
   });
   const {position,skinIndex,skinWeight,armRegion}=geometry.attributes,smooth=MathUtils.smoothstep;
   let changed=0;
@@ -90,8 +97,13 @@ export function attachMiloElbow(root){
     const replacement=[[rig.upper,(1-middle)*(1-f)],[rig.middle,middle],[rig.lower,(1-middle)*f]];
     const blend=smooth(y,1.095,1.12)*(1-smooth(y,1.245,1.275));
     const weights=new Map();
-    for(let k=0;k<4;k++){const id=skinIndex.array[i*4+k];weights.set(id,(weights.get(id)??0)+skinWeight.array[i*4+k]*(1-blend));}
-    for(const [id,weight]of replacement)weights.set(id,(weights.get(id)??0)+weight*blend);
+    // (what turns with the forearm goes on doing so, by the share it was drawn with)
+    let turning=0;
+    for(let k=0;k<4;k++){
+      const id=skinIndex.array[i*4+k],weight=skinWeight.array[i*4+k],turns=rig.turning.has(id);if(turns)turning+=weight;
+      weights.set(id,(weights.get(id)??0)+weight*(turns?1:1-blend));
+    }
+    for(const [id,weight]of replacement)weights.set(id,(weights.get(id)??0)+weight*blend*(1-turning));
     const sorted=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4),sum=sorted.reduce((s,p)=>s+p[1],0);
     for(let k=0;k<4;k++){skinIndex.array[i*4+k]=sorted[k]?.[0]??0;skinWeight.array[i*4+k]=(sorted[k]?.[1]??0)/sum;}
     changed++;

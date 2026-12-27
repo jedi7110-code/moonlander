@@ -6,7 +6,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {loadCabinLucy,createCabinLucy,animateCabinLucy} from './lucy-cabin.js';
 import {loadLucyFur,dressLucy} from './lucy-fur.js';
 import {loadGingerLucy,createGingerLucy} from './lucy-ginger-body.js';
-import {createDriver,createGingerMotion,BOW,REACH,DIP,FEAR} from './lucy-ginger-motion.js';
+import {createDriver,createGingerMotion,BOW,REACH,DEEP,DIP,FEAR} from './lucy-ginger-motion.js';
 import {smooth} from './lucy-ginger-shapes.js';
 import {createLucyRunRig} from './lucy-run-rig.js';
 import {RUN_SPEED} from './lucy-run-motion.js';
@@ -19,6 +19,8 @@ import gingerBody from '../../studies/lucy/local/ginger/lucy-ginger.bin?url';
 import gingerCoat from '../../studies/lucy/local/ginger/lucy-ginger-coat.webp?url';
 import domesticBody from '../../studies/lucy/local/domestic/lucy-domestic.bin?url';
 import domesticCoat from '../../studies/lucy/local/domestic/lucy-domestic-coat.webp?url';
+import {sizeHead} from '../../studies/lucy-ginger/head-size.mjs';
+import {joinCoat} from '../../studies/lucy-ginger/join-coat.mjs';
 import mixedBody from '../../studies/lucy/local/mixed/lucy-mixed-body.bin?url';
 import mixedBodyCoat from '../../studies/lucy/local/mixed/lucy-mixed-body-coat.webp?url';
 import mixedHead from '../../studies/lucy/local/mixed/lucy-mixed-head.bin?url';
@@ -88,7 +90,7 @@ try{
   const anisotropy=renderer.capabilities.getMaxAnisotropy();
   const [one,fur,...assets]=await Promise.all([loadCabinLucy({deferGroomCache:true}),loadLucyFur({anisotropy}),...TRIALS.map(parts=>Promise.all(parts.map(([body,coat])=>loadGingerLucy({body,coat,anisotropy}))))]);
   const today=createCabinLucy(one,{random:()=>.5});today.traverse(m=>{if(m.isMesh)m.material.clippingPlanes=[];});
-  const dress=dressLucy(today,fur),trials=assets.map(parts=>createGingerLucy(parts));
+  const dress=dressLucy(today,fur),trials=assets.map(parts=>createGingerLucy(parts.length>1?joinCoat(sizeHead(parts)):parts));
   const gallop=createLucyRunRig(today);
   // What the cabin would pass at second t of each action, `end` seconds before it is over. One that comes in
   // rounds starts again by itself; `leave` tells how long she needs to be back on her feet.
@@ -169,7 +171,7 @@ try{
   const posed=(mode,t,fright=0)=>{dress.release();const o={mode,actionTime:t,remaining:60,fright};animateCabinLucy(today,{time:clock+=1/60,dt:fright?1/60:1e-4,yaw:0,headingControlled:true,facing:1,walkDistance:distance,...o});dress.update(o);return driver();};
   const start=()=>{let out;for(let t=1/60;t<=FEAR.recoil.at;t+=1/60)out=posed('idle',0,smooth(0,.22,t));return out;};
   const began=performance.now();const stride=()=>{for(let i=0;i<60;i++){dress.release();const o={mode:'idle',moving:true,actionTime:i/30,remaining:60};animateCabinLucy(today,{time:clock+=1/30,dt:1/30,yaw:0,headingControlled:true,facing:1,walkDistance:WALK*i/30,...o});dress.update(o);}return driver();};
-  motion.learn({sit:posed('look',6),sleep:posed('sleep',5),dip:posed('stretch',DIP.at),flinch:start(),walk:stride()});const learnt=performance.now()-began;
+  motion.learn({sit:posed('look',6),sleep:posed('sleep',5),dip:posed('stretch',DIP.at),deep:posed('stretch',DEEP.at),flinch:start(),walk:stride()});const learnt=performance.now()-began;
   for(let i=0;i<30;i++)stand(1/30);
   place();look();
   layered.push(n=>dress.setLayers(n??20),...trials.map(t=>n=>t.setLayers(n??24)));layers();

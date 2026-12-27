@@ -10,7 +10,7 @@ from scan import MID, FILE
 from sculpting import smoothstep, lerp, fbm, noise, unit
 from surface import Surface, blur, dilate, raster
 from hair import scalp, goatee
-from face import front
+from face import front, line, SLITS
 
 HERE = os.path.dirname(FILE)
 lin = lambda c: np.where(np.asarray(c, float) <= .04045, np.asarray(c, float) / 12.92, ((np.asarray(c, float) + .055) / 1.055) ** 2.4)
@@ -24,7 +24,7 @@ TONE = {
 }
 # Brow line on the finished face: distance from the middle, height, half thickness.
 BROWS = {
-    'milo': [(.20, 1.850, .050), (.36, 1.885, .078), (.60, 1.930, .080), (.82, 1.940, .062), (1.02, 1.900, .034), (1.13, 1.855, .012)],
+    'milo': [(.27, 1.932, .044), (.40, 1.948, .058), (.60, 1.975, .060), (.86, 2.000, .046), (1.05, 1.963, .027), (1.16, 1.915, .010)],
     'curtis': [(.24, 1.930, .046), (.40, 1.975, .068), (.62, 2.035, .066), (.84, 2.045, .050), (1.04, 1.975, .028), (1.14, 1.920, .010)],
 }
 
@@ -72,6 +72,12 @@ def paint(head, out, size=2048):
     if who == 'curtis':
         full = smoothstep(.685, .625, ry + .04 * smoothstep(.0, .05, .06 - ru) + .55 * ru ** 2) * smoothstep(.185, .25, ry - .42 * ru ** 2) * smoothstep(.46, .36, ru)
         vermilion = np.maximum(vermilion, full * box)
+    if who == 'milo':                                  # it narrows to nothing at the corners, the same on both sides
+        a, b = SLITS['mouth'][0][0], SLITS['mouth'][-1][0]
+        t = np.clip(np.abs(rx - (a + b) / 2) / ((b - a) / 2 + .015), 0, 1)
+        off = ry - line(SLITS['mouth'], np.clip(rx, a, b))
+        room = np.where(off > 0, .215, .235) * (1 - t ** 2.2) ** .8
+        vermilion = vermilion * smoothstep(-.012, .035, room - np.abs(off))
     vermilion = blur(vermilion.astype(np.float32), 3)
     brow = brow_mask(who, u, y, z)
     # ---------------------------------------------------------------- colour
@@ -194,7 +200,7 @@ def brow_mask(who, u, y, z):
     q = np.array(BROWS[who])
     mid = np.interp(u, q[:, 0], q[:, 1])
     half = np.interp(u, q[:, 0], q[:, 2], left=.0, right=.0)
-    return (np.clip(1.25 - np.abs(y - mid) / np.maximum(half, 1e-3), 0, 1) * (z > 1.0) * smoothstep(q[0, 0] - .02, q[0, 0] + .06, u)).astype(np.float32)
+    return (np.clip(1.25 - np.abs(y - mid) / np.maximum(half, 1e-3), 0, 1) * (half > 0) * (z > 1.0) * smoothstep(q[0, 0] - .02, q[0, 0] + .06, u)).astype(np.float32)
 
 
 def brow_hairs(who, sf):

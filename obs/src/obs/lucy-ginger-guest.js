@@ -6,9 +6,11 @@ import {animateCabinLucy} from './lucy-cabin.js';
 import {loadLucyFur,furLayers} from './lucy-fur.js';
 import {SIZE,LIGHT,BOUNCE,TONE,stairsAhead,alarmOf,sillOf} from './lucy-ginger.js';
 import {loadGingerLucy,createGingerLucy} from './lucy-ginger-body.js';
-import {createDriver,createGingerMotion,DIP,FEAR} from './lucy-ginger-motion.js';
+import {createDriver,createGingerMotion,DEEP,DIP,FEAR} from './lucy-ginger-motion.js';
 import {smooth} from './lucy-ginger-shapes.js';
 import {CABIN_FLOOR_Y,CAT_PORT,FLOORS} from './layout.js';
+import {sizeHead} from '../../studies/lucy-ginger/head-size.mjs';
+import {joinCoat} from '../../studies/lucy-ginger/join-coat.mjs';
 import mixedBody from '../../studies/lucy/local/mixed/lucy-mixed-body.bin?url';
 import mixedBodyCoat from '../../studies/lucy/local/mixed/lucy-mixed-body-coat.webp?url';
 import mixedHead from '../../studies/lucy/local/mixed/lucy-mixed-head.bin?url';
@@ -25,7 +27,7 @@ export const SPOTS={
 export async function moveIn(view,sim,{light=LIGHT,bounce=BOUNCE,tone=TONE}={}){
   const [parts,fur]=await Promise.all([Promise.all([[mixedBody,mixedBodyCoat],[mixedHead,mixedHeadCoat]].map(([body,coat])=>loadGingerLucy({body,coat,anisotropy:view.renderer.capabilities.getMaxAnisotropy()}))),loadLucyFur()]);
   const today=view.cat,dress=view.catDress,wear=dress.update.bind(dress),planes=dress.skin.material.clippingPlanes;
-  const cat=createGingerLucy(parts,{light,bounce,tone,planes});cat.root.scale.setScalar(SIZE);cat.root.name='Trial Lucy';
+  const cat=createGingerLucy(joinCoat(sizeHead(parts)),{light,bounce,tone,planes});cat.root.scale.setScalar(SIZE);cat.root.name='Trial Lucy';
   const motion=createGingerMotion(cat,createDriver(today,{skin:dress.skin,shapes:fur.shapes}),SIZE);
   let clock=1000,shown=true,staged=null;
   const pose=(o,dt=1/30)=>{dress.release();const all={time:clock+=dt,dt,yaw:0,headingControlled:true,facing:1,walkDistance:0,mode:'idle',remaining:60,actionTime:0,...o};animateCabinLucy(today,all);wear(all);return all;};
@@ -33,7 +35,7 @@ export async function moveIn(view,sim,{light=LIGHT,bounce=BOUNCE,tone=TONE}={}){
   const driver=createDriver(today,{skin:dress.skin,shapes:fur.shapes}),hold=(mode,t)=>{pose({mode,actionTime:t});return driver();};
   const start=()=>{for(let i=0;i<30;i++)pose({});for(let t=0;t<FEAR.recoil.at;t+=1/60)pose({fright:smooth(0,.22,t)},1/60);return driver();};
   const stride=()=>{for(let i=0;i<60;i++)pose({moving:true,walkDistance:.26*i/30});return driver();};
-  for(let i=0;i<90;i++)pose({});motion.update(0);motion.learn({sit:hold('look',6),sleep:hold('sleep',5),dip:hold('stretch',DIP.at),flinch:start(),walk:stride()});for(let i=0;i<90;i++){pose({});motion.update(1/30);}
+  for(let i=0;i<90;i++)pose({});motion.update(0);motion.learn({sit:hold('look',6),sleep:hold('sleep',5),dip:hold('stretch',DIP.at),deep:hold('stretch',DEEP.at),flinch:start(),walk:stride()});for(let i=0;i<90;i++){pose({});motion.update(1/30);}
   view.scene.add(cat.root);for(const lamps of [view.startupLighting,view.emergencyLighting])lamps?.addRoots([cat.root]);             // the ship's lamps and its alarm, as for whatever joins later
   const show=on=>{shown=on;for(const m of [dress.skin,dress.fur,dress.head])m.visible=!on;cat.root.visible=on;};
   // A stand-in for a while: set down somewhere, doing one thing.

@@ -1,83 +1,49 @@
-import {MathUtils,Vector3,Matrix4} from 'three';
-import {setMealHandFit} from './cup-hand-fit.js';
+import {MathUtils,Matrix4,Quaternion,Vector3} from 'three';
+import {setHeldHandFit} from './cup-hand-fit.js';
+import {RESTING_HAND,mixHand,poseHeldHand} from './held-hand.js';
 
-export function poseSmokingLighterGrip(rig,weight,strike=0){
-  for(const finger of rig.fingers){finger.rotation.set(.60*weight,0,0);finger.userData.links[0].rotation.set(.90*weight,0,0);finger.userData.links[1].rotation.set(.25*weight,0,0);}
-  rig.thumb.rotation.set(.05*weight,-.22*weight,0);
-  rig.thumb.userData.ip.rotation.set((.16+.16*strike)*weight,0,0);
+// How he holds the cigarette, each fitted to the skin so that paper and fingers just touch. at: the place on the paper
+// CIGARETTE.heldAt from its filter end, in the hand's own frame; tilt: how far the lit end leans from the back of the
+// hand toward the fingertips.
+export const CIGARETTE_HOLDS=Object.freeze({
+  // between index and middle finger, both nearly straight: carried level in front of him
+  carried:{at:[.0079,-.1582,-.0204],tilt:.6,fingers:[[.62,.95,.45],[.55,.85,.4],[.14,.0103,.4,.18],[.1413,-.0472,.34,.16]].map(open),thumb:[[.12,.12,0],[.18],[.25]]},
+  // and at the lips, where it has tipped back between the same fingers so that the wrist can stay straight
+  lips:{at:[.0096,-.1574,-.0215],tilt:-.12,fingers:[[.62,.95,.45],[.55,.85,.4],[.14,.0375,.4,.18],[.1798,-.0107,.34,.16]].map(open),thumb:[[.12,.12,0],[.18],[.25]]},
+  // the same two fingers bent over the bowl, the thumb under the filter to flick it
+  flick:{at:[.0066,-.1370,-.0436],tilt:1.85,fingers:[[.85,1,.48],[.75,.9,.42],[.5,.0457,.68,.22],[.5221,.0007,.62,.2]].map(open),thumb:[[.2883,-.3715,-.0019],[.1501],[.4546]]},
+  // turned down and pinched by thumb, index and middle finger, to put it out
+  pinch:{at:[.004,-.1118,-.0687],tilt:2.67,fingers:[[.95,0,1,.5],[.85,0,.9,.45],[.8865,.1014,.7754,.013],[.7375,-.0485,.7687,.0623]],thumb:[[.4239,.429,-.0003],[.3828],[-.0191]]},
+});
+function open(f){return f.length===3?[f[0],0,f[1],f[2]]:f;}
+const mixHold=(a,b,t)=>({...mixHand(a,b,t),at:a.at.map((n,i)=>MathUtils.lerp(n,b.at[i],t)),tilt:MathUtils.lerp(a.tilt,b.tilt,t)});
+
+// lips: how far the hand has gone to the mouth, over: how far the hand has gone to the ashtray, pinch: from flicking to putting it out, flick: the thumb's stroke, -1 to 1.
+const holdAt=({lips=0,over=0,pinch=0})=>{
+  const {carried,lips:puff,flick:bent,pinch:pinched}=CIGARETTE_HOLDS,hold=mixHold(mixHold(carried,puff,lips),mixHold(bent,pinched,pinch),over);
+  return{hold,at:new Vector3(...hold.at),turn:new Quaternion().setFromAxisAngle(new Vector3(1,0,0),hold.tilt)};
+};
+// Where the cigarette lies in the hand for that, without moving a finger.
+export const cigaretteIn=options=>{const {at,turn}=holdAt(options);return{at,turn};};
+export function holdCigarette(rig,{pinch=0,over=0,flick=0,reach=1,...rest}){
+  const {hold,at,turn}=holdAt({pinch,over,...rest}),stroke=flick*over*(1-pinch);
+  hold.thumb[1][0]-=.10*stroke;hold.thumb[2][0]+=.26*stroke;
+  poseHeldHand(rig,mixHand(RESTING_HAND,hold,reach));
+  return{at,turn};
 }
 
-// The general meal fit assigns the entire thumb to its base joint. Preserve
-// the imported surface, but restore its distal joint for wheel strikes/flicks.
-// This reversible copy is used only while smoking; other grips stay intact.
-export function setSmokingHandFit(root,weight){
-  setMealHandFit(root,weight);
-  const skin=root.userData.bodySkin;if(!skin||weight<=0)return;
-  const source=skin.geometry;
-  let fit=root.userData.smokingHandFit;
-  if(!fit){
-    const geometry=source.clone(),names=skin.skeleton.bones.map(b=>b.name);
-    const thumbs=['L','R'].map(prefix=>({base:names.indexOf(`Milo skin ${prefix}_thumb`),tip:names.indexOf(`Milo skin ${prefix}_thumbIP`)}));
-    fit=root.userData.smokingHandFit={geometry,thumbs,weight:-1};
-  }
-  if(fit.weight===weight){skin.geometry=fit.geometry;return;}
-  const geometry=fit.geometry,a=source.attributes,b=geometry.attributes;
-  for(const name of ['position','normal','skinIndex','skinWeight'])b[name].array.set(a[name].array);
-  for(let i=0;i<a.position.count;i++){
-    if(a.armRegion.getX(i)<.95||a.position.getY(i)>.90)continue;
-    const thumb=fit.thumbs.find(t=>Array.from({length:4},(_,k)=>a.skinIndex.array[i*4+k]===t.base&&a.skinWeight.array[i*4+k]>.01).some(Boolean));
-    if(!thumb||thumb.tip<0)continue;
-    const distal=(1-MathUtils.smoothstep(a.position.getY(i),.850,.880))*weight;
-    if(distal<=0)continue;
-    const values=new Map();
-    for(let k=0;k<4;k++){
-      const id=a.skinIndex.array[i*4+k],w=a.skinWeight.array[i*4+k];
-      values.set(id,(values.get(id)??0)+w*(id===thumb.base?1-distal:1));
-      if(id===thumb.base)values.set(thumb.tip,(values.get(thumb.tip)??0)+w*distal);
-    }
-    const top=[...values].sort((a,b)=>b[1]-a[1]).slice(0,4),sum=top.reduce((s,p)=>s+p[1],0);
-    for(let k=0;k<4;k++){b.skinIndex.array[i*4+k]=top[k]?.[0]??0;b.skinWeight.array[i*4+k]=(top[k]?.[1]??0)/sum;}
-  }
-  for(const name of ['position','normal','skinIndex','skinWeight'])b[name].needsUpdate=true;
-  fit.lighterReference=null;
-  fit.weight=weight;
-  skin.geometry=geometry;
+// The lighter stands in his left fist, its hinge to the fingertips, the wheel under the thumb. As for a right hand:
+// x toward the thumb.
+const LIGHTER_HOLD={centre:[.0032,-.1105,-.0313],up:[.9883,.0897,.1232],wheel:[-.0677,.9828,-.1721],
+  fingers:[[1.0134,0,1.4730,.7542],[.6585,0,1.0121,.5154],[.4877,0,1.0015,.8357],[.2668,0,1.2764,.6858]],thumb:[[-.3115,.0647,.3062],[.9000],[.1924]]};
+const CASE=new Vector3(0,-.075,-.040); // the middle of the case, where the lighter was drawn (smoking-props.js)
+const left=([x,y,z])=>new Vector3(-x,y,z),up=left(LIGHTER_HOLD.up).normalize(),wheel=left(LIGHTER_HOLD.wheel);wheel.addScaledVector(up,-wheel.dot(up)).normalize();
+export const LIGHTER_TURN=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(wheel.clone().negate(),up.clone().negate(),wheel.clone().cross(up)));
+export const LIGHTER_PLACE=left(LIGHTER_HOLD.centre).sub(CASE.applyQuaternion(LIGHTER_TURN));
+export function holdLighter(rig,weight,strike=0){
+  const hold=mixHand(RESTING_HAND,LIGHTER_HOLD,weight);
+  hold.thumb[1][0]-=.30*(1-strike)*weight; // (raised until it comes down on the wheel)
+  poseHeldHand(rig,hold);
 }
 
-// Correct only small skin penetrations of the rigid case, in the same way the
-// ladder grip keeps finger pads outside its rung. Do not move any joints.
-export function fitSmokingLighterContact(root,weight){
-  const fit=root.userData.smokingHandFit,skin=root.userData.bodySkin;
-  if(!fit||fit.weight!==1)return;
-  const {position,skinIndex,skinWeight}=fit.geometry.attributes;
-  let reference=fit.lighterReference;
-  if(!reference&&weight>.99){
-    const rig=root.userData.arms[1],joints=[...rig.fingers.flatMap(f=>[f,...f.userData.links]),rig.thumb,rig.thumb.userData.ip],saved=joints.map(j=>j.quaternion.clone());
-    poseSmokingLighterGrip(rig,1,1);
-    root.userData.updateWristTwists?.();root.updateMatrixWorld(true);skin.skeleton.update();
-    const lighter=root.userData.smokingProps.lighter.getObjectByName('Lighter case');
-    const matrix=new Matrix4(),boneMatrix=new Matrix4(),p=new Vector3(),corrections=[];
-    for(let i=0;i<position.count;i++){
-      if(position.getX(i)<.14||position.getY(i)>.9)continue;
-      skin.getVertexPosition(i,p);skin.localToWorld(p);lighter.worldToLocal(p);
-      const distances=[.017-Math.abs(p.x),.0225-Math.abs(p.y),.007-Math.abs(p.z)];
-      if(distances.some(d=>d<=0))continue;
-      const axis=distances.indexOf(Math.min(...distances)),key=['x','y','z'][axis],half=[.017,.0225,.007][axis];
-      p[key]=Math.sign(p[key]||-1)*(half+.0005);lighter.localToWorld(p);
-      matrix.elements.fill(0);
-      for(let k=0;k<4;k++){
-        const id=skinIndex.array[i*4+k],w=skinWeight.array[i*4+k];
-        boneMatrix.multiplyMatrices(skin.skeleton.bones[id].matrixWorld,skin.skeleton.boneInverses[id]);
-        for(let j=0;j<16;j++)matrix.elements[j]+=w*boneMatrix.elements[j];
-      }
-      p.applyMatrix4(matrix.invert());
-      corrections.push({i,base:[position.getX(i),position.getY(i),position.getZ(i)],delta:[p.x-position.getX(i),p.y-position.getY(i),p.z-position.getZ(i)]});
-    }
-    reference=fit.lighterReference={corrections,weight:-1};
-    joints.forEach((j,i)=>j.quaternion.copy(saved[i]));root.updateMatrixWorld(true);skin.skeleton.update();
-  }
-  if(!reference)return;
-  const blend=MathUtils.smoothstep(weight,.65,1);if(reference.weight===blend)return;
-  for(const {i,base,delta}of reference.corrections)position.setXYZ(i,...base.map((n,k)=>n+delta[k]*blend));
-  position.needsUpdate=true;fit.geometry.computeVertexNormals();reference.weight=blend;
-}
+export const setSmokingHandFit=root=>setHeldHandFit(root,0);

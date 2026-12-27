@@ -2,6 +2,7 @@ import {updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {headingEase} from './heading.js';
 import {armExcess,turnHand,markSettled} from './arm-limits.js';
+import {ElbowSteady} from './arm-steady.js';
 
 // A safety net for hand-overs between two authored motions. Where one motion
 // ends in another pose than the next one starts in, the figure would change
@@ -17,6 +18,9 @@ export const MILO_POSE_BLEND=Object.freeze({
   turn:{trunk:11,arm:27,leg:25},
   // m/s of a joint's own position (the pelvis within the figure)
   shift:1.6,
+  // m/s²: a hand's change of speed about its shoulder. A hand that is suddenly some centimetres on has jumped,
+  // even where no joint turned faster than it could.
+  jolt:45,
   // the figure's own frame: moved or turned faster than this (m/s, rad/s), it has been put somewhere else
   frame:{shift:3.5,turn:14},
 });
@@ -29,18 +33,21 @@ export class MiloPoseBlend{
     this.root=root;
     this.joints=[[body,T.trunk],[chest,T.trunk],[head,T.trunk],...arms.flatMap(a=>[[a.arm,T.arm],[a.elbow,T.arm],[a.hand,T.arm]]),...legs.flatMap(l=>[[l.leg,T.leg],[l.knee,T.leg],[l.boot,T.leg]])];
     this.hands=arms.map(a=>this.joints.findIndex(([joint])=>joint===a.hand));
-    this.raw=null;this.shown=null;this.from=null;this.age=0;
+    this.raw=null;this.shown=null;this.from=null;this.age=0;this.elbows=new ElbowSteady(root);
   }
   snapshot(){return this.joints.map(([joint])=>({q:joint.quaternion.clone(),p:joint.position.clone()}));}
-  reset(){this.raw=this.shown=this.from=null;}
+  reset(){this.raw=this.shown=this.from=this.pace=this.reach=null;this.elbows.reset();}
   // Take up whatever the next frame's pose differs by from the one shown now (for a hand-over
   // known not to be exact: a short walk running on into a stair trip).
   begin(){this.pending=true;}
   // Call once the frame's pose is complete. Returns true while a jump is being taken up.
   // detect: look for jumps (false where the motion itself is quick and exact: the ladder, the
   // stair flights; a blend asked for with begin() is still carried out)
-  apply(dt,{detect=true}={}){
-    if(!(dt>0)){return Boolean(this.from);}
+  // (last of all the elbows: one that jumps while its hand stays is steadied, arm-steady.js)
+  apply(dt,options){const active=this.blend(dt,options);this.elbows.apply(dt,options);return active;}
+  blend(dt,{detect=true}={}){
+    // (the same moment again, paused or drawn twice: the pose it was shown in)
+    if(!(dt>0)){if(this.from)this.show(this.snapshot());return Boolean(this.from);}
     const raw=this.snapshot(),step=Math.min(dt,.05),place=this.root.position.clone(),facing=this.root.quaternion.clone();
     // Where the figure's frame itself is put somewhere else (onto the exercise bike and off it:
     // the frame changes and the pelvis' offset with it, the body staying where it is), the
@@ -48,39 +55,47 @@ export class MiloPoseBlend{
     // at once is a new start: there is nothing to take up.
     const old=this.place,turned=this.facing&&facing.angleTo(this.facing)>MILO_POSE_BLEND.frame.turn*step;
     this.place=place;this.facing=facing;
-    if(turned){this.raw=raw;this.shown=raw;this.from=null;this.pending=false;return false;}
+    if(turned){this.raw=raw;this.shown=raw;this.pace=null;this.reach=null;this.from=null;this.pending=false;this.elbows.reset();return false;}
     if(old&&place.distanceTo(old)>MILO_POSE_BLEND.frame.shift*step){
       const shift=old.clone().sub(place).applyQuaternion(facing.clone().invert());
       // (joint 0 is the pelvis; the kept poses may be one and the same)
       for(const pose of new Set([this.raw,this.shown,this.from]))if(pose)pose[0].p.add(shift);
     }
+    // where the hands are from their shoulders, and how they move
+    const reach=this.root.userData.arms.map(({arm,elbow,hand})=>hand.position.clone().applyQuaternion(elbow.quaternion).add(elbow.position).applyQuaternion(arm.quaternion));
+    const pace=this.raw&&this.reach?reach.map((at,i)=>at.clone().sub(this.reach[i]).divideScalar(step)):null;
+    let started=false;
     if(this.raw){
+      const jolted=Boolean(this.pace&&pace)&&pace.some((v,i)=>v.distanceTo(this.pace[i])>MILO_POSE_BLEND.jolt*step);
       const jumped=this.joints.some(([,limit],i)=>raw[i].q.angleTo(this.raw[i].q)>limit*step||raw[i].p.distanceTo(this.raw[i].p)>MILO_POSE_BLEND.shift*step);
-      if((jumped&&detect)||this.pending){
-        this.from=this.shown;this.age=0;
+      if((detect&&(jumped||jolted))||this.pending){
+        this.from=this.shown;this.age=0;started=true;
         const B=MILO_POSE_BLEND,shift=Math.max(...raw.map((joint,i)=>joint.p.distanceTo(this.shown[i].p))),turn=Math.max(...raw.map((joint,i)=>joint.q.angleTo(this.shown[i].q)));
         this.seconds=Math.min(B.longest,B.seconds+B.perMetre*shift+B.perRadian*turn);
       }
     }
     this.pending=false;
-    this.raw=raw;
+    // (the way it jumped is not how it was going, nor is a quick, exact motion the measure of what follows)
+    this.raw=raw;this.reach=reach;this.pace=started||!detect?null:pace;
     if(this.from){
       this.age+=dt;
-      const w=headingEase(Math.min(1,this.age/this.seconds));
-      if(w>=1)this.from=null;
-      else{
-        this.joints.forEach(([joint],i)=>{joint.quaternion.copy(this.from[i].q.clone().slerp(raw[i].q,w));joint.position.lerpVectors(this.from[i].p,raw[i].p,w);});
-        // Both ends are poses an arm can hold, and so are the ones between if forearm and wrist
-        // go each by its own angle; settling them would add a second movement.
-        this.root.userData.arms.forEach((rig,k)=>{
-          const at=this.hands[k],from=this.from[at].q,to=raw[at].q;
-          if(within(rig,this.from[at-1].q,from)&&within(rig,raw[at-1].q,to))turnHand(rig.hand.quaternion,rig.side,from,to,w);
-          markSettled(rig);
-        });
-        this.root.userData.updateWristTwists?.();updateMiloSpine(this.root);updateMiloNeck(this.root);
-      }
+      if(this.age>=this.seconds)this.from=null;
+      else this.show(raw);
     }
     this.shown=this.from?this.snapshot():raw;
     return Boolean(this.from);
+  }
+  // The pose on the way from the one he was shown in to raw.
+  show(raw){
+    const w=headingEase(this.age/this.seconds);
+    this.joints.forEach(([joint],i)=>{joint.quaternion.copy(this.from[i].q.clone().slerp(raw[i].q,w));joint.position.lerpVectors(this.from[i].p,raw[i].p,w);});
+    // Both ends are poses an arm can hold, and so are the ones between if forearm and wrist
+    // go each by its own angle; settling them would add a second movement.
+    this.root.userData.arms.forEach((rig,k)=>{
+      const at=this.hands[k],from=this.from[at].q,to=raw[at].q;
+      if(within(rig,this.from[at-1].q,from)&&within(rig,raw[at-1].q,to))turnHand(rig.hand.quaternion,rig.side,from,to,w);
+      markSettled(rig);
+    });
+    this.root.userData.updateWristTwists?.();updateMiloSpine(this.root);updateMiloNeck(this.root);
   }
 }

@@ -1,6 +1,6 @@
 import {finishPreparationSteps} from './background-preparation.js';
 import * as THREE from 'three';
-import {CONSOLE_SEAT,DECK} from './layout.js';
+import {ASHTRAY,CONSOLE_SEAT,DECK} from './layout.js';
 import {box,cylinder,rod,pipe} from './materials.js';
 import {finishStaticCups} from './cabin-fixtures.js';
 import {addFireExtinguishers} from './fire-extinguishers.js';
@@ -16,6 +16,7 @@ import {createCoffeeMachine} from './coffee-machine.js';
 import {createMaintenanceSprayCan} from './maintenance-spray.js';
 import {deckFrameReady} from './deck-frame.js';
 import {fitting} from './fittings.js';
+import {fixture,smokingLetters} from './fixtures.js';
 import {controlCabinet,furniture,furnitureReady,pilotSeat} from './furniture.js';
 
 function tin(root,m,x,y,z,h=.22,r=.09,paint=m.enamel){
@@ -193,8 +194,10 @@ export function* addCabinDressingSteps(parent,m,floors){
   const toiletCasePaint=casePaint.clone();
   toiletCasePaint.name='Industrial / warm yellow toilet case';toiletCasePaint.color.setHex(0xe2ae35);
   equipmentCase(root,m,toiletCasePaint,-8.56,habitation+.42,-1.69,.66,.46,-1.87,'caseBath');
-  const shelf=furniture('ashShelf');if(shelf)root.add(shelf);else box(root,m.dark,-11.89,habitation+.80,-.99,.63,.065,.53);
-  addSmokingAshtray(root,m,habitation);
+  const smokers=fixture('smokingPoint','smoking point');
+  if(smokers){smokers.name='Red ashtray / shower left';smokers.position.set(ASHTRAY.x,habitation,0);smokers.add(smokingLetters());root.add(smokers);}
+  const shelf=smokers??furniture('ashShelf');if(smokers);else if(shelf)root.add(shelf);else box(root,m.dark,-11.89,habitation+.80,-.99,.63,.065,.53);
+  if(!smokers)addSmokingAshtray(root,m,habitation);
 
   // Keep the kitchen worktop props, without an overhead provision shelf.
   yield;

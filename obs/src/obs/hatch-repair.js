@@ -62,8 +62,8 @@ export class HatchRepairVisit {
     if(this.done){depth=CABIN_AISLE.crewZ;yaw=end;}
     if(turn){turn.progress=u;yaw=mix(turn.from,turn.to,headingEase(u));}
     const moving=['approach','return'].includes(phase);
-    let grip=phase==='repair'?1:phase==='inspect'?smooth((this.age-(HATCH_REPAIR_PHASES.inspect-.45))/.45):phase==='verify'?1-smooth(this.age/.45):0;
-    if(phase==='release'&&this.releaseFrom)grip=(this.releaseFrom.grip??0)*(1-smooth((this.age-.65)/.55));
+    let grip=phase==='repair'?1:phase==='inspect'?smooth((this.age-(HATCH_REPAIR_PHASES.inspect-.6))/.6):phase==='verify'?1-smooth(this.age/.6):0;
+    if(phase==='release'&&this.releaseFrom)grip=(this.releaseFrom.grip??0)*(1-smooth((this.age-.6)/.6));
     if(this.hatch==='outer')return{phase,depth:CABIN_AISLE.crewZ,yaw:Math.PI/2,turn:null,reach,tool,twist,grip,moving:false};
     return{phase,depth,yaw,turn,reach,tool,twist,grip,moving,gait:passage?.gait??null};
   }

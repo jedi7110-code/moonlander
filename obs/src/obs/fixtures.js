@@ -1,5 +1,5 @@
 // The airlock's sliding doors, the coffee machine, the fire extinguishers, the vegetables with their beds, the racks for
-// suits and rifles, Lucy's meals, the caps.
+// suits and rifles, Lucy's meals, the caps, the lounge table with what lies on it, the smokers' place.
 // Built in studies/fixtures/build to the measures of the plain ones, which stay where the file is missing.
 import * as THREE from 'three';
 import {cabinPlate,cabinPlateReady,cabinShapes,createOwnPlateMaterial,loadCabinPlate,useCabinPlate} from './cabin-plate.js';
@@ -35,12 +35,14 @@ const LINES={
   suits:['PRESSURE SUIT',46,CREAM,400,60,70],strapped:['STOW WITH ALL CLAMPS SHUT',34,YELLOW,560,48,20],
   r1:['1',150,INK,110,150,160],r2:['2',150,INK,110,150,160],r3:['3',150,INK,110,150,160],rifles:['LASER RIFLES',104,CREAM,740,120,240],
   muzzle:['MUZZLES TOWARDS THE HULL',34,YELLOW,560,48,20],ready:['READY',36,CREAM,140,44,0],cells:['CHARGE CELLS',42,CREAM,330,54,40],kit:['CLEANING KIT',42,CREAM,330,54,40],spares:['SPARE LENSES',42,CREAM,330,54,40],slings:['SLINGS',42,CREAM,200,54,40],
+  smoking:['SMOKING POINT',104,INK,860,120,200],sand:['STUB OUT IN THE SAND',46,INK,600,60,70],filter:['SMOKE FILTER',74,INK,600,84,60],change:['CHANGE EVERY 30 DAYS',40,INK,520,52,30],
+  mare:['MARE',104,INK,330,120,0],twenty:['20 FILTER',46,CREAM,300,60,0],...Object.fromEntries([...'BUTSONLY'].map(letter=>['can'+letter,[letter,150,INK,112,150,110]])),
   locked:['LOCKED',36,CREAM,180,44,0],charge:['CHARGE',36,CREAM,180,44,0],free:['PULL TO FREE',34,YELLOW,290,42,0],
 };
 const CARDS={lettuce:['LETTUCE','BED 1'],pakchoi:['PAK CHOI','BED 2'],redleaf:['RED LEAF','BED 3']};
 let x=0,y=0,row=0;
 const place=(key,w,h)=>{if(x+w>SHEET.width){x=0;y+=row+4;row=0;}SHEET.cells[key]=[x,y,w,h];x+=w+4;row=Math.max(row,h);};
-for(const [key,[,,,w,h]]of Object.entries(LINES))place(key,w,h);
+for(const [key,[,,,w,h]]of Object.entries(LINES).sort((a,b)=>b[1][4]-a[1][4]))place(key,w,h);
 for(const key of Object.keys(CARDS))place(key,240,92);
 function draw(cell,c,{wear}){
   for(const [key,[text,size,color,,,gone]]of Object.entries(LINES))cell(key,(w,h)=>{c.fillStyle=color;c.font=blockType(size,800);c.fillText(text,w/2,h/2+2,w-6);if(gone)wear(w,h,gone,3);});
@@ -70,6 +72,13 @@ export const rifleLetters=()=>{
   const over=(key,px,width)=>({key,width,frame:hood.clone().multiply(new THREE.Matrix4().makeTranslation(px,0,.0068))});
   return lettering('rifle rack',[over('rifles',-.40,.62),over('muzzle',.42,.36),...RIFLE_ROWS.flatMap((y,i)=>[flat(`r${i+1}`,-.7745,y-.0055,-.8494,.062),flat('ready',.7755,y+.036,-.8324,.046)]),
     ...[['cells',-.402,.547],['kit',.402,.547],['spares',-.402,.289],['slings',.402,.289]].map(([key,px,py])=>flat(key,px-.0,py+.050,-.8254,key==='slings'?.114:.188))]);
+};
+// The smokers' place; the measures are smoking.py's, x from the middle of the can, y from the deck, z the ship's own.
+export const smokingLetters=()=>{
+  const flat=(key,px,py,pz,width)=>({key,width,frame:new THREE.Matrix4().makeTranslation(px,py,pz)}),turned=(x,y,z,angle)=>new THREE.Matrix4().makeRotationY(angle).setPosition(x,y,z);
+  const packet=turned(-.222,.8327,-.862,24*Math.PI/180),onPacket=(key,py,width)=>({key,width,frame:packet.clone().multiply(new THREE.Matrix4().makeTranslation(0,py,.0086))});
+  return lettering('smoking point',[flat('smoking',.064,1.587,-1.6026,.262),flat('sand',.064,1.543,-1.6026,.215),flat('filter',0,.7065,-1.4493,.112),flat('change',0,.6885,-1.4493,.094),onPacket('mare',.0560,.034),onPacket('twenty',.0255,.034),
+    ...[...'BUTTS ONLY'].flatMap((letter,i)=>{if(letter===' ')return[];const a=(i-4.5)*.134;return[{key:'can'+letter,width:.0170,frame:turned(.1090*Math.sin(a),.980,-.990+.1090*Math.cos(a),a)}];})]);
 };
 export const CROPS=['lettuce','pakchoi','redleaf'];
 export const bedLetters=()=>lettering('bed cards',CROPS.map((key,i)=>({key,width:.132,frame:new THREE.Matrix4().makeRotationX(-4.5*Math.PI/180).setPosition(-1.130,1.80-i*.62-.004,-.3905)})));
@@ -126,6 +135,15 @@ export function printedFixture(name,material){
   const [shape]=cabinShapes('fixtures',name),{position,normal,uv}=shape.attributes,geometry=new THREE.BufferGeometry(),spread=new Float32Array(uv.count*2);
   for(let i=0;i<uv.count;i++){spread[i*2]=uv.getX(i)*4*32767/32768;spread[i*2+1]=uv.getY(i)*4*32767/32768;}
   geometry.setAttribute('position',position);geometry.setAttribute('normal',normal);geometry.setAttribute('uv',new THREE.BufferAttribute(spread,2));geometry.setIndex(shape.index);
+  const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;return mesh;
+}
+
+// The shape alone, for what brings a glaze or a glow of its own.
+export function bareFixture(name,material){
+  if(!fixtureReady(name))return null;
+  const [shape]=cabinShapes('fixtures',name),geometry=new THREE.BufferGeometry();
+  for(const key of ['position','normal','uv'])geometry.setAttribute(key,shape.attributes[key]);
+  geometry.setIndex(shape.index);
   const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;return mesh;
 }
 

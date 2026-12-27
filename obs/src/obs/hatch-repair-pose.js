@@ -2,7 +2,8 @@ import {poseMiloGait} from './milo-gait.js';
 import * as THREE from 'three';
 import {armPose,contactArm,moveArm} from './arm-ik.js';
 import {relaxMiloHand} from './milo-hands.js';
-import {setRepairHandFit} from './cup-hand-fit.js';
+import {setHeldHandFit} from './cup-hand-fit.js';
+import {RESTING_HAND,mixHand,poseHeldHand} from './held-hand.js';
 import {applyAuthoredMiloTurn} from './milo-turn.js';
 import {applyMocapWalk,miloWalkData} from './mocap-walk.js';
 import {HATCH_SERVICE_POINT,OUTER_HATCH_SERVICE_POINT} from './eva.js';
@@ -11,12 +12,11 @@ export {HATCH_SERVICE_POINT} from './eva.js';
 const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 // Canonical cylinder coordinates; the tool group mounts it diagonally across
 // the palm, with the shaft leaving beside the thumb.
-export const REPAIR_TOOL_GRIP=Object.freeze({x:.012,y:-.088,z:-.023,radius:.012,length:.096});
-// The handle lies along the palm, its butt against the heel of the hand, so that
-// the shaft leaves within 30 degrees of the way the fingers point. Held more
-// across the palm, it reached the lock only with the forearm twisted past 150
-// degrees.
-export const REPAIR_TOOL_ROLL=-1.05;
+export const REPAIR_TOOL_GRIP=Object.freeze({x:.006,y:-.097,z:-.0215,radius:.0115,length:.104});
+// The handle crosses the palm from the heel of the hand to the side of the index
+// finger, low enough on the palm for all fingers to close round it. Any flatter
+// across the hand and the wrist can no longer bring the shaft to the lock.
+export const REPAIR_TOOL_ROLL=-.75;
 const toolRotation=new THREE.Quaternion().setFromAxisAngle(v(0,0,1),REPAIR_TOOL_ROLL);
 const gripCenter=v(REPAIR_TOOL_GRIP.x,REPAIR_TOOL_GRIP.y,REPAIR_TOOL_GRIP.z);
 export const REPAIR_TOOL_TIP=v(.17,REPAIR_TOOL_GRIP.y,REPAIR_TOOL_GRIP.z).sub(gripCenter).applyQuaternion(toolRotation).add(gripCenter);
@@ -24,28 +24,21 @@ const turn=(axis,angle)=>new THREE.Quaternion().setFromAxisAngle(axis,angle);
 // How far the hand sits round the shaft: knuckles outward, palm toward the body.
 // The outer lock is further out, beside the shoulder. The handle hangs a little
 // below the screw, which saves the wrist from folding back.
-const TOOL_HAND_ROLL={inner:.4,outer:.1},TOOL_RISE=.2;
+const TOOL_HAND_ROLL={inner:.4,outer:.1},TOOL_RISE=.3;
 
 export function hatchRepairGripWeight(visit){
   return visit.pose.grip;
 }
 
+// All four fingers close round the handle and the thumb presses it from the other side: fitted to the skin, so that
+// every finger touches the wood and none sinks into it.
+export const REPAIR_HOLD=Object.freeze({
+  fingers:[[1.57,-0.044,0.607,0.351],[1.505,-0.013,1.13,0.585],[1.063,-0.03,1.643,0.336],[0.324,-0.009,1.554,0.848]],
+  thumb:[[-0.278,-0.042,0.15],[0.753],[0.596]],
+});
 export function applyHatchRepairGrip(root,weight){
-  const rig=root.userData.arms[0];
-  setRepairHandFit(root,weight);
-  if(!weight)return;
-  const mix=(a,b)=>THREE.MathUtils.lerp(a,b,weight);
-  for(const [i,finger]of rig.fingers.entries()){
-    // Fit each imported finger's length: one uniform fist drives the shorter
-    // index/little fingertips through the handle. Positive flexion is inward.
-    finger.rotation.set(mix(finger.rotation.x,[.7192,1.1084,.6288,.7580][i]),mix(finger.rotation.y,[-.2420,.2288,.2518,.1373][i]),mix(finger.rotation.z,[-.0715,-.1260,-.1758,.0945][i]));
-    finger.userData.links[0].rotation.x=mix(finger.userData.links[0].rotation.x,[.6382,.6738,.8978,1.4613][i]);
-    finger.userData.links[1].rotation.x=mix(finger.userData.links[1].rotation.x,[.5156,.5561,.6334,.8352][i]);
-  }
-  const {thumb,side}=rig;
-  // Oppose at the CMC joint; moving the thumb base stretches its webbing.
-  thumb.rotation.set(mix(thumb.rotation.x,-.1379),mix(thumb.rotation.y,-.0165),mix(thumb.rotation.z,-side*.71));
-  thumb.userData.ip.rotation.x=mix(thumb.userData.ip.rotation.x,.54022);
+  setHeldHandFit(root,-1);
+  poseHeldHand(root.userData.arms[0],mixHand(RESTING_HAND,REPAIR_HOLD,weight));
 }
 
 export function attachHatchRepairTool(root){

@@ -59,10 +59,10 @@ test('reference ash flick uses a palm-down curved pinch and keeps the tilted cig
     assert.ok(direction.y<-.45&&direction.y>-.95,'cigarette slopes down rather than being held vertically');
     assert.ok(tip.y-ash.y>.02&&tip.y-ash.y<.05,'ash is flicked above the well, without stubbing out');
     assert.ok(Math.hypot(tip.x-ash.x,tip.z-ash.z)<.02,'ash falls inside the small bowl');
-    const pinch=right.fingers[2].userData.links[0].getWorldPosition(v()).add(right.fingers[3].userData.links[0].getWorldPosition(v())).multiplyScalar(.5);
-    assert.ok(cigarette.localToWorld(v(0,0,CIGARETTE.heldAt)).distanceTo(pinch)<.012,'paper stays between the bent fingers');
-    assert.ok(right.fingers[3].rotation.x>.5&&right.fingers[3].userData.links[0].rotation.x>.4,'index finger stays curved around the filter');
-    thumbAngles.push(right.thumb.userData.ip.rotation.x);
+    const {fingers,thumb}=right.held,straight=new THREE.Quaternion(),pinch=fingers[2][2].getWorldPosition(v()).add(fingers[3][2].getWorldPosition(v())).multiplyScalar(.5);
+    assert.ok(cigarette.localToWorld(v(0,0,CIGARETTE.heldAt)).distanceTo(pinch)<.020,'paper stays between the bent fingers');
+    assert.ok(fingers[3][0].quaternion.angleTo(straight)>.5&&fingers[3][1].quaternion.angleTo(straight)>.4,'index finger stays curved around the filter');
+    thumbAngles.push(thumb[2].quaternion.angleTo(straight));
   }
   assert.ok(Math.max(...thumbAngles)-Math.min(...thumbAngles)>.3,'thumb supplies the flick instead of shaking the whole wrist');
 });

@@ -2,8 +2,8 @@
 // Proportions after Drillis & Contini and the ANSUR survey: the shoulder joints lie well inside
 // the width of the shoulders, and level with the root of the neck.
 export const SHOULDER=Object.freeze({x:.186,y:1.500});
-// Arms at rest hang clear of the ribs, a good six degrees out from the shoulder.
-export const ARM_HANG=.11;
+// Arms at rest hang clear of the ribs, eight degrees out from the shoulder, far enough for the bent fingers to clear the thigh.
+export const ARM_HANG=.14;
 export const UPPER_ARM=.322,FOREARM=.258;
 export const ELBOW_HEIGHT=SHOULDER.y-UPPER_ARM;
 // The skin's bind pose is older than these proportions: there the arms hang this far out.

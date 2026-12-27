@@ -1,3 +1,4 @@
+import {lines} from './incident-lines.js';
 import * as THREE from 'three';
 import {createIncidentCast} from './incident-cast.js';
 import {CabinFight,CONTROL_AT,DECK_Y,incidentFrame,ease,MAX_HP,VOICE_CHANGE_AT} from './curtis-incident.js';
@@ -6,16 +7,10 @@ import {IncidentEnding,resumeCabin} from './incident-ending.js';
 import {disposalScene,followPatrol,endingCamera} from './incident-disposal.js';
 import {LUCY_REFUGE} from './curtis-cat-encounter.js';
 import {FLOORS} from './layout.js';
+import {speakLine} from './crew-speech.js';
+import {MILO_VOICE} from './milo-voice.js';
 import './incident.css';
 
-const lines=[
-  [1.48,3.28,'CURTIS','ぐっ……右腕が……','Ngh… my arm…'],
-  [3.35,5.42,'MILO','カーティス？　どうした、痛むのか？','Curtis? What’s wrong? Is it your arm?'],
-  [5.75,6.94,'MILO','ルーシー！','Lucy!'],
-  [7.12,9.26,'CURTIS','う……ぐあああっ！','Ugh… aaaargh!'],
-  [10.02,11.76,'MILO','……カーティス？','…Curtis?'],
-  [12.93,14.3,'MILO','よせ！','Stop!']
-];
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 function cameraCut(view,cast,frame,t,fight){
   const point=object=>object.getWorldPosition(new THREE.Vector3());
@@ -134,6 +129,13 @@ export async function createIncidentScene({view,incident,audio,words,study=false
     if(!study)return;
     incident.fight=new CabinFight(incident.guard);resetInput();view.canvas.focus({preventScroll:true});
   };
+  // Milo's voice and mouth go with the words on the screen, in the language they are shown in.
+  const loud={lucy:1,stop:1,curtis:.7,dead:.65,sorry:.65};
+  function speak(line,t){
+    const said=line&&MILO_VOICE[line[5]]?.[words('ja','en')],since=said?t-line[0]-(line[6]??0):0;
+    sound.syncSpeech(said??null,since);
+    speakLine(view.milo,said?.mouth??null,since,loud[line?.[5]]);
+  }
   function display(t,fight,film){
     const playing=Boolean(fight)&&!ending;
     const mode=playing?'play':'film';
@@ -142,7 +144,7 @@ export async function createIncidentScene({view,incident,audio,words,study=false
     fade.hidden=!film?.black;
     if(!fade.hidden)fade.style.opacity=film.black;
     const line=ending?film?.line:lines.find(([from,to])=>t>=from&&t<to);
-    sub.hidden=!line;
+    sub.hidden=!line;speak(line,ending?film?.at:t);
     if(line){
       label(sub.firstElementChild,line[2]);label(sub.lastElementChild,words(line[3],line[4]));
     }
@@ -226,6 +228,6 @@ export async function createIncidentScene({view,incident,audio,words,study=false
       }
       display(time,fight,film);
     },
-    dispose(){listeners.abort();sound.stop();layer.remove();delete layout.dataset.incident;}
+    dispose(){speakLine(view.milo,null);listeners.abort();sound.stop();layer.remove();delete layout.dataset.incident;}
   };
 }

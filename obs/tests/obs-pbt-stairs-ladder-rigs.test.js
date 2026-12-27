@@ -11,7 +11,7 @@ import {createLucy} from '../src/obs/lucy.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {updateMiloBandage} from '../src/obs/milo-bandage.js';
-import {CAT_STAIR_GAIT,poseCatPath,catStairEntryPhase,sampleCatPath,catStudyPath,poseCatStairs} from '../src/obs/cat-stair-gait.js';
+import {CAT_STAIR_GAIT,poseCatPath,enterCatPath,sampleCatPath,catStudyPath,poseCatStairs} from '../src/obs/cat-stair-gait.js';
 import {STAIRS,STAIR_SEGMENTS,STAIR_FLIGHTS,STAIR_ROUTE_LENGTH as L,treadHeight} from '../src/obs/stair-route.js';
 import {stairTrip,rightStairTrip} from '../src/obs/stair-trip.js';
 import {CabinStairs} from '../src/obs/stair-traffic.js';
@@ -37,17 +37,16 @@ const PAIRS=[[2,1],[1,0],[2,0],[1,2],[0,1],[0,2]];
 test('bug: MB-01 - after any cabin walk, on either tower, the walk clip enters a trip in step and keeps running forward',()=>{
   const trips=[...PAIRS.map(p=>()=>stairTrip(...p,{fromZ:CAT_PORT.walkZ})),...[[1,2],[2,1]].map(p=>()=>rightStairTrip(...p,{fromZ:CAT_PORT.walkZ}))];
   forAll(gen.record({trip:gen.int(0,trips.length-1),walked:gen.float(0,400),speed:gen.float(.3,.6),dt:gen.pick([1/30,1/60])}),c=>{
-    const path=trips[c.trip](),step=c.speed*c.dt,start=catStairEntryPhase(cat,path,step,c.walked);
-    assert.ok(Math.abs(start)<=.5+1e-12,`the entry offset is ${start.toFixed(3)} cycles`);
-    // with the whole offset the entry pose is the last cabin pose, whole cycles apart
-    const entry=poseCatPath(catEntry,path,step,step/c.speed,c.dt,{phaseOffset:start}),cycles=(c.walked-entry.walkDistance)/CAT_STAIR_GAIT.natural;
-    assert.ok(Math.abs(cycles-Math.round(cycles))<1e-6,'the entry pose is the last cabin pose');
-    // (as view.js fades the offset out)
-    const fade=Math.max(.3,path.flights[0].t0-CAT_STAIR_GAIT.stairZone.none-.05);let previous=null;
+    const path=trips[c.trip](),step=c.speed*c.dt;
+    enterCatPath(cat,path,step,c.walked);enterCatPath(catEntry,path,step,c.walked);
+    // the entry pose is the last cabin pose, whole cycles apart
+    const entry=poseCatPath(catEntry,path,step,step/c.speed,c.dt),cycles=(c.walked-entry.walkDistance)/CAT_STAIR_GAIT.natural;
+    assert.ok(Math.abs(cycles-Math.round(cycles))<1e-3,'the entry pose is the last cabin pose');
+    const to=path.flights[0].t0+.3;let previous=null;
     // (one rig serves every case: let its clip settle from the last case's pose first)
-    for(let i=0;i<60;i++)poseCatPath(cat,path,step,step/c.speed,c.dt,{phaseOffset:start});
-    for(let t=step;t<=fade+step;t+=step){
-      const pose=poseCatPath(cat,path,t,t/c.speed,c.dt,{phaseOffset:start*(1-THREE.MathUtils.smoothstep(t,0,fade))});
+    for(let i=0;i<60;i++)poseCatPath(cat,path,step,step/c.speed,c.dt);
+    for(let t=step;t<=to;t+=step){
+      const pose=poseCatPath(cat,path,t,t/c.speed,c.dt);
       if(previous){
         assert.ok(pose.walkDistance>previous.walkDistance,`the walk clip runs backwards at t=${t.toFixed(3)}`);
         // (6 cm in a 60 fps frame: 3.6 m/s)

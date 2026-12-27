@@ -9,7 +9,7 @@ import {createGroupShadowProxySteps} from './group-shadow-proxy.js';
 import {buildShip,buildShipInBackground,positionX,positionY,HABITAT_VIEW} from './ship.js';
 import {createMiloSteps,animateMilo} from './characters.js';
 import {poseHumanTrip} from './human-stair-gait.js';
-import {poseCatPath,catStairEntryPhase,CAT_STAIR_GAIT} from './cat-stair-gait.js';
+import {poseCatPath,enterCatPath} from './cat-stair-gait.js';
 import {loadCabinLucy as loadLucy,createCabinLucySteps as createLucySteps,animateCabinLucy as animateLucy,disposeCabinLucy as disposeLucy} from './lucy-cabin.js';
 import {currentAction} from './state.js';
 import {animatePlants} from './plants.js';
@@ -502,7 +502,8 @@ export class ObservationView {
       const pose=loungeWorldPose(brain);
       this.milo.position.x=pose.x;this.milo.position.z=pose.z;
     }
-    const miloPose={stationStep:step,gait:actor.planned?actor.walkPose:undefined,moving:actor.busy&&!actor.climbing,waiting:actor.waitingForVisitor||actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForStairs||Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:positionX(actor.walkDistance)-positionX(0),action,time,shipHour:brain.hour,dt:paused?0:dt,actionTime:step?step.time:actionTime,actionDuration:step?step.duration:brain.curDurSec,callingTime:brain.state==='knocking'?brain.knockT:null,health:brain.health,bathroom,diningDocks:this.ship.diningDocks[action],conversation:brain.isSeatedInLounge()&&brain.leisure==='conversation'?brain.loungeCompanion:null,leisure:brain.loungeStow?.leisure??brain.loungeExit?.leisure??(brain.state==='performing'||brain.loungeEntry?brain.leisure:null),catReady:catRoutine.mode==='play',loungeDocks:this.ship.loungeProps,loungeStow:brain.loungeStow,loungeExit:brain.loungeExit,gymVisit:brain.gymVisit,loungeEntry:brain.loungeEntry,reclineExit:brain.reclineExit,bunkVisit:brain.bunkVisit,smokingVisit:brain.smokingVisit,hatchRepair:brain.hatchRepair};
+    const miloPose={stationStep:step,gait:actor.planned?actor.walkPose:undefined,moving:actor.busy&&!actor.climbing,waiting:actor.waitingForVisitor||actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForStairs||Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:positionX(actor.walkDistance)-positionX(0),action,time,shipHour:brain.hour,dt:paused?0:dt,actionTime:step?step.time:actionTime,actionDuration:step?step.duration:brain.curDurSec,callingTime:brain.state==='knocking'?brain.knockT:null,health:brain.health,bathroom,diningDocks:this.ship.diningDocks[action],conversation:brain.isSeatedInLounge()&&brain.leisure==='conversation'?brain.loungeCompanion:null,leisure:brain.loungeStow?.leisure??brain.loungeExit?.leisure??(brain.state==='performing'||brain.loungeEntry?brain.leisure:null),catReady:catRoutine.mode==='play',loungeDocks:this.ship.loungeProps,loungeStow:brain.loungeStow,loungeExit:brain.loungeExit,gymVisit:brain.gymVisit,loungeEntry:brain.loungeEntry,reclineExit:brain.reclineExit,bunkVisit:brain.bunkVisit,smokingVisit:brain.smokingVisit,hatchRepair:brain.hatchRepair,
+      standing:!action&&!step&&!stairTrip&&!this.cabinClimb&&!bathroom&&!['loungeStow','loungeExit','loungeEntry','gymVisit','reclineExit','bunkVisit','smokingVisit','hatchRepair'].some(visit=>brain[visit])};
     if(this.incident?.gathering&&this.incident.walking&&!actor.busy){
       miloPose.gait=this.incident.retreatGait;
       miloPose.walkYaw=Math.PI/2;
@@ -555,15 +556,16 @@ export class ObservationView {
       // Walk clip continues the cabin phase on entry and hands it back on exit.
       if(this.catStairTrip!==catStairs){
         this.catStairTrip=catStairs;
-        this.catStairPhase=catStairEntryPhase(this.cat,catStairs.trip,catStairs.t,catWalk);
+        enterCatPath(this.cat,catStairs.trip,catStairs.t,this.catDress?.led?.(catWalk)??catWalk,this.catDress?.fading?.());
       }
-      const fade=Math.max(.3,(catStairs.trip.flights[0]?.t0??1.6)-CAT_STAIR_GAIT.stairZone.none-.05);
       const cabin=this.cat.userData.cabin;cabin.poseRoot.position.set(0,0,0);cabin.poseRoot.quaternion.identity();
-      const pose=poseCatPath(this.cat,catStairs.trip,catStairs.t,time,paused?0:dt,{moving:!catMotion.stairWaiting,phaseOffset:this.catStairPhase*(1-THREE.MathUtils.smoothstep(catStairs.t,0,fade))});
+      const pose=poseCatPath(this.cat,catStairs.trip,catStairs.t,time,paused?0:dt,{moving:!catMotion.stairWaiting});
       this.catStairWalk={stair:pose.walkDistance,cabin:catWalk};
     }else{
       if(this.catStairTrip){this.catStairTrip=null;this.catWalkOffset=(this.catWalkOffset??0)+(this.catStairWalk?.stair??catWalk)-(this.catStairWalk?.cabin??catWalk);}
       catPose.walkDistance=positionX(catMotion.walkDistance)-positionX(0)+catMotion.portalWalkDistance+catMotion.depthWalkDistance+(this.catWalkOffset??0);
+      const chase=catRoutine.curtisEncounter?.run??catRoutine.mouseChase?.pose;
+      catPose.run=Boolean(chase&&chase.speed>.45&&catMotion.laneYaw===null);
       animateLucy(this.cat,this.catDress?.leading?.(catPose)??catPose);
     }
     const pursuit=catRoutine.mouseChase,run=catRoutine.curtisEncounter?.run??pursuit?.pose,mouse=pursuit?.mouse;

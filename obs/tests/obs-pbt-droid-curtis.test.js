@@ -249,7 +249,9 @@ test('someone stepping onto the stairs just ahead: his stop falls short of them 
       const next=c.steps.find(s=>s.kind==='stairs'),e=!person&&next&&!next.entered&&c.gait?next.trip.frame(into):null;
       if(e&&Math.hypot(c.position.x-e.x,c.position.z-e.z)<=at){
         person={agent:{},x:e.x,y:e.y,z:e.z};
-        if(Math.hypot(c.trafficPosition.x-e.x,c.trafficPosition.z-e.z)<CREW_CLEARANCE+.25)return;
+        // (not so close that a stop in step, begun at this very moment, ends too near them: how
+        // far it takes him depends on where he is in his stride, up to about 0.58 m)
+        if(flat(c.trafficPosition,person)-c.gait.stopDistance<CREW_CLEARANCE-.12)return;
         stairs.enter(person.agent,'crew',next.trip,into);met++;
       }
       c.update(dt);follow(c);

@@ -13,6 +13,7 @@ import {createExteriorDissolve} from './obs/exterior-dissolve.js';
 import {createExteriorCameraLimit} from './obs/exterior-camera-limit.js';
 import {fitExteriorInspectionDepth} from './obs/exterior-depth.js';
 import {ExteriorCinemaUI} from './obs/exterior-cinema-ui.js';
+import {createSubjectKeys} from './obs/observation-nav.js';
 const $=id=>document.getElementById(id),canvas=$('ship-view');
 const entryQuery=new URLSearchParams(location.search),embedded=entryQuery.get('embedded')==='1',freeView=entryQuery.get('viewer')==='free';
 const softPanelLines=entryQuery.get('panelLines')==='soft';
@@ -22,6 +23,13 @@ const compactRenderer=embedded&&/iPhone|iPod/.test(navigator.userAgent);
 let enhancedPlanets=entryQuery.get('planetScale')==='enhanced';
 const tell=action=>{if(embedded)parent.postMessage({type:'tara-exterior',action},location.origin);};
 document.addEventListener('keydown',event=>{if(embedded&&event.key==='Escape'){event.preventDefault();tell('exit');}});
+// Seen from the cabin's 観察モード: from here to anybody on board (character-viewer.js).
+if(freeView){
+  const lang=entryQuery.get('lang')==='en'?'en':'ja';document.documentElement.lang=lang;
+  $('controls').hidden=false;createSubjectKeys($('subjects'),{lang}).show('ship');
+  document.title=lang==='en'?'Observation | TARAIRON':'観察モード | TARAIRON';
+  if(lang==='en'){$('status').textContent='Assembling the ship…';$('ship-view').setAttribute('aria-label','3D view of the ship in space');}
+}
 let cleanup=()=>{},closed=false;
 window.addEventListener('pagehide',event=>{if(!event.persisted){closed=true;cleanup();}});
 try{
@@ -183,4 +191,4 @@ try{
     if(measureTime>=1.2){$('performance').textContent=`${Math.round(measureFrames/measureTime)} FPS · ${viewDraws+renderer.info.render.calls} DRAWS`;measureFrames=0;measureTime=0;}
   }
   if(!disposed){$('status').hidden=true;tell('ready');frame=requestAnimationFrame(render);document.addEventListener('visibilitychange',visibility);}
-}catch(error){if(!closed){$('status').hidden=false;$('status').textContent=`表示できません: ${error.message}`;console.error(error);}}
+}catch(error){if(!closed){$('status').hidden=false;$('status').textContent=`${freeView&&entryQuery.get('lang')==='en'?'Cannot be shown':'表示できません'}: ${error.message}`;console.error(error);}}

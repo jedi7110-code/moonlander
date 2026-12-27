@@ -35,7 +35,7 @@ export function measure(study,actions,{dt=1/60,skin=6}={}){
 // far the point it rolls on wanders (mm on board); how fast her joints turn; how the trunk rides.
 export function stairs(study,name,seconds=11){
   const {THREE,trials}=study,cat=trials[2],size=cat.root.scale.x,{bones}=cat.rig,V=THREE.Vector3,out={hover:0,sink:0,wander:0,over:0,spin:0,lift:0,tilt:0},at={},last={};
-  const SOLE={paw3_:[[0,-.0076,.024],[0,-.0076,-.004]],feet_:[[0,-.0063,.024],[0,-.0063,-.004]]};let before=null;
+  const SOLE={paw3_:[[0,-.0076,.0177],[0,-.0076,-.004]],feet_:[[0,-.0063,.024],[0,-.0063,-.004]]};let before=null;
   study.play('立つ',3);study.play(name,seconds,(t,o)=>{
     if(!o.plan||o.plan.weight<1)return;
     const note=(k,v,w)=>{if(v>out[k]){out[k]=v;at[k]=w+'@'+t.toFixed(2);}};

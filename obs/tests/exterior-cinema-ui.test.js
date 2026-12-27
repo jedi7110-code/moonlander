@@ -138,6 +138,13 @@ test('the in-game exterior uses the study mouse viewer and can return immediatel
   f.ui.closeButton.onclick();assert.equal(f.ui.open,false);
   f.ui.show({opening:true,waitForHost:true});f.ui.dispose();assert.equal(f.ui.open,false);assert.equal(f.ui.frame,null);
 });
+test('the observation mode speaks the language of the cabin and is named so',t=>{
+  const f=fixture(t);f.ui.show();
+  assert.equal(new URL(f.ui.frame.src).searchParams.get('lang'),'ja');assert.equal(f.ui.shell.attributes['aria-label'],'観察モード');
+  f.message('exit');assert.equal(f.ui.open,false);assert.equal(f.document.activeElement,f.trigger);
+  f.ui.words=(ja,en)=>en;f.ui.show();
+  assert.equal(new URL(f.ui.frame.src).searchParams.get('lang'),'en');assert.equal(f.ui.shell.attributes['aria-label'],'Observation');
+});
 test('the explicit study movie still opens the numbered cinematic viewer',t=>{
   const f=fixture(t);f.ui.show({cinematic:true,core:2.4,phase:70,rpm:5.3});
   const url=new URL(f.ui.frame.src);assert.equal(url.pathname,'/obs/ship-exterior-cinema.html');

@@ -22,8 +22,9 @@ const dive=(p,head)=>{const s=(p.y-ROOT.y)*ALONG.y+(p.z-ROOT.z)*ALONG.z;return .
 // Her front runs from the throat to the fore legs in one even line, the same for body and head. Handed back: how
 // far forward a point of part i must go, posed at p and at rest at q. low, high: the heights the line spans; order 2
 // allows it one bend only; apart: in this pose the two skins have come away from each other, and each finds the line by itself. turn: with the
-// neck stretched forward the line lies along its underside, so many degrees from the upright; low and high run along it.
-export function breastLine(cat,{low,high,back=0,order=3,apart=false,turn=0}){
+// neck stretched forward the line lies along its underside, so many degrees from the upright; low and high run along it. taut: no curve
+// but a cord drawn tight along the head's own skin, which bridges the hollow under her throat and pulls nothing in.
+export function breastLine(cat,{low,high,back=0,order=3,apart=false,turn=0,taut=false}){
   const co=Math.cos(turn*Math.PI/180),si=Math.sin(turn*Math.PI/180),lay=p=>V(p.x,p.y*co+p.z*si,p.z*co-p.y*si);
   const n=30,step=(high-low)/(n-1),mid=cat.rig.bones.pelvis.position.x,blank=()=>new Float64Array(n).fill(-1),reach=apart?.0032:.006;
   const fronts=cat.skins.map((_,i)=>{const front=blank(),skin=posed(cat,i);for(let v=0;v<skin.count;v++){const p=lay(skin.at(v).p);if(Math.abs(p.x-mid)>.012||p.z<back)continue;for(let k=0;k<n;k++)if(Math.abs(p.y-low-k*step)<reach)front[k]=Math.max(front[k],p.z);}return front;});
@@ -36,16 +37,45 @@ export function breastLine(cat,{low,high,back=0,order=3,apart=false,turn=0}){
   if(order<3)A[3][3]=1;
   for(let r=0;r<4;r++){const q=A[r][r];for(let c=r;c<5;c++)A[r][c]/=q;for(let o=0;o<4;o++)if(o!==r){const f=A[o][r];for(let c=r;c<5;c++)A[o][c]-=f*A[r][c];}}
   const cubic=t=>A[0][4]+t*(A[1][4]+t*(A[2][4]+t*A[3][4]));
-  const lines=apart?fronts.map(f=>{                          // heights a skin does not reach take the nearest it has
+  // The cord: from every height the highest straight line between two others that pass it on either side.
+  const cord=f=>even(f.map((v,k)=>{let most=v;for(let a=0;a<k;a++)if(f[a]>-1)for(let b=k+1;b<n;b++)if(f[b]>-1)most=Math.max(most,f[a]+(f[b]-f[a])*(k-a)/(b-a));return most;}));
+  // Close by the breast the hollow is as deep as a little farther out, or a slit would stay open along it.
+  const bare=f=>f.map((v,k)=>Math.min(...[-2,-1,0,1,2].map(o=>f[k+o]).filter(z=>z>-1),v>-1?v:Infinity));
+  const lines=taut?fronts.map((f,i)=>{if(i!==cat.face)return {z:f,shift:blank().fill(0)};const most=cord(f),z=bare(f);return {z,most,shift:most.map((v,k)=>f[k]>-1?Math.max(0,v-z[k]):0)};}):apart?fronts.map(f=>{                          // heights a skin does not reach take the nearest it has
     const has=[...f.keys()].filter(k=>f[k]>-1),z=f.map((v,k)=>v>-1||!has.length?v:f[has.reduce((a,b)=>Math.abs(b-k)<Math.abs(a-k)?b:a)]);return {z,shift:z.map((v,k)=>cubic(k/(n-1))-v)};
   }):[{z:front,shift:even(front.map((z,k)=>cubic(k/(n-1))-z))}];
   const line=(at,q,i)=>{
     const p=lay(at),t=(p.y-low)/step;if(t<=0||t>=n-1)return 0;
-    const l=lines[apart?i:0],k=Math.floor(t),z=l.z[k]+(l.z[k+1]-l.z[k])*(t-k);let d=l.shift[k]+(l.shift[k+1]-l.shift[k])*(t-k);
+    const l=lines[apart||taut?i:0],k=Math.floor(t),z=l.z[k]+(l.z[k+1]-l.z[k])*(t-k);let d=l.shift[k]+(l.shift[k+1]-l.shift[k])*(t-k);
+    if(taut&&!d)return 0;
+    if(l.most)d=Math.min(d,Math.max(0,l.most[k]+(l.most[k+1]-l.most[k])*(t-k)-p.z));
     if(apart)d-=dive(q,i===cat.face);
-    return d*smooth(0,6,t)*smooth(n-1,n-7,t)*smooth(.055,.004,z-p.z)*smooth(.055,.006,Math.abs(p.x-mid));
+    return d*smooth(0,taut?3:6,t)*smooth(n-1,n-7,t)*smooth(.055,.004,z-p.z)*smooth(.055,.006,Math.abs(p.x-mid));
   };
   line.out=V(0,-si,co);return line;
+}
+
+// Head low between the fore legs, her nape would fall in behind the skull as if the neck were broken, and the shoulders stand out behind it.
+// Instead one hollow line runs from behind the ears to the loin, `sag` under the straight one at its deepest: skin that lies under it comes up,
+// skin that stands over it goes down. The skull itself keeps its shape. skins: her skin so far. Handed back: how far up a point of it goes,
+// posed at p and at rest at q.
+export function napeLine(cat,skins,{sag,wide=[.012,.054]}){
+  const {pelvis,'Bone.001':loin,'Bone.004':skull}=cat.rig.bones,mid=pelvis.position.x,low=loin.position.z+.018,high=skull.position.z+.010,n=64,step=(high-low)/(n-1),top=new Float64Array(n).fill(-1);
+  // The height of the skin along the middle of her, read off its edges: on her back the points stand far apart.
+  for(const {p,ring} of skins)p.forEach((a,j)=>{for(const o of ring[j]){
+    const b=p[o];if(o<j||Math.max(a.z,b.z)<low-step||Math.min(Math.abs(a.x-mid),Math.abs(b.x-mid))>.02)continue;
+    const m=Math.ceil(a.distanceTo(b)/.0008);for(let k=0;k<=m;k++){const t=k/m,c=Math.round((a.z+(b.z-a.z)*t-low)/step);if(c>=0&&c<n&&Math.abs(a.x+(b.x-a.x)*t-mid)<.010)top[c]=Math.max(top[c],a.y+(b.y-a.y)*t);}
+  }});
+  const rise=top.map((v,k)=>{const u=k/(n-1);return top[0]+(top[n-1]-top[0])*u-4*sag*u*(1-u)-v;});
+  for(let r=0;r<2;r++){const b=rise.slice();for(let k=1;k<n-1;k++)rise[k]=(b[k-1]+2*b[k]+b[k+1])/4;}
+  return (p,q,head)=>{
+    const s=(q.y-ROOT.y)*ALONG.y+(q.z-ROOT.z)*ALONG.z,front=(q.z-ROOT.z)*ALONG.y-(q.y-ROOT.y)*ALONG.z;
+    // The neck is drawn in so far that the edge of the body's skin would look out over the head's: it goes deeper under it.
+    const under=head?0:.014*smooth(HOLD-.011,HOLD-.001,s)*smooth(.012,-.010,front);
+    const t=(p.z-low)/step;if(t<=0||t>=n-1)return -under;
+    const k=Math.floor(t),at=a=>a[k]+(a[k+1]-a[k])*(t-k);
+    return -under+at(rise)*smooth(.034,.006,at(top)-p.y)*smooth(wide[1],wide[0],Math.abs(p.x-mid))*smooth(.132,.108,s);
+  };
 }
 
 // The unwraps cut the skin into islands: one point per place, and who stands next to whom.
@@ -62,9 +92,26 @@ function normalsOf(p,{own,tri}){
   return out.map(v=>v.normalize());
 }
 
+// Skin drawn afresh between its edges, as even as a sheet can be: the free points go where the bends of the whole come out least, and
+// the sheet meets the skin around it without a kink. rest: the skin at rest, whose grain it keeps. Least squares, by conjugate gradients.
+function drawSheet(p,rest,ring,free){
+  const m=p.length,row=[],own=[];for(let j=0;j<m;j++)if(free[j]||ring[j].some(o=>free[o]))row.push(j);for(let j=0;j<m;j++)if(free[j])own.push(j);
+  const share=row.map(j=>{const w=ring[j].map(o=>1/Math.max(1e-5,rest[j].distanceTo(rest[o]))),sum=w.reduce((a,b)=>a+b,0);return w.map(v=>v/sum);});
+  const bends=x=>{const y=new Float64Array(m);row.forEach((j,a)=>{let v=x[j];const w=share[a],near=ring[j];for(let k=0;k<near.length;k++)v-=w[k]*x[near[k]];y[j]=v;});return y;};
+  const back=y=>{const x=new Float64Array(m);row.forEach((j,a)=>{const v=y[j],w=share[a],near=ring[j];x[j]+=v;for(let k=0;k<near.length;k++)x[near[k]]-=w[k]*v;});for(let j=0;j<m;j++)if(!free[j])x[j]=0;return x;};
+  const dot=(a,b)=>{let v=0;for(const j of own)v+=a[j]*b[j];return v;};
+  for(const axis of ['x','y','z']){
+    const x=Float64Array.from(p,v=>v[axis]),g=back(bends(x)).map(v=>-v),q=g.slice();let size=dot(g,g);const enough=size*1e-10;
+    for(let n=0;n<1500&&size>enough;n++){const h=back(bends(q)),a=size/dot(q,h);for(const j of own){x[j]+=a*q[j];g[j]-=a*h[j];}const next=dot(g,g);for(const j of own)q[j]=g[j]+next/size*q[j];size=next;}
+    for(const j of own)p[j][axis]=x[j];
+  }
+}
+
 // The shape of part `index` in the pose the bones hold now. masses: round flesh, middle and radii, x to either side;
 // `on` names the bones whose skin it may move. press: how far above the floor her weight still flattens her.
-export function shapeRest(cat,index,{masses=[],line=null,press=0,rounds=5}){
+// sheet: the head's skin is drawn afresh in one piece, without a fold, between these two heights along the neck, at the nape and at the throat.
+// nape: napeLine's lift, which is measured on this skin as it is before: look hands that back.
+export function shapeRest(cat,index,{masses=[],line=null,press=0,rounds=5,sheet=null,nape=null,look=false}){
   const {skeleton,bones}=cat.rig,names=skeleton.bones.map(b=>b.name),g=cat.skins[index].geometry,pos=g.attributes.position,nor=g.attributes.normal,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,n=pos.count;
   const net=g.userData.welded??=welded(g),{own,first,ring}=net,m=first.length,skin=[],p=[],now=posed(cat,index);
   for(const i of first){const {M,p:q}=now.at(i);skin.push(M);p.push(q);}
@@ -84,6 +131,14 @@ export function shapeRest(cat,index,{masses=[],line=null,press=0,rounds=5}){
   const sweep=k=>{const next=p.map((v,j)=>{if(free[j]<.02)return v;const a=new Vector3();for(const o of ring[j])a.add(p[o]);return v.clone().lerp(a.multiplyScalar(1/ring[j].length),k*free[j]);});for(let j=0;j<m;j++)p[j].copy(next[j]);};
   const down=()=>{for(let j=0;j<m;j++)if(p[j].y<ground)p[j].y=ground;};
   if(line)p.forEach((q,j)=>{q.addScaledVector(line.out,line(q,V(pos.getX(first[j]),pos.getY(first[j]),pos.getZ(first[j])),index));});
+  if(sheet&&index===cat.face){
+    const rest=first.map(i=>V(pos.getX(i),pos.getY(i),pos.getZ(i)));
+    rest.forEach((q,j)=>{const y=q.y-ROOT.y,z=q.z-ROOT.z,s=y*ALONG.y+z*ALONG.z,front=smooth(-.03,.03,z*ALONG.y-y*ALONG.z);const [low,high]=[0,1].map(k=>sheet.nape[k]+(sheet.throat[k]-sheet.nape[k])*front);free[j]=s>low&&s<high?1:0;});
+    drawSheet(p,rest,ring,free);const loose=free.slice();for(let j=0;j<m;j++)if(!loose[j]&&ring[j].some(o=>loose[o]))free[j]=.25;
+  }
+  if(look)return {p,ring};
+  if(nape)p.map((q,j)=>nape(q,V(pos.getX(first[j]),pos.getY(first[j]),pos.getZ(first[j])),index===cat.face)).forEach((up,j)=>{p[j].y+=up;free[j]=Math.max(free[j],smooth(0,.004,Math.abs(up)));});
+  if(nape&&index===cat.face)for(let i=0;i<120;i++)sweep(.6);      // the neck drawn in, its skin would lie in folds
   // Swell and smooth by turns: smoothing alone would draw the leg thin again.
   if(lumps.length){
     for(let k=0;k<rounds;k++){swell();for(let i=0;i<5;i++)sweep(.6);}
@@ -148,17 +203,18 @@ export function shutEyes(cat,index){
 
 // Afraid, she turns her ears out and back and lays them low. Each bends over the line where it stands on the skull: a middle on that
 // line, its upright, the length over which the bend is shared out, and degrees: opening turned outwards, tipped outwards, tipped back.
-const EARS={root:[.0345,.278,.104],up:[.69,.72,0],over:.018,open:52,out:30,back:16};
+// A head of another size (studies/lucy-ginger/head-size.mjs) brings its own middle and length.
+export const EARS={root:[.0345,.278,.104],up:[.69,.72,0],over:.018,open:52,out:30,back:16};
 export function layEars(cat,index){
-  const up=V(...EARS.up).normalize(),D=Math.PI/180,q=new Quaternion(),one=new Quaternion(),v=new Vector3(),n=new Vector3();
+  const {root:at,over}={...EARS,...cat.ears},up=V(...EARS.up).normalize(),D=Math.PI/180,q=new Quaternion(),one=new Quaternion(),v=new Vector3(),n=new Vector3();
   const bend=side=>{const turn=(axis,a)=>new Quaternion().setFromAxisAngle(axis,a*D);
     return turn(V(0,0,1),-side*EARS.out).multiply(turn(V(1,0,0),-EARS.back)).multiply(turn(V(side*.35,.94,0).normalize(),side*EARS.open));};
   const bends={1:bend(1),'-1':bend(-1)};
   const lay=(pos,nor)=>{
     const shift=new Float32Array(pos.count*3),tilt=nor&&new Float32Array(pos.count*3);
     for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i),side=x>0?1:-1,root=V(side*EARS.root[0],EARS.root[1],EARS.root[2]);v.fromBufferAttribute(pos,i).sub(root);
-      const w=smooth(0,EARS.over,side*v.x*up.x+v.y*up.y);if(!w)continue;
+      const x=pos.getX(i),side=x>0?1:-1,root=V(side*at[0],at[1],at[2]);v.fromBufferAttribute(pos,i).sub(root);
+      const w=smooth(0,over,side*v.x*up.x+v.y*up.y);if(!w)continue;
       q.copy(one).slerp(bends[side],w);n.copy(v).applyQuaternion(q).sub(v);shift.set([n.x,n.y,n.z],i*3);
       if(nor){n.fromBufferAttribute(nor,i);v.copy(n).applyQuaternion(q).sub(n);tilt.set([v.x,v.y,v.z],i*3);}
     }

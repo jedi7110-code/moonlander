@@ -108,7 +108,8 @@ export class CurtisView {
       facing:Math.sign(Math.sin(routine.yaw))||1,walkYaw:routine.yaw,walkDistance:routine.walkDistance,
       action:seated?'lounge':s.kind==='coffee'?'hydro':null,
       time:routine.time,dt,actionTime:coffee?(coffee.brewing?0:coffee.drinkTime):age,actionDuration:coffee?coffee.drinkDuration:s.duration,
-      leisure:conversation?'conversation':null,conversation,loungeExit:exit,diningDocks:s.kind==='coffee'?{mug:this.dock}:null};
+      leisure:conversation?'conversation':null,conversation,loungeExit:exit,diningDocks:s.kind==='coffee'?{mug:this.dock}:null,
+      standing:!seated&&!['coffee','climb','stairs'].includes(s.kind)};
     // On the stair tower the stair walk places body and legs (as for Milo).
     if(s.kind==='stairs'&&s.entered)poseHumanTrip(root,s.trip,s.t,routine.time,{waiting:routine.waiting,arrival:s.arrival,cabinPose:(walkDistance,walkStride)=>animateMilo(root,{...curtisPose,gait:undefined,walkDistance,walkStride})});
     else animateMilo(root,curtisPose);

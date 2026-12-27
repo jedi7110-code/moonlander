@@ -15,7 +15,7 @@ const V=(x,y,z)=>new Vector3(x,y,z),UP=V(0,1,0),LEFT=V(1,0,0),mix=(a,b,t)=>a+(b-
 export const STAIR={
   up:{shoulder:.134,hip:.145,ahead:-.037,clear:.020,roll:62},
   down:{shoulder:.158,hip:.134,ahead:.020,clear:.009,roll:62},
-  toe:.024,
+  toe:{paw3:.0177,feet:.024},
 };
 // The line of the stairs under x: through the middle of the treads, eased into both landings.
 function line(flight,x){
@@ -46,7 +46,7 @@ export function createStairs(rest,size){
     const out={hip:girdle(-1,rest.leg1_L.y-.005,P.hip),shoulder:girdle(1,rest.paw1_L.y-.005,P.shoulder),paws:{}};
     const lead=later.phase-plan.phase,air=1-CAT_STAIR_GAIT.duty,T=STAIRS.tread,along=x=>(x-flight.a[0])*flight.sign;
     plan.feet.forEach((f,i)=>{
-      const n=nameOf(f),r=rest[n],soon=later.feet[i],going=!f.planted||!soon.planted,toe=STAIR.toe,sole=.0075;
+      const n=nameOf(f),r=rest[n],soon=later.feet[i],going=!f.planted||!soon.planted,toe=STAIR.toe[n.slice(0,4)],sole=.0075;
       const spot=q=>{const p=local(q.x,q.y,q.z);return V(mix(p.x,r.x,.6),p.y+r.y,p.z);};
       // Rolled up by `a` over its toes, which stay where they are.
       const rolled=(p,a)=>V(p.x,p.y-sole+toe*Math.sin(a)+sole*Math.cos(a),p.z+toe-toe*Math.cos(a)+sole*Math.sin(a));

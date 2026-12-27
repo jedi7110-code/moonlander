@@ -61,6 +61,35 @@ test('hems and collar have thickness, and the trousers are turned up twice over 
   }
 });
 
+test('the sleeves end in an even hem, clear of an arm that has no step under it',()=>{
+  for(const [name,wear]of [['tee',undefined],['jacket',{backPrint:null,openShirt:new Texture()}]]){
+    const root=dressed(wear),{clothes,bodySkin:skin,arms}=root.userData;animateMilo(root,still);root.updateMatrixWorld(true);
+    const mesh=clothes[name],{rim,part,region}=mesh.geometry.attributes,cloth=posedPoints(mesh),{armRegion}=skin.geometry.attributes,flesh=posedPoints(skin);
+    for(const {side,arm,elbow}of arms){
+      // along the arm, from the shoulder down, and across it
+      const top=arm.getWorldPosition(new Vector3()),way=elbow.getWorldPosition(new Vector3()).sub(top).normalize(),down=p=>p.clone().sub(top).dot(way);
+      const hem=[];for(let i=0;i<part.count;i++)if(!part.getX(i)&&rim.getX(i)===0&&region.getX(i)>.75&&cloth[i].x*side>0)hem.push(cloth[i]);
+      const mid=hem.reduce((s,p)=>s.add(p),new Vector3()).divideScalar(hem.length),at=hem.map(p=>({d:down(p),x:p.x-mid.x,z:p.z-mid.z}));
+      // (the hem may lie aslant, but in one plane: least squares over x and z)
+      const sum=f=>at.reduce((s,p)=>s+f(p),0),n=at.length,xx=sum(p=>p.x*p.x),zz=sum(p=>p.z*p.z),xz=sum(p=>p.x*p.z),dx=sum(p=>p.d*p.x),dz=sum(p=>p.d*p.z),det=xx*zz-xz*xz,m=sum(p=>p.d)/n,a=(dx*zz-dz*xz)/det,b=(dz*xx-dx*xz)/det;
+      const off=Math.max(...at.map(p=>Math.abs(p.d-m-a*p.x-b*p.z)));assert.ok(off<.008,`${name} ${side}: the hem strays ${(off*1000).toFixed(1)} mm`);
+      const own=flesh.filter((p,i)=>armRegion.getX(i)>.5&&p.x*side>0);
+      const girth=d=>{const s=own.filter(p=>Math.abs(down(p)-d)<.006);assert.ok(s.length>12);const w=k=>Math.max(...s.map(p=>p[k]))-Math.min(...s.map(p=>p[k]));return [w('x'),w('z')];};
+      // from just inside the opening to a hand's breadth below it
+      const rings=[];for(let d=m-.006;d<m+.07;d+=.006)rings.push(girth(d));
+      rings.slice(1).forEach((r,i)=>r.forEach((w,k)=>assert.ok(Math.abs(w-rings[i][k])<.0055,`${name} ${side}: the arm steps by ${((w-rings[i][k])*1000).toFixed(1)} mm, ${i*6} mm under the hem`)));
+    }
+  }
+});
+
+test('the upper arm keeps its thickness inside the sleeve: the biceps is no ball under a thin neck',async()=>{
+  const body=JSON.parse(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url),'utf8')),{positions:p,armRegions:r}=body;
+  for(const side of [-1,1]){
+    const inner=y=>{let least=9;for(let i=0;i<r.length;i++)if(r[i]>.5&&p[i*3]*side>0&&Math.abs(p[i*3+1]-y)<.009)least=Math.min(least,p[i*3]*side);return least;};
+    const stands=inner(1.33)-inner(1.28);assert.ok(stands<.010,`it stands out by ${(stands*1000).toFixed(1)} mm on the inside`);
+  }
+});
+
 test('belt, loops and pockets lie on the cloth',()=>{
   const root=dressed(),{trousers}=root.userData.clothes;animateMilo(root,still);root.updateMatrixWorld(true);
   const p=posedPoints(trousers),shell=of(trousers,PART.shell).map(i=>p[i]);

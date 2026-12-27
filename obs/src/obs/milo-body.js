@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {armBruiseShader} from './injury-appearance.js';
 import {loadMiloClothes} from './milo-clothes.js';
 import {loadCrewBoots} from './crew-boots.js';
+import {attachHeldHand} from './held-hand.js';
 import {HAND_FIT,createForearm,updateForearm} from './milo-forearm.js';
 import {fleshLight,SKIN_GRAIN} from './crew-skin.js';
 
@@ -67,6 +68,8 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
   }
   const bones=data.bones.map(spec=>{const bone=new THREE.Bone();bone.name='Milo skin '+spec.name;drivers[spec.name].add(bone);return bone;});
   const inverses=data.bones.map(({target})=>new THREE.Matrix4().makeTranslation(...target.map(v=>-v)));
+  // (nothing hangs on these until he takes something in his fingers)
+  for(const rig of arms){const held=attachHeldHand(rig);bones.push(...held.bones);inverses.push(...held.inverses);}
   yield;
   const geometry=bodyGeometry(data,lean);
   yield;
@@ -111,13 +114,13 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
       diffuseColor.rgb=mix(diffuseColor.rgb,palmColour*(.90+.16*broad),vTone.y*.75);
       // Nails, set in the flat back of each finger end; creases over the joints.
       float up=vDigit.y,over=vDigit.z,along=vDigit.x,edge=max(fwidth(along)*1.2,.008);
-      vec2 plate=vec2(over/.74,(along-.905)/.082);
+      vec2 plate=vec2(over/.70,(along-.934)/.048);
       float inside=1.-pow(pow(abs(plate.x),3.2)+pow(abs(plate.y),3.2),1./3.2);
       nail=smoothstep(-.02,.10,inside)*smoothstep(.10,.35,up)*step(.5,along);
       diffuseColor.rgb*=1.-.30*smoothstep(.16,.0,abs(inside))*smoothstep(.10,.35,up)*step(.5,along);
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb*vec3(1.16,1.02,1.0),vec3(.62,.50,.43),smoothstep(.965,.985,along)*.7+.18),nail*.75);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(diffuseColor.rgb*vec3(1.16,1.02,1.0),vec3(.62,.50,.43),smoothstep(.971,.978,along)*.7+.18),nail*.75);
       float fold=0.;for(int k=0;k<3;k++)fold+=smoothstep(.010+edge,.0,abs(along-.50-float(k-1)*.030))+smoothstep(.008+edge,.0,abs(along-.80-float(k-1)*.022));
-      fold*=smoothstep(.15,.6,abs(up))*step(.05,along)*(1.-nail)*(1.-vTone.z);
+      fold*=smoothstep(.15,.6,abs(up))*step(.05,along)*(1.-nail)*(1.-vTone.z*step(along,.65));
       diffuseColor.rgb*=1.-.16*fold;
       skinRelief=(skinNoise(at*760.)*.55+skinNoise(at*1500.)*.45)*.00016*(1.-smoothstep(.0006,.0022,reach))-fold*.00022+nail*.00030;
       // Ribbed socks, seen above the boots when he sits.

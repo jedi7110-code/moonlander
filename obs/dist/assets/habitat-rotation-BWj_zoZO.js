@@ -1,0 +1,1 @@
+const r=200/(2*Math.PI),e=Math.sqrt(9.80665/r),o=Object.freeze({circumference:200,radius:r,radiansPerSecond:e,rpm:e*30/Math.PI,periodSeconds:2*Math.PI/e}),c=Object.freeze({rate:.6,periodSeconds:o.periodSeconds/.6}),s=n=>-(n%c.periodSeconds/c.periodSeconds)*2*Math.PI;export{o as H,s as c};

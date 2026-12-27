@@ -8,6 +8,7 @@ import {solveHingeArm,armPose,contactArm,moveArm} from './arm-ik.js';
 import {setMealHandFit} from './cup-hand-fit.js';
 import {createCatTeaser} from './cat-teaser.js';
 import {createPadTerminal} from './pad-terminal.js';
+import {fixture} from './fixtures.js';
 
 export const LEISURE_LABELS={conversation:['カーティスと会話中','Talking with Curtis'],tablet:['パッド端末を読んでいる','Reading on a tablet'],music:['音楽を聴いている','Listening to music'],cat:['猫と遊んでいる','Playing with the cat']};
 
@@ -62,6 +63,8 @@ export function createLeisureProps(body,m){
   const tablet=createPadTerminal(),phones=new THREE.Group(),toy=new THREE.Group();
   tablet.name='Reading tablet';phones.name='Personal headphones';toy.name='Cat teaser';
   for(const prop of [tablet,phones,toy]){body.add(prop);prop.visible=false;}
+  const sewn=fixture('headphones','lounge table');
+  if(sewn){phones.add(sewn);createCatTeaser(toy,m);return{tablet,phones,toy};}
   const curve=new THREE.EllipseCurve(0,0,.112,.142,0,Math.PI,false,0);
   const path=new THREE.CatmullRomCurve3(curve.getPoints(36).map(p=>new THREE.Vector3(p.x,p.y,0)));
   phones.add(new THREE.Mesh(new THREE.TubeGeometry(path,36,.009,8,false),m.dark));

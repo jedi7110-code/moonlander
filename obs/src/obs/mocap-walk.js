@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import {solveHingeLeg} from './leg-ik.js';
 import {relaxMiloHand} from './milo-hands.js';
 import miloWalkData from './milo-walk-cycle.json' with {type:'json'};
+// How much further out the arms swing, in radians, for the bent fingers to pass the thigh.
+export const HAND_ROOM=.05;
 export {miloWalkData};
 
 const down=new THREE.Vector3(0,-1,0),xAxis=new THREE.Vector3(1,0,0),yAxis=new THREE.Vector3(0,1,0);
@@ -149,7 +151,7 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
     const inChest=torso.clone().invert(),ahead=new THREE.Vector3(0,0,1).applyQuaternion(torso);
     for(const [segment,keep]of [[upper,.34],[lower,.42]]){
       const direction=down.clone().applyQuaternion(segment).applyQuaternion(inChest);
-      segment.premultiply(new THREE.Quaternion().setFromAxisAngle(ahead,(keep-1)*Math.atan2(direction.x,-direction.y)));
+      segment.premultiply(new THREE.Quaternion().setFromAxisAngle(ahead,(keep-1)*Math.atan2(direction.x,-direction.y)+side*HAND_ROOM));
     }
     if(walk!==1){
       const rest=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.05,0,side*ARM_HANG,'XYZ')),restLower=rest.clone().multiply(standElbow);

@@ -39,11 +39,11 @@ test('the exterior button is a lettered key of the control panel',async()=>{
   const html=await readFile(new URL('../src/obs.html',import.meta.url),'utf8');
   const button=html.match(/<button\b[^>]*id="obs-exterior"[^>]*>[\s\S]*?<\/button>/)?.[0];
   assert.ok(button);
-  assert.match(button,/class="key"/);assert.match(button,/<span data-ja="船の外" data-en="Outside">船の外<\/span>/);
+  assert.match(button,/class="key"/);assert.match(button,/<span data-ja="観察モード" data-en="Observe">観察モード<\/span>/);
   assert.match(button,/aria-haspopup="dialog"/);
-  assert.match(button,/aria-label="船の外を見る"/);
+  assert.match(button,/aria-label="観察モード。宇宙船と乗っている者を見る"/);
   const main=await readFile(new URL('../src/obs/main.js',import.meta.url),'utf8');
-  assert.match(main,/\$\('obs-exterior'\)\.setAttribute\('aria-label',words\('船の外を見る','Outside: ship exterior'\)\)/);
+  assert.match(main,/\$\('obs-exterior'\)\.setAttribute\('aria-label',words\('観察モード。宇宙船と乗っている者を見る','Observation: the ship and those on board'\)\)/);
 });
 
 test('the rotating habitat belongs to the mothership, while Barramundi remains the lander',async()=>{

@@ -9,7 +9,7 @@ export const VIEWS={near:[1.35,.62,1.75,24],side:[2.4,.35,0,24],front:[0,.45,2.4
 let clock=5000;
 export function shot(act,seconds,{view='near',w=400,h=300,yaw=.6,spot=[7.4,3.392,2.1],layers=null,sharp=2,wait=1,name=act+' '+seconds}={}){
   const v=cabinView,c=v.cat,d=v.catDress,r=v.renderer,{width:W,height:H}=v,ratio=r.getPixelRatio(),cam=v.camera.clone(),[side,up,ahead,fov,look=.22]=VIEWS[view]??view;
-  const step=(o,dt)=>{d.release();c.position.set(...spot);c.visible=true;const all={time:clock+=dt,dt,yaw,headingControlled:true,facing:1,walkDistance:0,mode:'idle',remaining:60,actionTime:0,...o};animateCabinLucy(c,all);if(o.run)v.catRun?.update({distance:all.walkDistance,speed:2.6});d.update(all);};
+  const step=(o,dt)=>{d.release();c.position.set(...spot);c.visible=true;const all={time:clock+=dt,dt,yaw,headingControlled:true,facing:1,walkDistance:0,mode:'idle',remaining:60,actionTime:0,...o};animateCabinLucy(c,d.leading(all));if(o.run)v.catRun?.update({distance:all.walkDistance,speed:2.6});d.update(all);};
   for(let i=0;i<60*wait;i++)step({},1/30);for(let t=0;t<seconds;t+=1/60)step(ACTS[act](t),1/60);
   const cs=Math.cos(yaw),sn=Math.sin(yaw);cam.fov=fov;cam.aspect=w/h;cam.near=.05;cam.position.set(spot[0]+side*cs+ahead*sn,spot[1]+up,spot[2]-side*sn+ahead*cs);cam.lookAt(spot[0],spot[1]+look,spot[2]);cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
   r.setPixelRatio(1);r.setSize(w*sharp,h*sharp,false);d.setDetail(cam,h*sharp);if(layers)d.setLayers(layers);v.renderScene(cam);

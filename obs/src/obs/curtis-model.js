@@ -8,8 +8,9 @@ import {createMiloSteps,animateMilo} from './characters.js';
 import {runPreparationSteps,nextPreparationFrame} from './background-preparation.js';
 import {limitShadowCasters} from './lighting.js';
 
-export async function createCurtis(){
-  const [m,head,,map]=await Promise.all([materials(),loadCrewHead('curtis',{copy:'-light'}),loadMiloBody(),
+// copy: '-light' for the cabin's own pictures of his head, '' for the originals (character-cast.js).
+export async function createCurtis({copy='-light'}={}){
+  const [m,head,,map]=await Promise.all([materials(),loadCrewHead('curtis',{copy}),loadMiloBody(),
     new THREE.TextureLoader().loadAsync(`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/curtis-space-print-no-rockets.png`)]);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=8;

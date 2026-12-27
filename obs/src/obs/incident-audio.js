@@ -82,7 +82,7 @@ const takes={
 };
 export function incidentAudio(audio,random=Math.random){
   const cache=new Map(),playing=new Set(),last=new Map();
-  let voice=null,changing=false,jet=null;
+  let voice=null,changing=false,jet=null,speech=null,said=null;
   void audio.loadDeferred('incidentVoices');
   function stopVoice(){
     if(voice&&!voice.ended&&!voice.stopping)audio.stopVoice(voice);
@@ -165,6 +165,15 @@ export function incidentAudio(audio,random=Math.random){
         voice=audio.play('incidentVoices',{offset:start+elapsed,duration:length-elapsed});
       }else changing=false;
     },
-    stop(){stopVoice();for(const node of playing)node.stop();playing.clear();}
+    // What Milo is saying (milo-voice.js), and how far into it the film is. Paused, muted or loaded late, he goes on
+    // from there: the words stay with his mouth.
+    syncSpeech(clip,elapsed){
+      const silence=()=>{if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=null;};
+      if(clip!==said){if(clip)silence();said=clip;if(clip)speech=null;}
+      if(!clip||!audio.audible||elapsed<0||elapsed>clip.seconds-.08)return;
+      if(speech&&!speech.stopping)return;
+      speech=audio.play('incidentVoices',{offset:clip.at+elapsed,duration:clip.seconds-elapsed});
+    },
+    stop(){stopVoice();if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=null;for(const node of playing)node.stop();playing.clear();}
   };
 }

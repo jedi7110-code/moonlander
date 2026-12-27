@@ -93,6 +93,12 @@ function swingElbow(rig,chest,ease,planning){
   hand.quaternion.premultiply(spin.setFromAxisAngle(inner,-best/DEG));
   return best;
 }
+// Swing the elbow by an angle round the line from shoulder to wrist; the hand keeps its place and its direction.
+export function swivelArm({arm,elbow,hand},angle){
+  axis.copy(hand.position).applyQuaternion(elbow.quaternion).add(elbow.position).normalize();
+  inner.copy(axis).applyQuaternion(lowerArm.copy(elbow.quaternion).invert());axis.applyQuaternion(arm.quaternion);
+  arm.quaternion.premultiply(spin.setFromAxisAngle(axis,angle));hand.quaternion.premultiply(spin.setFromAxisAngle(inner,-angle));
+}
 export const planElbow=(rig,chest=null)=>swingElbow(rig,chest,EASY,true);
 export const easeArm=(rig,chest=null)=>swingElbow(rig,chest,ALLOWED,false);
 

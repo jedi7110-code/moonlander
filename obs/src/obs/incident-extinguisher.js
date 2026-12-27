@@ -68,10 +68,15 @@ export function holdExtinguisher(milo,bottle,{t,grab,held,cock,hit,swing,aim=0,h
   }
   // From one hold to the next the bottle goes with the fist. Turned on its own it
   // would wring the wrist, and flip the arm half-way.
-  const action=hold(lever,raised),inHand=action.inHand;
+  const action=hold(lever,raised),inHand=action.inHand;let tank=null;
   moveArm(right,action,action,1);
-  for(const [weight,point,rotation,roll]of [[rest,vec(-.265,1.41,.43).add(shoulder),carry,CARRY_ROLL],[aim,vec(-.215,1.22,.285),spraying,0]]){
+  for(const [weight,toSpray,point,rotation,roll]of [[rest,false,vec(-.265,1.41,.43).add(shoulder),carry,CARRY_ROLL],[aim,true,vec(-.215,1.22,.285),spraying,0]]){
     if(!(weight>0))continue;
+    // (where the tank was before it came round to spray: from there the other hand goes to the hose)
+    if(toSpray&&support>0){
+      const pose=armPose(right),rotation=pose.upper.clone().multiply(pose.lower).multiply(pose.hand).multiply(inHand);
+      body.updateWorldMatrix(true,true);tank={rotation,contact:body.worldToLocal(right.hand.localToWorld(grip.clone()))};
+    }
     const next=hold(point,rotation,roll);
     moveArm(right,armPose(right),next,weight);inHand.slerp(next.inHand,weight);
   }
@@ -92,8 +97,9 @@ export function holdExtinguisher(milo,bottle,{t,grab,held,cock,hit,swing,aim=0,h
   bottle.position.copy(contact).sub(handle.clone().applyQuaternion(bottle.quaternion));
   if(support>0){
     const idle=armPose(left),pole=vec(.8,-.95,-.27);
-    const palmRotation=(lift<1?carry.clone():rotation.clone()).multiply(under);
-    const wrist=body.worldToLocal(contact.clone()).add(cradle.clone().sub(handle).applyQuaternion(rotation))
+    tank??={rotation,contact:body.worldToLocal(contact.clone())};
+    const palmRotation=(lift<1?carry.clone():tank.rotation.clone()).multiply(under);
+    const wrist=tank.contact.clone().add(cradle.clone().sub(handle).applyQuaternion(tank.rotation))
       .sub(offset(left,palm,palmRotation));
     if(lift<1)wrist.lerp(vec(.23,1.11,.28),1-ease(15.87,16.32,t));
     let pose=contactArm(left,wrist,palmRotation,pole,chest);

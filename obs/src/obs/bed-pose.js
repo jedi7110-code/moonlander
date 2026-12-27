@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {hingeAngles} from './gym.js';
 import {applySequentialBedEntry,propOnHands} from './bed-entry.js';
+import {ARM_HANG} from './figure-size.js';
 
 const smooth=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
 const lerp=THREE.MathUtils.lerp;
@@ -16,8 +17,9 @@ export function applyBedTransferPose(root,pose,{top,walkDepth,standingDepth,seat
   body.rotation.set(angle,0,0);body.position.set(0,hipY-c*.988,-s*.988);
   head.rotation.set(-.05*seat*(1-lay),0,0);
   for(const {arm,elbow,hand,side}of arms){
-    arm.rotation.set(lerp(.08*seat,-.1,lay),0,side*lerp(.025,.07,seat)*(1-lay));
-    elbow.rotation.set(lerp(-.12,-.18,lay),0,0);hand.rotation.y=side*Math.PI/2*(1-seat);
+    // (standing by the bed they hang as they do anywhere else)
+    arm.rotation.set(lerp(lerp(-.05,.08,seat),-.1,lay),0,side*lerp(ARM_HANG,.07,seat)*(1-lay));
+    elbow.rotation.set(lerp(lerp(-.08,-.12,seat),-.18,lay),0,0);hand.rotation.y=side*Math.PI/2*(1-seat);
   }
   for(const {leg,knee,boot,side}of legs){
     let ankleY,ankleZ,footPitch;

@@ -6,7 +6,7 @@ import {LEISURE_LABELS} from './leisure.js';
 import {t,line,getLang,toggleLang} from '../../../js/obs/i18n.js?v=15';
 import {CrewMotion,Supplies,CatRoutine,getStation,currentAction,advanceCabinTraffic} from './state.js';
 import {CabinStairs,cabinBodies} from './stair-traffic.js';
-import {worldActor,worldCat} from './curtis-traffic.js';
+import {worldActor} from './curtis-traffic.js';
 import {ObservationView} from './view.js';
 import {loadCabinLucyGroomCache} from './lucy-cabin.js';
 import {ObservationXR} from './xr.js';
@@ -35,7 +35,7 @@ import {HATCH_REPAIR_LABELS} from './hatch-repair.js';
 import {FLOORS,DECK,CABIN_FLOOR_Y} from './layout.js';
 import {exteriorCinema} from './exterior-session.js';
 import {createTypedMessage} from './typed-message.js';
-import {createPanelMap,createPanelClock,bindPanelKeys} from './control-panel.js';
+import {createPanelClock,bindPanelKeys} from './control-panel.js';
 
 const $=id=>document.getElementById(id);
 // The game table and the notices on the monitor draw icons; the panel's keys are lettered.
@@ -133,7 +133,7 @@ care.onPhase=phase=>{
 };
 care.onDeliver=()=>{feedback.notify('hatch','delivered');showMessage(words('食料、水、猫餌を受領。備蓄を補充した。','Food, water and cat food received. Reserves replenished.'),'LOGISTICS');};
 
-const panelMap=createPanelMap($('panel-map')),setClock=createPanelClock($('ship-clock'),document.querySelectorAll('.drums b'));
+const setClock=createPanelClock($('ship-clock'),document.querySelectorAll('.drums b'));
 bindPanelKeys($('observation'));
 const needElements={};
 let selectedNeed=null;
@@ -172,7 +172,6 @@ function updateHUD(reopenCameraControls=false){
   $('lamp-pressure').classList.toggle('lit',environment.state==='abnormal');
   $('lamp-health').classList.toggle('lit',brain.health.needsCare||brain.health.critical);
   $('lamp-comms').classList.toggle('lit',brain.isCalling());
-  panelMap.update({milo:worldActor(actor),cat:worldCat(cat.motion),droid:view?.droidRoutine?.position},{selected:view?.mode,fault:brain.environment.fault});
   document.querySelectorAll('[id^="view-"]').forEach(button=>{if(!['view-all','view-milo','view-cat','view-droid'].includes(button.id))return;const selected=button.id==='view-'+(view?.mode??'all');button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});
   updateCharacterCameraUI(document,view,words,{reopen:reopenCameraControls});
   const signal=feedback.summary,status=$('station-status');status.hidden=!signal;
@@ -226,7 +225,7 @@ function setNeedDetails(key,restoreFocus=false){
 function localize(){
   document.documentElement.lang=getLang();document.querySelectorAll('[data-ja]').forEach(el=>el.textContent=el.dataset[getLang()]);
   $('obs-lang').firstElementChild.textContent=words('EN','JA');$('obs-lang').setAttribute('aria-label',words('Switch to English','日本語に切り替え'));
-  $('obs-exterior').setAttribute('aria-label',words('船の外を見る','Outside: ship exterior'));
+  $('obs-exterior').setAttribute('aria-label',words('観察モード。宇宙船と乗っている者を見る','Observation: the ship and those on board'));
   for(const [selector,ja,en]of [['.control-panel','操作盤','Control panel'],['.panel-views','カメラ','Camera'],['#needs','マイロの状態','Milo’s condition']])document.querySelector(selector).setAttribute('aria-label',words(ja,en));
   $('obs-input').placeholder=words('マイロに話しかける','Talk to Milo');$('obs-input').setAttribute('aria-label',$('obs-input').placeholder);
   for(const [id,ja,en]of [['view-all','全景','Wide view'],['view-milo','マイロに寄る','Follow Milo'],['view-cat','ルーシーに寄る','Follow Lucy'],['view-droid','ドロイド3817に寄る','Follow droid 3817'],['zoom-in','拡大','Zoom in'],['zoom-out','縮小','Zoom out'],['hq-message','司令部通信','Headquarters']])$(id).setAttribute('aria-label',words(ja,en));

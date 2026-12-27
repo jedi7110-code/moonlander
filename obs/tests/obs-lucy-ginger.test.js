@@ -5,7 +5,7 @@ import {PerspectiveCamera,Raycaster,Scene,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createCabinLucy,animateCabinLucy} from '../src/obs/lucy-cabin.js';
 import {createLucyRunRig} from '../src/obs/lucy-run-rig.js';
-import {poseCatPath} from '../src/obs/cat-stair-gait.js';
+import {poseCatPath,enterCatPath} from '../src/obs/cat-stair-gait.js';
 import {stairTrip,rightStairTrip} from '../src/obs/stair-trip.js';
 import {HeadLookRig} from '../src/obs/first-person-look.js';
 import {CAT_PORT} from '../src/obs/layout.js';
@@ -49,7 +49,7 @@ test('her body lies in the ship as one closed file, not as a model or a picture 
     const n=g.attributes.position.count;for(const index of [near,far])assert.ok(index.array.every(i=>i<n));
     assert.ok(far.count<near.count*.45);assert.equal(Buffer.from(picture.slice(8,12)).toString(),'WEBP');
   }
-  assert.deepEqual(Object.keys(known.shapes),['Seated','Lying','Bowed','Cowering','Recoiling','Dipped','Sleeping','Blink','Ears']);
+  assert.deepEqual(Object.keys(known.shapes),['Seated','Lying','Bowed','Cowering','Recoiling','Dipped','Stretched','Sleeping','Blink','Ears']);
 });
 test('the first cat leads unseen, and the new one hangs on her root',async()=>{
   const all=await create(),{root,dress}=all,camera=new PerspectiveCamera();
@@ -71,6 +71,80 @@ test('whatever she does she is on the floor, neither over it nor in it',async()=
     assert.ok(low>-6&&low<6,`${name}: her lowest point is ${low.toFixed(1)} mm off the floor`);
     assert.ok(places(all).every(p=>Number.isFinite(p.x+p.y+p.z)),name);
   }
+});
+test('her head stays as small as it was made beside photographs of cats, and her mouth finds the food',async()=>{
+  // From the joint of the skull to the nose, as a share of the way from there to the root of the tail: .32 when her head was a third too large.
+  const all=await create(),{dress}=all,{cat}=dress,{'Bone.004':joint,tail1}=cat.rig.rest,share=cat.nose.distanceTo(joint)/joint.distanceTo(tail1);
+  assert.ok(share>.26&&share<.295,`her head is ${share.toFixed(3)} of her trunk`);
+  play(all,{},1);play(all,{mode:'eat'},3);all.root.updateMatrixWorld(true);
+  const mouth=dress.skull.localToWorld(cat.nose.clone().sub(joint)),food=dress.update({dt:0}).driver.nose.p.clone().add(all.root.position),off=Math.hypot(mouth.y-food.y,mouth.z-food.z)*1000;
+  assert.ok(off<6,`her mouth is ${off.toFixed(0)} mm off the food`);
+});
+test('stretched out, her throat runs straight from the chin to the breast, with no hollow and no slit',async()=>{
+  const all=await create(),{cat}=all.dress,mid=cat.rig.rest.pelvis.x;play(all,{},1);
+  play(all,t=>({mode:'stretch',actionTime:t,remaining:8-t}),3.6);cat.rig.skeleton.update();
+  // The lowest skin along the middle of her, every 5 mm of the model, from just before the wall of the breast to the chin.
+  const heights=m=>{const low=new Map();for(let i=0;i<m.geometry.attributes.position.count;i++){m.getVertexPosition(i,point);if(Math.abs(point.x-mid)<.012){const k=Math.round(point.z/.005);low.set(k,Math.min(low.get(k)??9,point.y));}}return low;};
+  const face=heights(cat.skins[cat.face]),wall=Math.max(...heights(cat.skins[1-cat.face]).keys()),tip=Math.max(...face.keys()),low=[];for(let k=wall+1;k<=tip-3;k++)low.push(face.get(k));
+  assert.ok(low.length>=4&&low.every(Number.isFinite),`${low.length} heights`);
+  low.forEach((y,k)=>{const line=low[0]+(low.at(-1)-low[0])*k/(low.length-1);assert.ok((y-line)*SIZE<.005,`${(k*5*SIZE).toFixed(0)} mm before the breast her throat is hollow by ${((y-line)*SIZE*1000).toFixed(0)} mm`);});
+});
+test('stretched out, she reaches far ahead with straight fore legs and draws her head in, over a hollow back, as cats do',async()=>{
+  // On 31 photographs from the side the paws are 19 to 32 % of her length, paw to rump, ahead of the nose; on 56 the chin is 12 to 30 % of the
+  // rump's height off the floor and the crown 40 to 60 %, but for the few who look up.
+  const all=await create(),{cat,skull}=all.dress,mid=cat.rig.rest.pelvis.x;play(all,{},1);let from=0;
+  for(const at of [1.6,3.6]){
+    play(all,t=>({mode:'stretch',actionTime:from+t,remaining:8-from-t}),at-from);from=at;all.root.updateMatrixWorld(true);
+    const nose=skull.localToWorld(cat.nose.clone().sub(cat.rig.rest['Bone.004'])).z,skin=[];
+    cat.skins.forEach((m,part)=>{m.skeleton.update();const {position,skinIndex,skinWeight}=m.geometry.attributes,names=m.skeleton.bones.map(b=>b.name);
+      for(let i=0;i<position.count;i++){const p=m.getVertexPosition(i,new Vector3()).applyMatrix4(m.matrixWorld),name=names[skinIndex.getX(i)];if(!/tail/.test(name))skin.push({p,name,mid:Math.abs(position.getX(i)-mid)<.012,skull:part===cat.face&&skinWeight.getX(i)>.98&&/Bone\.?004$/.test(name)});}});
+    const most=(list,f)=>list.reduce((a,v)=>Math.max(a,f(v)),-9),head=skin.filter(v=>v.skull),paw=most(skin.filter(v=>/paw3/.test(v.name)),v=>v.p.z),back=-most(skin,v=>-v.p.z),rump=most(skin.filter(v=>v.mid),v=>v.p.y);
+    const ahead=(paw-nose)/(paw-back),chin=-most(head,v=>-v.p.y)/rump,crown=most(head.filter(v=>v.mid),v=>v.p.y)/rump,part=x=>`${(x*100).toFixed(0)} %`;
+    assert.ok(ahead>.18&&ahead<.30,`${at} s: her paws are ${part(ahead)} ahead of her nose`);
+    assert.ok(chin>.10&&chin<.30&&crown>.40&&crown<.60,`${at} s: chin at ${part(chin)}, crown at ${part(crown)} of her rump`);
+    // The line of her back, every 2 cm from behind the ears to the loin: never over the straight one, and nowhere a notch.
+    const top=[];for(const v of skin)if(v.mid){const k=Math.round((nose-v.p.z)*50);if(k>0)top[k]=Math.max(top[k]??0,v.p.y*1000);}
+    const ears=5,loin=13;for(let k=ears;k<=loin;k++){const line=top[ears]+(top[loin]-top[ears])*(k-ears)/(loin-ears);assert.ok(top[k]<line+4,`${at} s: ${k*2} cm behind her nose her back stands ${(top[k]-line).toFixed(0)} mm out`);assert.ok(top[k]>top[k-1]-14,`${at} s: ${k*2} cm behind her nose the line of her back falls by ${(top[k-1]-top[k]).toFixed(0)} mm`);}
+    // Fore legs: the elbow lies near the floor, and the leg rises only behind it.
+    const {paw1_L:s,paw2_L:e,palm_L:w}=Object.fromEntries(['paw1_L','paw2_L','palm_L'].map(n=>[n,cat.rig.bones[n].position])),straight=w.y+(s.y-w.y)*(w.z-e.z)/(w.z-s.z);
+    assert.ok(e.y<straight-.010,`${at} s: her elbow is ${((e.y-straight)*1000).toFixed(0)} mm over the line from wrist to shoulder`);
+  }
+});
+test('across her breast, where the head goes over into the body, the hair does not grow short in a line',async()=>{
+  const {cat}=(await create()).dress,{position,coat}=cat.skins[cat.face].geometry.attributes,rows=new Map();
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i)-.165,z=position.getZ(i)-.030,s=y*.685+z*.728;if(Math.abs(x)>.02||z*.685-y*.728<.02||s<.028||s>.064)continue;
+    const row=Math.floor((s-.028)/.006);(rows.get(row)??rows.set(row,[]).get(row)).push(coat.getX(i));
+  }
+  const hair=[...rows].sort((a,b)=>a[0]-b[0]).map(([,r])=>r.reduce((a,b)=>a+b,0)/r.length);
+  assert.equal(hair.length,6);assert.ok(Math.min(...hair)>.85*Math.max(...hair),`hair from the breast up: ${hair.map(h=>h.toFixed(2)).join(' ')}`);
+});
+test('no fold runs across her neck where the head goes over into the breast, half way down the stretch or right down in it',async()=>{
+  const all=await create(),{cat}=all.dress,mesh=cat.skins[cat.face],pos=mesh.geometry.attributes.position,tri=mesh.geometry.index.array;play(all,{},1);
+  // The skin between breast and jaw, as the shape was drawn: neighbouring facets there share one direction, but for the soft crease behind a skull that is drawn in.
+  const along=new Vector3(0,.685,.728).normalize(),root=new Vector3(0,.165,.030),key=i=>[pos.getX(i),pos.getY(i),pos.getZ(i)].map(v=>Math.round(v*1e5)).join();
+  for(const at of [.95,3.6]){
+    play(all,t=>({mode:'stretch',actionTime:t,remaining:8-t}),at);cat.rig.skeleton.update();
+    const skin=Array.from({length:pos.count},(_,i)=>mesh.getVertexPosition(i,new Vector3())),edges=new Map();
+    for(let t=0;t<tri.length;t+=3){
+      const f=[tri[t],tri[t+1],tri[t+2]],s=f.map(i=>new Vector3().fromBufferAttribute(pos,i).sub(root)),far=s.map(q=>q.dot(along));if(Math.min(...far)<.062||Math.max(...far)>.090)continue;
+      const n=skin[f[1]].clone().sub(skin[f[0]]).cross(skin[f[2]].clone().sub(skin[f[0]])).normalize();
+      for(let k=0;k<3;k++){const e=[key(f[k]),key(f[(k+1)%3])].sort().join('|');(edges.get(e)??edges.set(e,[]).get(e)).push(n);}
+    }
+    const bends=[...edges.values()].filter(e=>e.length===2).map(([a,b])=>a.angleTo(b)*180/Math.PI),worst=Math.max(...bends);
+    assert.ok(bends.length>2000,`only ${bends.length} edges looked at`);assert.ok(worst<50,`${at} s into the stretch her neck is folded by ${worst.toFixed(0)} degrees`);
+  }
+});
+test('on level floor she takes long steps, and a planted paw stays where it is',async()=>{
+  const all=await create(),{dress}=all,{bones}=dress.cat.rig,far={},paws=['paw3_L','paw3_R','feet_L','feet_R'];let last=null,slide=0,rump=[9,-9];
+  play(all,{},1);play(all,t=>({moving:true,walkDistance:.26*t}),6,t=>{
+    if(t<2)return;const now=Object.fromEntries(paws.map(n=>[n,bones[n].position.clone().multiplyScalar(SIZE)]));
+    for(const n of paws){const z=now[n].z,f=far[n]??=[9,-9];f[0]=Math.min(f[0],z);f[1]=Math.max(f[1],z);if(last&&now[n].y<.0125&&last[n].y<.0125)slide=Math.max(slide,Math.abs(z-last[n].z+.26/60)*1000);}
+    const y=bones.pelvis.position.y*SIZE;rump=[Math.min(rump[0],y),Math.max(rump[1],y)];last=now;
+  });
+  assert.ok(slide<.6,`a planted paw slides ${slide.toFixed(2)} mm in one picture`);
+  for(const n of paws)assert.ok(far[n][1]-far[n][0]>.24,`${n} goes only ${((far[n][1]-far[n][0])*1000).toFixed(0)} mm to and fro`);
+  assert.ok(dress.cat.rig.rest.pelvis.y*SIZE-rump[0]<.024&&rump[1]-rump[0]<.010,'she must not crouch as she walks, nor bounce');
 });
 test('she keeps her pose while the ship\'s clock stands still, between two of its ticks, and in a pause',async()=>{
   for(const mode of ['idle','look','prone','sleep']){
@@ -126,6 +200,23 @@ test('on the stairs of both towers she goes steadily, and a pause holds her ther
     }
     assert.ok(worst<.01,`${name}: a pause moves her by ${worst.toFixed(1)} mm`);assert.ok(jump<60,`${name}: a joint jumps by ${jump.toFixed(0)} mm`);assert.ok(off<.75,`${name}: a paw is ${off.toFixed(2)} m from her`);
     assert.equal(stairsAhead(root,{trip,t:1}).up,to<from);
+  }
+});
+test('she steps on to the stairs and off them in the middle of a stride, and no paw jumps',async()=>{
+  // Whatever paw is in the air as she comes; the flight up starts 1.2 m from there, the one down 3.2 m.
+  for(const [from,to] of [[1,0],[1,2]])for(const start of [0,.13,.26]){
+    const all=await create(),{root,dress}=all,trip=stairTrip(from,to,{fromZ:CAT_PORT.walkZ,toZ:CAT_PORT.walkZ}),f=trip.frame(0),yaw=Math.atan2(f.dx,f.dz),dt=1/60,step=.26*dt;let time=0,way=start,last=null,most=0,where=0;
+    const see=t=>{const now=['paw3_L','paw3_R','feet_L','feet_R'].map(n=>dress.cat.rig.bones[n].getWorldPosition(new Vector3()));if(last)now.forEach((p,i)=>{const d=p.distanceTo(last[i])*1000;if(d>most){most=d;where=t;}});last=now;};
+    for(let x=-.9+step;x<1e-9;x+=step){
+      dress.release();root.position.set(f.x+f.dx*x,f.y,f.z+f.dz*x);const o={dt,time:time+=dt,actionTime:time,remaining:100,yaw,headingControlled:true,mode:'idle',moving:true,walkDistance:way+=step};
+      animateCabinLucy(root,dress.leading(o));dress.update(o);if(x>-.3)see(x);
+    }
+    enterCatPath(root,trip,step,dress.led(way+step),dress.fading());
+    for(let t=step;t<trip.length;t+=step){
+      if(start&&t>trip.flights[0].t0+.6)break;
+      dress.release();const {poseRoot}=root.userData.cabin;poseRoot.position.set(0,0,0);poseRoot.quaternion.identity();poseCatPath(root,trip,t,time+=dt,dt);dress.update({dt,time,mode:'idle',moving:true,actionTime:time,onStairs:{trip,t}});see(t);
+    }
+    assert.ok(most<34,`${from} to ${to}, ${start} m into her stride: a paw goes ${most.toFixed(0)} mm in one picture at ${where.toFixed(2)} m`);
   }
 });
 test('a page that never lets time pass still shows her at rest where she rests',async()=>{

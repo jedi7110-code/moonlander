@@ -177,7 +177,7 @@ export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],tone=[1
   body.position.y=-facts.floor;root.add(body);
   // The face hangs on the skull.
   const face=new THREE.Group();if(rig){face.position.copy(rig.rest['Bone.004']).negate();rig.bones['Bone.004'].add(face);}else body.add(face);
-  const pupil={value:.23},eyeMat=eyeMaterial(planes,pupil),eyes=[];      // how wide her pupils are open
+  const pupil={value:.30},eyeMat=eyeMaterial(planes,pupil),eyes=[];      // how wide her pupils are open
   for(const [side,s] of [['L',1],['R',-1]]){
     const e=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),eyeMat);
     e.position.fromArray(facts.eyes[side].at);e.scale.setScalar(facts.eyes[side].r);e.rotation.set(.02,s*.16,0,'YXZ');face.add(e);eyes.push(e);
@@ -207,7 +207,7 @@ export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],tone=[1
   const setShape=(name,w)=>worn[name]?.forEach(([m,k])=>{m.morphTargetInfluences[k]=w;});
   // Half shut, a lid takes the short way through the ball: the ball makes room for it.
   const setLids=w=>{setShape('Blink',w);eyes.forEach((e,i)=>e.scale.setScalar(facts.eyes['LR'[i]].r*(1-.60*w*(1-w))));};
-  return {root,rig,floor:facts.floor,nose,face:headPart,tufts,pupil,breath,coatLight,floorLight,addShapes,setShape,setLids,skins,furs,eyes,eyeMat,hair,setCoat(on){furs.forEach(f=>f.visible=on);},setLayers(n){
+  return {root,rig,floor:facts.floor,ears:facts.ears,nose,face:headPart,tufts,pupil,breath,coatLight,floorLight,addShapes,setShape,setLids,skins,furs,eyes,eyeMat,hair,setCoat(on){furs.forEach(f=>f.visible=on);},setLayers(n){
       count.value=n;
       furs.forEach((f,i)=>{f.geometry.instanceCount=n;const {near,far}=parts[i];if(!far)return;const index=n<=LIGHT_NET?far:near;if(f.geometry.index!==index){f.geometry.setIndex(index);skins[i].geometry.setIndex(index);}});
     }};

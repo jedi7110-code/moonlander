@@ -35,7 +35,7 @@ export const CABIN_SOUNDS=Object.freeze({
   bag:{file:'bag.wav',label:'猫餌 / 袋の扱い',gain:.24},
   kibblePour:{file:'kibble-pour.wav',label:'猫餌 / カリカリを皿へ',description:'実録の乾燥フード / 皿へ落ちるカラカラ・袋音とは別',gain:.23,loop:true},
   curtisGroan:{file:'curtis-groan.mp3',label:'カーティス / 右腕の痛み',description:'包帯を押さえたときに漏れる小さなうめき声・2種類',gain:.50,duration:1.85},
-  incidentVoices:{file:'incident-voices.mp3',label:'カーティスとマイロ / 変異と戦闘',description:'苦痛、変異、飛びかかり、攻撃、被弾、倒れ込み',gain:.82,duration:21.45},
+  incidentVoices:{file:'incident-voices.mp3',label:'カーティスとマイロ / 変異と戦闘',description:'苦痛、変異、飛びかかり、攻撃、被弾、倒れ込み、マイロのセリフ',gain:.82,duration:44.5},
   catMeow:{file:'cat-meow.wav',label:'ルーシー / 空腹の小さな鳴き声',description:'実録：空腹の猫 / 控えめ・たまに一声',gain:.14},
   catChirp:{file:'cat-chase-chirp.wav',label:'ルーシー / ネズミに気づく声',description:'実録の短い猫の声 / 追いかけ始めに一声',gain:.18},
   mouseSqueak1:{file:'mouse-squeak-1.wav',label:'ネズミ / 逃げる声 1',description:'実録のラット / 短く小さな鳴き声・原速',gain:.12},

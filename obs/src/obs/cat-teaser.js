@@ -1,18 +1,23 @@
 import {Group,Mesh,Vector3,Quaternion,Matrix4,CatmullRomCurve3,TubeGeometry,MathUtils} from 'three';
 import {rod,ball} from './materials.js';
+import {fixture,fixtureReady} from './fixtures.js';
 
 const restingCord=[[.38,.008,0],[.43,.003,.02],[.41,.003,.07],[.34,.003,.082],[.29,.003,.060]];
 const restingLure=new Vector3(.28,.018,.06),segments=32,sides=6,radius=.0015;
 
 export function createCatTeaser(toy,m){
-  rod(toy,m.olive,[0,.012,0],[.085,.012,0],.012).name='Cat teaser handle';
-  rod(toy,m.olive,[.08,.008,0],[.38,.008,0],.006).name='Cat teaser rod';
+  const tied=fixtureReady('teaserStick','teaserLure');
+  if(tied)toy.add(fixture('teaserStick','lounge table'));
+  else{
+    rod(toy,m.olive,[0,.012,0],[.085,.012,0],.012).name='Cat teaser handle';
+    rod(toy,m.olive,[.08,.008,0],[.38,.008,0],.006).name='Cat teaser rod';
+  }
   const rest=new CatmullRomCurve3(restingCord.map(p=>new Vector3(...p)));
   const cord=new Mesh(new TubeGeometry(rest,segments,radius,sides,false),m.dark);
   cord.name='Cat teaser cord';toy.add(cord);
   const lure=new Group();lure.name='Cat teaser red lure';lure.position.copy(restingLure);toy.add(lure);
-  ball(lure,m.red,0,0,0,.018,.018,.027);
-  for(const [x,z,angle]of [[-.03,0,-.35],[-.01,.032,.20]]){
+  if(tied)lure.add(fixture('teaserLure','lounge table'));else ball(lure,m.red,0,0,0,.018,.018,.027);
+  if(!tied)for(const [x,z,angle]of [[-.03,0,-.35],[-.01,.032,.20]]){
     const feather=ball(lure,m.red,x,-.014,z,.013,.004,.035);feather.rotation.y=angle;
   }
   toy.userData.catTeaser={cord,lure,rest,length:rest.getLength()};

@@ -225,8 +225,10 @@ export class CrewMotion {
     // Retargeting on a ladder preserves the current height, including mid-climb.
     if(this.y!==FLOORS[target.floor].y){
       if(this.x!==LADDER_X)queue.push({type:'walk',x:LADDER_X});
-      queue.push({type:'climb',floor:target.floor,y:FLOORS[target.floor].y,startY:this.y,
-        mounting:this.y===FLOORS[this.floor].y,target,fallback:ladder});
+      // (sent elsewhere while he is still getting on it, he goes on getting on it at the same pace)
+      const y=FLOORS[target.floor].y,now=this.queue?.[0],goesOn=now?.type==='climb'&&now.mounting&&this.y!==now.startY&&Math.sign(y-this.y)===Math.sign(this.y-now.startY);
+      queue.push({type:'climb',floor:target.floor,y,startY:goesOn?now.startY:this.y,
+        mounting:goesOn||this.y===FLOORS[this.floor].y,target,fallback:ladder});
     }
     queue.push({type:'walk',x:target.x});return queue;
   }

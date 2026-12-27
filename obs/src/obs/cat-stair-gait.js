@@ -39,6 +39,7 @@ export const CAT_STAIR_GAIT=Object.freeze({
   stepTime:.45,         // share of the swing spent rising onto / lowering to the next tread
   duty:.58,             // stance share on the stair rig (clip: .66); shorter stance on steep grades
   stairZone:{full:1.0,none:1.3}, // route distance to a flight where the stair rig is fully / not applied
+  join:.5,              // route distance from a trip's start over which the stair rig may come in
   alignClear:.35,       // keep this much floor before/after a flight free of stride changes
 });
 
@@ -148,7 +149,7 @@ function phaseAt(table,travel){
 }
 function travelAt(table,phase){
   const p=table.phase;let lo=0,hi=table.n;
-  if(phase<=p[0])return (phase-p[0])*CAT_STAIR_GAIT.natural;
+  if(phase<=p[0])return (phase-p[0])*CAT_STAIR_GAIT.natural*(table.long??1);
   if(phase>=p[hi])return table.length+(phase-p[hi])*CAT_STAIR_GAIT.natural;
   while(hi-lo>1){const mid=(lo+hi)>>1;if(p[mid]<=phase)lo=mid;else hi=mid;}
   return (lo+(phase-p[lo])/(p[hi]-p[lo]))*PHASE_STEP;
@@ -167,7 +168,9 @@ function plantRaw(leg,travel,path){
   Object.assign(out,{flight,d,snapped,x:flightX(flight,snapped),y:treadHeight(flight,snapped)});
   return out;
 }
+// A trip she has walked up to keeps the beat she came with, footfalls and all.
 function phaseTable(rig,path){
+  if(rig.entered?.key===path.key)return rig.entered;
   if(!rig.phase.has(path.key))rig.phase.set(path.key,buildPhase(path,rig.legs));
   return rig.phase.get(path.key);
 }
@@ -350,15 +353,25 @@ function feetAt(rig,phase,path,weight){
     return {leg,...swingPoint(leg,a,b,u,weight),planted:false,swing:u,stance:1,next:b};
   });
 }
-// Gait phase at travel t on a path (Walk cycles; walkDistance = phase x natural).
-function catPathPhase(root,path,travel){
-  return path.mirrorOf?phaseAt(phaseTable(mirrorRig(prepare(root)),path.mirrorOf),travel):phaseAt(phaseTable(prepare(root),path),travel);
-}
-// Keep the nearest matching point in the repeating Walk clip. Whole cycles
-// have the same pose but must not be replayed when the entry offset fades out.
-export function catStairEntryPhase(root,path,travel,walkDistance){
-  const difference=walkDistance/CAT_STAIR_GAIT.natural-catPathPhase(root,path,travel);
-  return difference-Math.round(difference);
+// She steps on to a path in the middle of her walk. From here to the last
+// floor before the first flight the beat goes over from her own to the one that
+// lands every paw inside a tread: a little faster or slower, by half a cycle at
+// most, and with it the places where the paws are planned to stand. (Were only the
+// clip to change its beat, paws on the floor would jump to the planned places.)
+// Whole cycles have the same pose and are not made up for. stride: how many
+// times the natural stride she still goes so many metres later.
+export function enterCatPath(root,path,travel,walkDistance,stride=()=>1){
+  const own=prepare(root),mirrored=Boolean(path.mirrorOf),rig=mirrored?mirrorRig(own):own,way=path.mirrorOf??path;
+  own.entered=null;if(own.mirror)own.mirror.entered=null;
+  const base=phaseTable(rig,way),to=Math.max(travel+.3,(way.flights[0]?.t0??1.6)-CAT_STAIR_GAIT.alignClear);
+  const phase=new Float64Array(base.n+1),first=clamp(Math.round(travel/PHASE_STEP),0,base.n);
+  const at=i=>stride(Math.max(0,i*PHASE_STEP-travel));
+  phase[first]=walkDistance/CAT_STAIR_GAIT.natural+(base.raw[first]-mix(base.raw[Math.min(base.n-1,Math.floor(travel/PHASE_STEP))],base.raw[Math.min(base.n,Math.floor(travel/PHASE_STEP)+1)],travel/PHASE_STEP%1))/at(first);
+  for(let i=first+1;i<=base.n;i++)phase[i]=phase[i-1]+(base.raw[i]-base.raw[i-1])/at(i-.5);
+  for(let i=first-1;i>=0;i--)phase[i]=phase[i+1]-(base.raw[i+1]-base.raw[i])/at(first);
+  const end=Math.min(base.n,Math.round(to/PHASE_STEP)),cycles=Math.round(phase[end]-base.phase[end]);
+  for(let i=0;i<=base.n;i++)phase[i]=mix(phase[i]-cycles,base.phase[i],smooth((i*PHASE_STEP-travel)/(to-travel)));
+  rig.entered={...base,phase,key:way.key,from:travel,long:at(first)};
 }
 // A right-tower trip (stair-trip.js) is sampled on its left-tower trip and
 // reflected: x -> -x, heading negated. In the left tower each paw is planned
@@ -376,15 +389,15 @@ function mirrorCatSample(sample){
   return {...sample,center:{...c,x:-c.x,dx:-c.dx,yaw:-c.yaw},
     feet:sample.feet.map(f=>({...f,leg:f.leg.real,x:-f.x,...(f.next?{next:{...f.next,x:-f.next.x}}:{})}))};
 }
-// phaseOffset shifts the Walk clip only (used on the floor where the stair
-// rig is off, to continue the cabin walk's phase into a trip).
-export function sampleCatPath(root,path,travel,{exit=null,phaseOffset=0,rig=prepare(root)}={}){
+export function sampleCatPath(root,path,travel,{exit=null,rig=prepare(root)}={}){
   const table=phaseTable(rig,path);
   const frame=path.frame(travel);
   if(exit!==null){frame.x+=.35*exit;frame.z+=.48*exit;}
   const {gap}=nearestOnPath(path,travel),{full,none}=CAT_STAIR_GAIT.stairZone;
-  const weight=exit!==null?0:1-smooth((gap-full)/(none-full));
-  const phase=phaseAt(table,travel),feet=feetAt(rig,phase,path,weight),clip=phase+phaseOffset;
+  // Where a trip starts close before its first flight, her body still takes `join` metres to go over into the stair gait.
+  const joined=table.from===undefined?1:smooth((travel-table.from)/CAT_STAIR_GAIT.join);
+  const weight=exit!==null?0:(1-smooth((gap-full)/(none-full)))*joined;
+  const phase=phaseAt(table,travel),feet=feetAt(rig,phase,path,weight);
   // Girdles follow the smoothed incline, offset by how far their own paws sit
   // below/above it, averaged over exactly one gait cycle (one tread per cycle,
   // so the average is constant mid-flight and only changes at the landings).
@@ -395,16 +408,16 @@ export function sampleCatPath(root,path,travel,{exit=null,phaseOffset=0,rig=prep
   }
   const feetWindow=DIP_WINDOW.map(([offset,w])=>({feet:offset?feetAt(rig,phase+offset,path,weight):feet,weight:w}));
   const body=trunk(rig,travel,path,frame,deviation,feetWindow);
-  return {center:frame,body,weight,phase,walkDistance:clip*CAT_STAIR_GAIT.natural,feet};
+  return {center:frame,body,weight,phase,walkDistance:phase*CAT_STAIR_GAIT.natural,feet};
 }
 
 export function poseCatStairs(root,agent,time,dt){
   const path=catStudyPath(agent.direction),travel=agent.direction>0?agent.s:L-agent.s;
   return poseCatPath(root,path,travel,time,dt,{exit:agent.wait===Infinity?agent.exit??0:null,moving:agent.wait!==Infinity&&!agent.waiting});
 }
-export function poseCatPath(root,path,travel,time,dt,{exit=null,moving=true,phaseOffset=0}={}){
+export function poseCatPath(root,path,travel,time,dt,{exit=null,moving=true}={}){
   const rig=prepare(root);
-  const sample=path.mirrorOf?mirrorCatSample(sampleCatPath(root,path.mirrorOf,travel,{exit,phaseOffset,rig:mirrorRig(rig)})):sampleCatPath(root,path,travel,{exit,phaseOffset});
+  const sample=path.mirrorOf?mirrorCatSample(sampleCatPath(root,path.mirrorOf,travel,{exit,rig:mirrorRig(rig)})):sampleCatPath(root,path,travel,{exit});
   const {center,body,weight,feet}=sample;
   restore(rig.sampledBones);
   root.position.set(center.x,center.y,center.z);root.rotation.set(0,center.yaw,0,'YXZ');root.updateMatrixWorld(true);

@@ -1,3 +1,4 @@
+import {subtitles} from './incident-lines.js';
 import {separateCurtis,CUTS} from './incident-cut.js';
 import * as T from 'three';
 import {box,cylinder,rod,label} from './materials.js';
@@ -15,13 +16,6 @@ import {fitting,fittingReady} from './fittings.js';
 
 const v=(...args)=>new T.Vector3(...args);
 const deck=CABIN_FLOOR_Y[0],lane=EVA_BAY.depth;
-const subtitles=[
-  [0,1.26,'MILO','……カーティス。','…Curtis.'],
-  [1.36,2.8,'MILO','このままじゃ、ハッチを通らない。','He won’t fit through the hatch.'],
-  [6.45,8.56,'MILO','三つに分けた。全部、密封した。','Three pieces. All sealed.'],
-  [19.81,21.79,'SYSTEM','船外待機室、減圧。','Depressurizing the outer chamber.'],
-  [22.04,24.3,'MILO','……すまない。','…I’m sorry.']
-];
 
 export function endingCamera(view,target,offset,height,width){
   const camera=view.camera,aspect=view.width/view.height;
@@ -218,6 +212,6 @@ export function disposalScene(view,cast){
         camera(v(mid.x,mid.y,mid.z),v(1.01,.64,5.9+launch),3.04+1.58*(t-25.12),4.93+1.4*(t-25.12));
       }
     }
-    return {black,line:subtitles.find(([a,b])=>t>=a&&t<b)};
+    return {black,at:t,line:subtitles.find(([a,b])=>t>=a&&t<b)};
   }};
 }

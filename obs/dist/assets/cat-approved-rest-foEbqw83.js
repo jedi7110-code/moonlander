@@ -1,0 +1,1 @@
+const r={stretch:{duration:8,entry:2.6,exit:3.3,hold:4.7},prone:{duration:12,entry:2.8,exit:3.5,hold:4}};function i(e,a,t=1/0){const n=r[e];return n?t<n.exit?Math.min(n.duration,n.duration-Math.max(0,t)):Math.min(Math.max(0,a),n.hold):null}function o(e,a){const t=r[e];return t?Math.max(0,t.entry-a)+t.exit:null}export{r as A,o as a,i as b};

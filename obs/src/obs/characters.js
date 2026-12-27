@@ -4,6 +4,7 @@ import {finishPreparationSteps} from './background-preparation.js';
 import * as THREE from 'three';
 import {angleDelta} from './heading.js';
 import {advanceMiloTurn,applyCurrentMiloTurn,applyAuthoredMiloTurn} from './milo-turn.js';
+import {updateStandingBalance} from './standing-balance.js';
 import {ball,box,cylinder,pipe,rod} from './materials.js';
 import {applyCyclingPose,applyGymVisitPose} from './gym.js';
 import {applyMedicalPose,medicalExitTime} from './medical.js';
@@ -32,6 +33,7 @@ import {CONSOLE_DESK,CONSOLE_SEAT,LOUNGE_SEAT} from './layout.js';
 import {attachMiloBodySteps,invalidateMiloSkinBounds,miloBackPrint} from './milo-body.js';
 import {dressMilo} from './milo-clothes.js';
 import {attachMiloElbow} from './milo-elbow.js';
+import {attachRestingHands} from './held-hand.js';
 import {bedEntryMotion} from './bed-entry.js';
 import {updateCrewFace} from './crew-face.js';
 import {attachMiloWatch,updateMiloWatch} from './milo-watch.js';
@@ -149,12 +151,14 @@ export function* createMiloSteps(m,headModel=new THREE.Group(),{elbowStyle='supp
   dressMilo(root,{map:pants.userData.fabricMap,trousers:pants.color,backPrint:miloBackPrint(),...wear});
   attachMiloBandage(root,m);
   for(const {hand} of arms)hand.scale.multiplyScalar(1.08);
+  attachRestingHands(root);
   root.userData.updateWristTwists?.();attachMiloWatch(root);attachMiloBioSensor(root);attachSmokingProps(root);attachHatchRepairTool(root);return root;
 }
 
+// standing: he merely stands, his weight over his feet (standing-balance.js);
 // gait: the pose state of a planned walk (MiloWalker.pose), null while a planned walker stands;
 // left out, the figure walks the plain cycle whenever it is moving.
-export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,action,time,shipHour=8,dt=1/60,walkDistance=time*1.188,walkStyle='measured',walkStride=1,gait,stationStep=null,actionTime=time,actionDuration,callingTime=null,health=null,bathroom=null,diningDocks=null,leisure=null,conversation=null,catReady=false,loungeDocks=null,loungeStow=null,loungeExit=null,gymVisit=null,loungeEntry=null,reclineExit=null,bunkVisit=null,smokingVisit=null,hatchRepair=null,sequentialBedEntry=true}) {
+export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,action,time,shipHour=8,dt=1/60,walkDistance=time*1.188,walkStyle='measured',walkStride=1,gait,stationStep=null,actionTime=time,actionDuration,callingTime=null,health=null,bathroom=null,diningDocks=null,leisure=null,conversation=null,catReady=false,loungeDocks=null,loungeStow=null,loungeExit=null,gymVisit=null,loungeEntry=null,reclineExit=null,bunkVisit=null,smokingVisit=null,hatchRepair=null,sequentialBedEntry=true,standing}) {
   const {body,chest,head,arms,legs,bandage}=root.userData;
   setMiloNeckProtraction(root,0);
   root.userData.spineCurve=null;
@@ -196,7 +200,7 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   for(const {arm,elbow,hand,fingers,thumb,side} of arms){arm.position.set(side*SHOULDER.x,SHOULDER.y,0);hand.rotation.set(0,root.userData.bodySkin?side*Math.PI/2:0,0);arm.rotation.set(climbing?-2+Math.sin(stride+side*Math.PI/2)*.35:-.05,0,side*ARM_HANG,'XYZ');
     elbow.rotation.set(climbing?-.70:-.08,0,0);
     fingers.forEach(finger=>{finger.rotation.set(0,0,0);finger.userData.links.forEach(link=>link.rotation.set(0,0,0));});thumb.position.set(-side*.029,-.051,.025);thumb.rotation.set(0,0,0);thumb.userData.ip.rotation.set(0,0,0);
-    if(!climbing&&(moving||!action||action==='gym'))relaxMiloHand({fingers,thumb,side});
+    if(!climbing&&(moving||!['lounge','console','bunk','medical'].includes(action)))relaxMiloHand({fingers,thumb,side});
     if(seated){arm.rotation.x=-.65;elbow.rotation.x=-.8;}
   }
   for(const {leg,knee,boot,side} of legs){leg.position.x=side*.100;leg.rotation.set(climbing?-.6+Math.sin(stride-side*Math.PI/2)*.47:0,0,0,'XYZ');
@@ -303,6 +307,7 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   }
   if(loungeExit?.companion)applyLoungeRise(root,loungeExit);
   if(conversation&&seated&&!loungeEntry&&!loungeExit)applyLoungeConversation(root,conversation);
+  updateStandingBalance(root,standing,gait,dt);
   root.userData.updateWristTwists?.();
   updateMiloSpine(root);
   updateMiloNeck(root);

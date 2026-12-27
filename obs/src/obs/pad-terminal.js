@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {batchStatic} from './materials.js';
+import {fixture} from './fixtures.js';
 import {PAD_FINISH,PAD_SCREENS,nextPadScreen,padCanvas,paintPadScreen} from './pad-screen.js';
 
 // Same local axes and face dimensions as the cabin pad: +Y is the screen.
@@ -24,8 +25,12 @@ export function createPadModel(){
   const mesh=(name,geometry,material,x=0,y=0,z=0)=>{
     const m=new THREE.Mesh(geometry,material);m.name=name;m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;root.add(m);return m;
   };
-  const box=(name,mat,x,y,z,w,h,d,r=.001)=>mesh(name,new RoundedBoxGeometry(w,h,d,2,Math.min(r,h/2,w/2,d/2)),mat,x,y,z);
+  // The casing comes from studies/fixtures/build/lounge.py; without it these plain parts stand in.
+  const casing=fixture('padBody','lounge table');if(casing)root.add(casing);
+  const lamp=(name,mat,x,y,z,w,h,d,r=.001)=>mesh(name,new RoundedBoxGeometry(w,h,d,2,Math.min(r,h/2,w/2,d/2)),mat,x,y,z);
+  const box=(...part)=>casing?null:lamp(...part);
   const slab=(name,mat,w,d,h,y,c=.008,hole)=>{
+    if(casing)return null;
     const shape=outline(w,d,c);if(hole)shape.holes.push(outline(hole.w,hole.d,.003,0,-hole.z,THREE.Path));
     const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1,steps:1});geo.rotateX(-Math.PI/2);geo.translate(0,-h/2,0);
     return mesh(name,geo,mat,0,y,0);
@@ -57,6 +62,7 @@ export function createPadModel(){
   print('Front inventory marking',.054,.006,-.063,.0172,.138,(ctx,w,h)=>text(ctx,'HABITAT EQUIPMENT',0,h*.72,68));
 
   function screw(x,z,y=.0173,back=false){
+    if(casing)return null;
     const bolt=mesh('Captive slotted screw',new THREE.CylinderGeometry(.0025,.0025,.001,12),edge,x,y,z);
     box('Screw slot',recess,x,y+(back?-.00055:.00055),z,.0037,.00018,.00055,.00005);
     return bolt;
@@ -80,7 +86,7 @@ export function createPadModel(){
   box('Protected power key',amber,.116,.001,-.087,.008,.007,.018,.002);
   for(let i=0;i<3;i++){
     const material=new THREE.MeshBasicMaterial({color:i===2?0xb99a5a:0x9dbda2,toneMapped:false});
-    box('Status indicator',material,.065+i*.007,.0176,.138,.003,.0008,.002,.0002);
+    lamp('Status indicator',material,.065+i*.007,.0176,.138,.003,.0008,.002,.0002);
   }
   box('Back panel gasket',rubber,0,-.0095,0,.181,.003,.237,.003);
   box('Removable service cover',shell,0,-.0115,0,.177,.003,.233,.003);
@@ -102,7 +108,7 @@ export function createPadModel(){
     text(ctx,'TR-HAB-004-071',55,720,54,'#263b32');
   },true);
   // Recessed docking contact face on the bottom edge.
-  const socket=mesh('Dock contact recess',new THREE.PlaneGeometry(.058,.010),recess,0,0,.1471);
+  if(!casing)mesh('Dock contact recess',new THREE.PlaneGeometry(.058,.010),recess,0,0,.1471);
   for(let i=0;i<6;i++)box('Dock contact',gold,-.018+i*.007,-.001,.148,.0025,.006,.001,.0003);
   box('Dock upper lip',rubber,0,.007,.148,.069,.005,.007,.001);
   box('Dock lower lip',rubber,0,-.008,.148,.069,.004,.007,.001);

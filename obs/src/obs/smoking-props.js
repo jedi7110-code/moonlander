@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import {ASHTRAY} from './layout.js';
 import {mouthPosition} from './dining.js';
+import {LIGHTER_PLACE,LIGHTER_TURN} from './smoking-hand-fit.js';
+import {bareFixture,fixture,fixtureReady} from './fixtures.js';
 
-export const CIGARETTE={length:.084,heldAt:.030,grip:new THREE.Vector3(.014,-.102,.017)};
-export const LIGHTER_TIP=new THREE.Vector3(-.003,-.140,-.040);
+export const CIGARETTE={length:.084,heldAt:.030};
+// Where the flame stands on the lighter, and in the left hand that holds it.
+const FLAME=new THREE.Vector3(-.003,-.140,-.040);
+export const LIGHTER_TIP=FLAME.clone().applyQuaternion(LIGHTER_TURN).add(LIGHTER_PLACE),LIGHTER_UP=new THREE.Vector3(0,-1,0).applyQuaternion(LIGHTER_TURN);
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 const paint=(color,roughness=.8)=>new THREE.MeshStandardMaterial({color,roughness});
 function mesh(parent,geometry,material,name,position){
@@ -35,24 +39,41 @@ function smokeTexture(){
 export function attachSmokingProps(root){
   const {arms}=root.userData,right=arms[0],left=arms[1];
   const cigarette=new THREE.Group();cigarette.name='Held cigarette';right.hand.add(cigarette);
-  cigarette.position.copy(CIGARETTE.grip).z-=CIGARETTE.heldAt;cigarette.visible=false;
+  cigarette.visible=false;
   const paper=paint(0xe8e0cc),filter=paint(0xab7040),coal=paint(0x3c241a);
   coal.emissive.setHex(0xff571d);coal.emissiveIntensity=0;
-  for(const [length,z,material,name]of [[.024,.012,filter,'Cigarette filter'],[.056,.052,paper,'Cigarette paper'],[.004,.082,coal,'Cigarette ember']]){
+  // (both built in studies/fixtures/build/smoking.py; the plain parts stand in without the file)
+  const rolled=fixtureReady('cigarette','cigaretteEmber','lighterBody','lighterLid','lighterWheel');
+  if(rolled){const glowing=bareFixture('cigaretteEmber',coal);glowing.name='Cigarette ember';cigarette.add(fixture('cigarette','held'),glowing);}
+  else for(const [length,z,material,name]of [[.024,.012,filter,'Cigarette filter'],[.056,.052,paper,'Cigarette paper'],[.004,.082,coal,'Cigarette ember']]){
     const part=mesh(cigarette,new THREE.CylinderGeometry(.0044,.0044,length,8),material,name,v(0,0,z));part.rotation.x=Math.PI/2;
   }
   const lighter=new THREE.Group();lighter.name='Pocket lighter';left.hand.add(lighter);lighter.visible=false;
+  lighter.position.copy(LIGHTER_PLACE);lighter.quaternion.copy(LIGHTER_TURN);
   const steel=new THREE.MeshStandardMaterial({color:0xa5aaa7,metalness:.8,roughness:.38}),dark=paint(0x252923,.5);
-  mesh(lighter,new THREE.BoxGeometry(.034,.045,.014),steel,'Lighter case',v(0,-.075,-.040));
-  mesh(lighter,new THREE.BoxGeometry(.017,.024,.012),steel,'Lighter chimney',v(.001,-.109,-.040));
-  for(const z of [-.0462,-.0338])for(const x of [-.004,.003,.008])for(const y of [-.108,-.116]){
-    const hole=mesh(lighter,new THREE.CircleGeometry(.0015,8),dark,'Chimney ventilation hole',v(x,y,z));if(z<-.04)hole.rotation.y=Math.PI;
-  }
-  const wheel=mesh(lighter,new THREE.CylinderGeometry(.0048,.0048,.008,12),dark,'Lighter flint wheel',v(-.013,-.103,-.040));wheel.rotation.z=Math.PI/2;
-  mesh(lighter,new THREE.CylinderGeometry(.0014,.0014,.004,8),paint(0x302d23),'Lighter wick',v(.002,-.124,-.040));
   const lid=new THREE.Group();lid.name='Lighter lid hinge';lid.position.set(.017,-.0975,-.040);lighter.add(lid);
-  mesh(lid,new THREE.BoxGeometry(.034,.019,.015),steel,'Lighter cap',v(-.017,-.0095,0));
-  const flame=mesh(lighter,new THREE.ConeGeometry(.0035,.018,5),new THREE.MeshBasicMaterial({color:0xffc47b}),'Lighter flame',LIGHTER_TIP);
+  let wheel;
+  if(rolled){
+    // The fingers are fitted to the case: its middle stays a named place.
+    const middle=new THREE.Object3D();middle.name='Lighter case';middle.position.set(0,-.075,-.040);
+    wheel=fixture('lighterWheel','held');wheel.name='Lighter flint wheel';wheel.position.set(-.013,-.103,-.040);
+    lighter.add(middle,fixture('lighterBody','held'),wheel);lid.add(fixture('lighterLid','held'));
+  }else{
+    mesh(lighter,new THREE.BoxGeometry(.034,.045,.014),steel,'Lighter case',v(0,-.075,-.040));
+    mesh(lighter,new THREE.BoxGeometry(.017,.024,.012),steel,'Lighter chimney',v(.001,-.109,-.040));
+    for(const z of [-.0462,-.0338])for(const x of [-.004,.003,.008])for(const y of [-.108,-.116]){
+      const hole=mesh(lighter,new THREE.CircleGeometry(.0015,8),dark,'Chimney ventilation hole',v(x,y,z));if(z<-.04)hole.rotation.y=Math.PI;
+    }
+    wheel=mesh(lighter,new THREE.CylinderGeometry(.0048,.0048,.008,12),dark,'Lighter flint wheel',v(-.013,-.103,-.040));wheel.rotation.z=Math.PI/2;
+    mesh(lighter,new THREE.CylinderGeometry(.0014,.0014,.004,8),paint(0x302d23),'Lighter wick',v(.002,-.124,-.040));
+    mesh(lid,new THREE.BoxGeometry(.034,.019,.015),steel,'Lighter cap',v(-.017,-.0095,0));
+  }
+  // A drop of fire: blue where the gas comes out, white in the middle, orange at the tip.
+  const drop=[[0,-.0085],[.0016,-.0078],[.0029,-.0055],[.0033,-.0025],[.0029,.0010],[.0019,.0048],[.0008,.0080],[0,.0098]];
+  const fire=new THREE.LatheGeometry(drop.map(([r,y])=>new THREE.Vector2(r,y)),14),tones=[];
+  for(let i=0;i<fire.attributes.position.count;i++){const u=(fire.attributes.position.getY(i)+.0085)/.0183;tones.push(...(u<.22?[.35+2*u,.45+1.9*u,1]:[1,.93-.42*u*u,.80-.72*u]));}
+  fire.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
+  const flame=mesh(lighter,fire,new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true}),'Lighter flame',FLAME);
   flame.rotation.z=Math.PI;flame.visible=false;
   const smoke=new THREE.Group();smoke.name='Cigarette smoke';root.add(smoke);
   const map=smokeTexture();

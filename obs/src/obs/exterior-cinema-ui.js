@@ -51,8 +51,8 @@ export class ExteriorCinemaUI{
     this.playingPromise.catch(()=>{});
     this.introFinishedPromise.catch(()=>{});
     this.shell=document.createElement('section');this.shell.className=`exterior-cinema-modal${opening?' opening':''}`;this.shell.tabIndex=-1;
-    this.shell.setAttribute('role','dialog');this.shell.setAttribute('aria-modal','true');this.shell.setAttribute('aria-label',this.words('船体外観','Ship exterior'));
-    this.frame=document.createElement('iframe');this.frame.title=this.cinematic?this.words('宇宙船の自動画角','Cinematic ship exterior'):this.words('船体外観の自由視点','Free view of the ship exterior');this.frame.allow='fullscreen';
+    this.shell.setAttribute('role','dialog');this.shell.setAttribute('aria-modal','true');this.shell.setAttribute('aria-label',this.cinematic?this.words('船体外観','Ship exterior'):this.words('観察モード','Observation'));
+    this.frame=document.createElement('iframe');this.frame.title=this.cinematic?this.words('宇宙船の自動画角','Cinematic ship exterior'):this.words('宇宙船と乗っている者を観察する画面','Viewer of the ship and those on board');this.frame.allow='fullscreen';
     const query=new URLSearchParams({embedded:'1',core:String(core),phase:String(phase)});if(rpm!==undefined)query.set('rpm',String(rpm));
     if(this.cinematic){
       query.set('mode',opening?'opening':'view');
@@ -60,7 +60,8 @@ export class ExteriorCinemaUI{
       // Adopt the approved study take in OBS and the cabin's movie viewer.
       query.set('approach','bow');query.set('ending','underside');query.set('docking','probe-follow');
     }else{
-      query.set('viewer','free');
+      // The observation mode: the ship first, and from there anybody on board (observation-nav.js).
+      query.set('viewer','free');query.set('lang',this.words('ja','en'));
       query.set('panelLines','soft');query.set('planetScale','enhanced');
     }
     // Vite bundle locations differ from source modules. Resolve the HTML entry

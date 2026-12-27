@@ -5,9 +5,10 @@
 // planted paw stays planted; knees, hocks and elbows are solved for the trial cat's own bones. The seat is drawn
 // for her, since a turned bone of another length would leave her rump in the air.
 import {Matrix4,Quaternion,Vector3} from 'three';
-import {smooth,breastLine,shapeRest,shutEyes,layEars} from './lucy-ginger-shapes.js';
+import {smooth,breastLine,napeLine,shapeRest,shutEyes,layEars} from './lucy-ginger-shapes.js';
 import {createStairs,tipped} from './lucy-ginger-stairs.js';
 import {createSill} from './lucy-ginger-sill.js';
+import {STRIDE,swayOf,turnBy} from './lucy-ginger-stride.js';
 
 const V=(x,y,z)=>new Vector3(x,y,z),UP=V(0,1,0),LEFT=V(1,0,0);
 // The driver's breast and neck turn as one bone; here the breast is a bone of its own (Bone.002) and the neck another.
@@ -44,17 +45,26 @@ export const LIE={
 };
 // The line from throat to fore legs. Asleep, her flank gives a little.
 const LOW={line:{low:.100,high:.212,turn:50,back:-.06,order:2,apart:true}};      // the neck carried low on the move
+// Neck forward, the head's skin is drawn afresh from the breast to the jaw: where it starts and ends along the neck.
+const SHEET={nape:[.056,.100],throat:[.036,.122]};
+// Head low, her back is one hollow line from the ears to the loin: how deep.
+export const NAPE={sag:.010};
 // Half way down into a stretch, seen from below: the hollow between chin and breast is filled.
-export const DIP={line:{low:.050,high:.114,turn:90,back:-.150,order:2,apart:true},at:.93,from:.012,over:.030};
+export const DIP={line:{low:.050,high:.114,turn:90,back:-.150,order:2,apart:true},sheet:SHEET,nape:NAPE,at:.93,from:.012,over:.030};
+// Right down in it the hollow goes on: from the chin back to the breast her throat is one straight line. at: seconds into the clip.
+export const DEEP={line:{low:.028,high:.104,turn:90,back:-.150,apart:true,taut:true},sheet:SHEET,nape:NAPE,at:3.6};
 const PRESSED=.009;
 // On the move she carries her head low, its crown in line with her back, as today's Lucy does: degrees by which back and
 // neck bow, and how far the skull itself sinks between the shoulders (more bowing would hollow her nape).
-export const BOW={'Bone.001':2,neck:4,sink:.036,forward:.003};
-// Stretched out in front, as cats are on photographs: from the rump, the highest point, her back slopes down to the
-// withers and runs on over neck and crown in one line, the skull low between the fore legs. Degrees by which breast,
-// neck and skull tip, how far the skull sinks, and how far the breast must have come down (metres) for either; and over which part of reaching out each fore paw makes its step, the
-// left one first, and how high.
-export const REACH={breast:25,neck:38,skull:8,sink:.033,neckAt:[.015,.060],skullAt:[.035,.080],step:{L:[0,.60],R:[.40,1]},lift:.009,far:.0525};
+export const BOW={'Bone.001':2,neck:4,sink:.0265,forward:.003};
+// Stretched out in front, as cats are on photographs (studies/lucy-ginger/README.md): the rump is the highest point, her back hangs in
+// one hollow line down to the ears, the head is drawn in before the shoulders with the chin just over the fore legs, and those lie
+// flat, far ahead of the nose, and rise only behind the elbow. blade, give: metres the shoulder joint sinks and slides after its paw;
+// chest, arch, breast, neck, skull: degrees by which breast, pelvis and loin, breast, neck and skull tip; out, far, shift: how far the paws
+// go ahead and the hip with them; sink, forward: how far the skull sinks and moves (minus: is drawn in); rest: past that depth the chin
+// would go through her fore legs, so the head is held up by as much; neckAt, skullAt: how far the breast must have come down for either;
+// step, lift: over which part of reaching out each fore paw makes its step, the left one first, and how high.
+export const REACH={blade:.018,chest:10,give:.022,out:.022,arch:[22,-18],shift:.010,breast:22,neck:66,skull:8,sink:.012,rest:[.088,.104,.008],forward:-.024,neckAt:[.015,.060],skullAt:[.035,.080],step:{L:[0,.60],R:[.40,1]},lift:.009,far:.0525};
 // How much of a bowing neck the breast goes along with, once it bows by so many degrees.
 const BREAST={keep:.2,from:[0,12]};
 // Afraid of what is in front of her, as on photographs of frightened cats: she draws back over her hind paws and sinks, the loin is her
@@ -63,7 +73,7 @@ const BREAST={keep:.2,from:[0,12]};
 // parts of her back are pitched, and the way the tail points, joint by joint, below the level. flinch: up to its height, and over. sink:
 // when, after the start. hide: lying where nobody sees her, she keeps her head down too.
 export const FEAR={hip:[-.034,-.044],pitch:{'pelvis':20,'Bone.001':-8,'neck':-28},skull:8,draw:.014,blade:.006,tail:[18,46,52,34,8],sink:[-.03,.26],
-  flinch:{over:[.08,.12,.34],up:.006},hide:{duck:.9,neck:-26,skull:5},pupil:[.23,.43],
+  flinch:{over:[.08,.12,.34],up:.006},hide:{duck:.9,neck:-26,skull:5},pupil:[.30,.45],
   // The belly would hang in a fold before the thighs; the line of the throat is drawn for the crouch and for the height of the flinch.
   shape:{masses:[{at:[0,.138,-.070],r:[.048,.054,.080],on:['pelvis','Bone.001']}],line:{low:.045,high:.174,turn:50,back:-.10,order:2,apart:true},rounds:4},
   recoil:{line:{low:.046,high:.176,turn:30,back:-.10,order:2,apart:true},at:.2,cower:.22,over:[.12,.24,.52]}};
@@ -95,7 +105,7 @@ const A=new Matrix4(),B=new Matrix4();
 const lay=(from,to,left=LEFT)=>new Quaternion().setFromRotationMatrix(frame(to,left,A).multiply(frame(from,LEFT,B).transpose()));
 
 // Toe and heel under each paw, from its joint: a paw that tips over stands on them and does not dip into the floor.
-const SOLE={paw3_:[V(0,-.0050,.026),V(0,-.0030,.032),V(0,-.0055,-.010)],feet_:[V(0,-.0045,.026),V(0,-.0025,.032),V(0,-.0045,-.004)]};
+const SOLE={paw3_:[V(0,-.0050,.0193),V(0,-.0030,.0240),V(0,-.0055,-.010)],feet_:[V(0,-.0045,.026),V(0,-.0025,.032),V(0,-.0045,-.004)]};
 function clear(paw,q,sole,ground){let low=Infinity;for(const v of sole)low=Math.min(low,v.clone().applyQuaternion(q).y);paw.y=Math.max(paw.y,ground-low);}
 
 // From direction `was` towards `now`, but by no more than `most` radians.
@@ -149,8 +159,8 @@ export function createGingerMotion(cat,driver,size){
   // left: what is left of the driver's own moves while she rests; free: how far she is back on her feet.
   // palm, elbow: which way they pointed last: at rest and on the stairs they turn no faster than a cat's do.
   // blade: how far her shoulders keep the height of the driver's, the blades sliding on the chest, whichever way that leans.
-  // on: how far each paw goes by the stairs' own gait. It changes hands only while it is in the air.
-  const fresh=()=>({low:0,rise:[0,0],afraid:0,flinch:0,recoil:0,cower:0,duck:0,scare:null,ears:0,wide:0,seat:0,lie:0,left:{},free:1,swing:[],on:{},bow:0,blade:0,palm:{},elbow:{}});
+  // on: how far each paw goes by the stairs' own gait. It changes hands only while it is in the air, over the first part of the step; stood: as it left the floor.
+  const fresh=()=>({low:0,rise:[0,0],afraid:0,flinch:0,recoil:0,cower:0,duck:0,scare:null,ears:0,wide:0,seat:0,lie:0,left:{},free:1,swing:[],on:{},stood:{},bow:0,blade:0,palm:{},elbow:{}});
   const steps=createStairs(rest,size),sills=createSill();
   let stood=null,seatedDriver=null,state=fresh(),last=null,sunk=0,dipped=.06;
   const pitch=deg=>new Quaternion().setFromAxisAngle(LEFT,-deg*Math.PI/180);
@@ -171,8 +181,9 @@ export function createGingerMotion(cat,driver,size){
   // `sample` stands in for the driver when a pose is only being looked up.
   // stairs, while she is on them: {plan,later,up}, what sampleCatPath says of this moment and of 2 cm farther on, and whether she goes up.
   // fright: how frightened she stands there; alarm: how frightened she is, whatever she is doing.
+  // stride: how far she is in her own long walk (lucy-ginger-stride.js).
   // low: how low the opening before her makes her go. sill: {way,stride} while she steps over one (lucy-ginger-sill.js).
-  function update(dt=1/60,{turn:turning=null,stairs=null,fright=0,alarm=fright,low=0,sill=null}={},sample=null){
+  function update(dt=1/60,{turn:turning=null,stairs=null,fright=0,alarm=fright,low=0,sill=null,stride=0}={},sample=null){
     const s=sample??driver();
     if(!stood)stood=s;                                        // the first call must find her standing
     // She sits and lies down as the driver does, but never faster than a cat can.
@@ -191,6 +202,9 @@ export function createGingerMotion(cat,driver,size){
       state.left[key]=now.clone();return now;
     };
 
+    // Her own walk: every paw goes farther than the leader's, about a middle that is moved forward.
+    const longer=stride*walk*(stairs?1-stairs.plan.weight:1),reaching=(n,p)=>{if(longer)p.z+=(p.z-at(n).z)*(STRIDE.long-1)*stride+(n[0]==='p'?STRIDE.fore:STRIDE.hind)*longer;return p;};
+    const pawAt=n=>reaching(n,stand(s,n,turning));
     // Fear: the flinch, then down. Turning away she keeps low, but her weight comes back over all four paws.
     if(!sample){
       const ease=(now,want,t)=>now+(want-now)*(1-Math.exp(-dt/t));
@@ -208,18 +222,18 @@ export function createGingerMotion(cat,driver,size){
     // Trunk: hips first, then along the back.
     const place={},turn={},climb=stairs?.plan.weight??0,ground={};
     // On the stairs her joints may turn faster the faster she goes: fleeing she takes them at five times her calm pace.
-    const pace=climb&&last&&dt>0?Math.max(1,Math.min(8,s.at.distanceTo(last.at)/dt/CALM)):1,flight=climb>0?steps.sample(stairs,s.at,s.yaw,dt*pace):null;
+    const pace=climb&&last&&dt>0?Math.max(1,Math.min(8,s.at.distanceTo(last.at)/dt/CALM)):1,flight=climb>0||stairs&&state.climbed&&PAWS.some(n=>state.on[n]>0)?steps.sample(stairs,s.at,s.yaw,dt*pace):null;      // to the last paw that steps off them
     if(flight){
-      if(!last||last.at.distanceTo(s.at)>.25||!state.climbed){steps.forget();for(const n of PAWS)state.on[n]=climb;}      // set down somewhere else
+      if(!last||last.at.distanceTo(s.at)>.25||!state.climbed){steps.forget();state.stood={};for(const n of PAWS)state.on[n]=climb;}      // set down somewhere else
       for(const f of stairs.plan.feet){
         const n=(f.leg.rear?'feet_':'paw3_')+(f.leg.side>0?'L':'R');ground[n]=((f.base??f.y)-s.at.y)/size;
-        if(!f.planted)state.on[n]=climb>=1?Math.min(1,state.on[n]+dt*pace/.2):climb;
+        if(f.planted)state.stood[n]=state.on[n];else{const from=state.stood[n]??state.on[n];state.on[n]=from+(climb-from)*smooth(0,.6,f.swing);}
       }
     }
     state.climbed=!!flight;
     for(const n of TRUNK){turn[n]=own('q'+n,turned(s,n),none);for(const [r,w] of rests)turn[n].slerp(pitch(r.pitch[LED[n]??n]),w);}
     const hip=at('pelvis').clone().add(own('pelvis',moved(s,'pelvis'),still));if(!sample)state.low+=(low-state.low)*(1-Math.exp(-dt/.12));
-    const sink=WALK.sink*walk*(1-climb)+DOOR.sink*state.low;hip.y-=sink;if(state.low>.01)turn.neck.premultiply(pitch(-DOOR.neck*state.low));
+    const sink=WALK.sink*walk*(1-climb)+DOOR.sink*state.low;hip.y-=sink-STRIDE.rise[0]*longer;if(state.low>.01)turn.neck.premultiply(pitch(-DOOR.neck*state.low));
     for(const [r,w] of rests)hip.lerp(V(mid,...r.pelvis),w);
     if(cower){for(const n of TRUNK)turn[n].slerp(pitch(FEAR.pitch[n]),cower);hip.lerp(V(hip.x,at('pelvis').y+FEAR.hip[0],at('pelvis').z+FEAR.hip[1]),cower);}
     const hid=sample?0:state.lie*state.ears;if(hid)turn.neck.slerp(pitch(FEAR.hide.neck),hid);
@@ -231,7 +245,7 @@ export function createGingerMotion(cat,driver,size){
       place.pelvis=hip;place['Bone.001']=carried('Bone.001','pelvis');place['Bone.002']=carried('Bone.002','Bone.001');place.neck=carried('neck','Bone.002');place['Bone.004']=carried('Bone.004','neck');
     };
     turn['Bone.004']=turned(s,'Bone.004');if(cower)turn['Bone.004'].slerp(pitch(FEAR.skull),.7*cower);if(hid)turn['Bone.004'].slerp(pitch(FEAR.hide.skull),.7*hid);
-    if(span){turn.neck.slerp(pitch(-REACH.neck),bows);turn['Bone.004'].slerp(pitch(-REACH.skull),sinks);}
+    if(span){for(const [i,n] of ['pelvis','Bone.001'].entries())turn[n].premultiply(pitch(-REACH.arch[i]*bows));turn['Bone.001'].premultiply(pitch(-REACH.chest*bows*(1-.75*smooth(REACH.rest[0],REACH.rest[1],lower))));hip.z+=REACH.shift*bows;turn.neck.slerp(pitch(-REACH.neck),bows);turn['Bone.004'].slerp(pitch(-REACH.skull),sinks);}
     spine();
     if(flight){                                               // hips and shoulders ride over the line of the stairs, her back between them
       const mean=(a,b)=>at(a).clone().add(at(b)).multiplyScalar(.5),low=mean('leg1_L','leg1_R'),high=mean('paw1_L','paw1_R'),reach=high.clone().sub(low);
@@ -240,6 +254,12 @@ export function createGingerMotion(cat,driver,size){
       for(const n of TRUNK)turn[n].slerp(lean.clone().multiply(level).multiply(turn[n]),climb);
       const to=V(0,flight.hip.y,flight.hip.z).sub(low.sub(at('pelvis')).applyQuaternion(turn.pelvis));
       hip.y=hip.y+(to.y-hip.y)*climb;hip.z=hip.z+(to.z-hip.z)*climb;spine();
+    }
+    let sway=null;
+    if(longer){                                                 // hips and breast go with their paws, against each other; the head keeps to its line
+      const ahead={},lift={};for(const n of PAWS){const p=pawAt(n).sub(at(n));ahead[n]=p.z;lift[n]=Math.max(0,p.y);}
+      sway=swayOf({ahead,lift});hip.x+=sway.x*longer;turnBy(turn.pelvis,sway.hips*longer,sway.roll*longer);turnBy(turn['Bone.001'],(sway.hips+sway.breast)*.5*longer,sway.roll*.4*longer);spine();
+      turnBy(turn['Bone.002'],sway.breast*longer,0);place.neck=carried('neck','Bone.002');place['Bone.004']=carried('Bone.004','neck');
     }
     const [front,rear]=state.rise;
     if(front||rear){const lean=pitch(Math.asin((front-rear)/.17)*180/Math.PI);for(const n of TRUNK)turn[n].premultiply(lean);hip.y+=rear;spine();}
@@ -268,7 +288,7 @@ export function createGingerMotion(cat,driver,size){
     const duck=(1-state.bow)*state.duck;
     if(duck)place['Bone.004'].add(V(0,-BOW.sink,BOW.forward).multiplyScalar(duck));
     if(cower||flinch)place['Bone.004'].add(V(0,FEAR.flinch.up*flinch,-FEAR.draw*cower));
-    if(span)place['Bone.004'].y-=REACH.sink*sinks;
+    if(span)place['Bone.004'].add(V(0,(REACH.rest[2]*smooth(REACH.rest[0],REACH.rest[1],lower)-REACH.sink)*sinks,REACH.forward*sinks));
     const ride=up*(1-climb)*(1-side)*(1-s.eat)*(turning?0:1)*(1-cower);state.blade=sample?ride:state.blade+(ride-state.blade)*(1-Math.exp(-dt/.09));
     const hung=n=>at(n).clone().sub(at('Bone.002')).applyQuaternion(breast.q).add(breast.p);
     const mouth=()=>cat.nose.clone().sub(at('Bone.004')).applyQuaternion(turn['Bone.004']).add(place['Bone.004']);
@@ -276,6 +296,8 @@ export function createGingerMotion(cat,driver,size){
       const low=(mouth().y-s.nose.p.y/size)*s.eat,bow=pitch(-.45*low/(place['Bone.004'].z-hip.z)*180/Math.PI),nod=pitch(-.55*low/(place['Bone.004'].z-place.neck.z)*180/Math.PI);
       for(const n of TRUNK)turn[n].premultiply(bow);turn.neck.premultiply(nod);spine();
     }
+    // Her head is shorter than the driver's: she stretches her neck as far as the food.
+    if(s.eat)place['Bone.004'].z+=Math.max(0,s.nose.p.z/size-mouth().z)*s.eat;
     for(const n of [...TRUNK,'Bone.002','Bone.004'])put(n,place[n],turn[n]);
     const chest=s.eat?turn['Bone.002']:breast.q,loin=turn.pelvis,nose=mouth();
 
@@ -285,11 +307,12 @@ export function createGingerMotion(cat,driver,size){
       // Fore leg.
       {
         const [a,b,j,c]=['paw1_','paw2_','palm_','paw3_'].map(n=>n+name),la=long(a,b),lc=long(b,j),lp=long(j,c),leg=la+lc+lp;
-        const from=s.eat?carried(a,'Bone.002'):hung(a),level=at(a).clone().add(moved(s,a)).sub(from);level.y+=front-sink;
+        const from=s.eat?carried(a,'Bone.002'):hung(a),level=at(a).clone().add(moved(s,a)).sub(from);level.y+=front-sink+STRIDE.rise[1]*longer;
         const slide=slid(s,a,'Bone.002').lerp(level,state.blade);
-        slide.y+=FEAR.blade*cower;
+        slide.y+=FEAR.blade*cower-REACH.blade*bows;
         if(flight)slide.lerp(V(at(a).x,flight.shoulder.y,flight.shoulder.z).sub(from),climb);      // on the stairs they ride where the gait has them
-        const shoulder=from.clone().add(own(a,slide,still)),paw=at(c).clone().add(own(c,stand(s,c,turning).sub(at(c)),still));paw.z+=WALK.forward*walk;
+        const shoulder=from.clone().add(own(a,slide,still)),paw=at(c).clone().add(own(c,pawAt(c).sub(at(c)),still));paw.z+=WALK.forward*walk;
+        if(longer){const out=paw.z-shoulder.z,up=Math.min(1,Math.max(0,paw.y-at(c).y)/.022);shoulder.z+=STRIDE.glide*out*longer;shoulder.y-=(STRIDE.vault*Math.min(1,(out/.078)**2)*(1-up)+STRIDE.bob*up)*longer;}
         let hop=0,pole=null,tuck=0;
         for(const [r,w] of rests){
           const u=smooth(...r.fore[name],w);shoulder.lerp(r.shoulder[0]===null?V(at(a).x,r.shoulder[1],r.shoulder[2]):beside(r.shoulder),w);
@@ -298,7 +321,7 @@ export function createGingerMotion(cat,driver,size){
         paw.y+=.6*hop;
         if(paces){                                          // stretching, one paw goes out after the other, and comes back the other way about
           const all=Math.max(0,Math.min(1,moved(s,c).z/REACH.far)),own=smooth(...REACH.step[name],all);
-          paw.z+=(own-all)*REACH.far*paces;paw.y+=REACH.lift*Math.sin(Math.PI*own)*paces;
+          paw.z+=((own-all)*REACH.far+own*REACH.out)*paces;paw.y+=REACH.lift*Math.sin(Math.PI*own)*paces;
         }
         const tip=own('q'+c,turned(s,c),none),rung=stepped(c,paw);
         // Seated, a paw may come up: to play, or to be licked. Then it goes where the driver's is from the driver's mouth.
@@ -319,7 +342,7 @@ export function createGingerMotion(cat,driver,size){
         // Nearly straight, the leg straightens ever more slowly: the shoulder slides after the paw, up to a centimetre.
         const d=paw.distanceTo(shoulder),most=leg*.9995,ease=most*.965;
         if(d>ease){
-          const straight=ease+(most-ease)*(1-Math.exp(-(d-ease)/(most-ease))),give=Math.min(GIVE+(FOLD.reach-GIVE)*climb,d-straight),far=d-straight-give;over=Math.max(over,far);
+          const straight=ease+(most-ease)*(1-Math.exp(-(d-ease)/(most-ease))),give=Math.min(GIVE+(FOLD.reach-GIVE)*climb+REACH.give*bows,d-straight),far=d-straight-give;over=Math.max(over,far);
           const way=paw.clone().sub(shoulder).divideScalar(d);shoulder.addScaledVector(way,give);paw.addScaledVector(way,-far);
         }
         pole=bend(V(x*.12,0,-1),shoulder,paw,chest);for(const [r,w] of rests)if(r.elbow)pole.lerp(mirror(r.elbow),w);
@@ -343,9 +366,10 @@ export function createGingerMotion(cat,driver,size){
       // Hind leg: the cannon turns as the driver's does, the rest follows.
       {
         const [a,b,c,d]=['leg1_','leg2_','leg3_','feet_'].map(n=>n+name),out=LEFT.clone().applyQuaternion(loin),l=long(c,d),reach=(long(a,b)+long(b,c))*.985;
-        const hipJoint=carried(a,'pelvis').add(own(a,slid(s,a,'pelvis'),still).multiplyScalar(up)),foot=at(d).clone().add(own(d,stand(s,d,turning).sub(at(d)),still)),tip=own('q'+d,turned(s,d),none),rung=stepped(d,foot);
+        const hipJoint=carried(a,'pelvis').add(own(a,slid(s,a,'pelvis'),still).multiplyScalar(up)),foot=at(d).clone().add(own(d,pawAt(d).sub(at(d)),still)),tip=own('q'+d,turned(s,d),none),rung=stepped(d,foot);
         const was=stood[d].p.clone().sub(stood[c].p).normalize(),is=s[d].p.clone().sub(s[c].p).normalize();
         const shin=way(c,d).applyQuaternion(own('t'+c,lay(was,is,out),none));
+        if(longer){const c=STRIDE.cannon,a=Math.max(c.most[0],Math.min(c.most[1],c.under+c.ahead*(foot.z-hipJoint.z)))*Math.PI/180;shin.lerp(V(0,-Math.cos(a),Math.sin(a)),longer).normalize();}
         for(const [r,w] of rests){
           const u=smooth(...r.steps[name],w);foot.lerp(beside(r.foot),u);foot.y+=r.lift*Math.sin(Math.PI*u);
           tip.slerp(new Quaternion().setFromAxisAngle(UP,x*.14),u);shin.lerp(beside(r.foot).sub(beside(r.hock)).normalize(),u).normalize();
@@ -405,13 +429,14 @@ export function createGingerMotion(cat,driver,size){
     state=kept;if(last)update(0,{},last);return seen;
   }
   // The driver's own poses, looked up once: seated, asleep on her side, in the middle of a step, half way down into a stretch, and just frightened.
-  function learn({sit,sleep,walk=stood,dip=stood,flinch=stood}){
+  function learn({sit,sleep,walk=stood,dip=stood,deep=null,flinch=stood}){
     seatedDriver=sit;
-    const parts=cat.skins.map((_,i)=>i),shaped=({line,...o})=>()=>{const l=line&&breastLine(cat,line);return parts.map(i=>shapeRest(cat,i,{...o,line:l}));};
+    const parts=cat.skins.map((_,i)=>i),shaped=({line,nape,...o})=>()=>{const l=line&&breastLine(cat,line),up=nape&&napeLine(cat,parts.map(i=>shapeRest(cat,i,{...o,line:l,look:true})),nape);return parts.map(i=>shapeRest(cat,i,{...o,line:l,nape:up}));};
     const shapes={Seated:posing({...sit,sit:1},{seat:1},shaped(SEAT.shape)),Lying:posing({...stood,lie:1},{lie:1},shaped(LIE.shape))};
     shapes.Bowed=posing(walk,{bow:1},shaped(LOW));
     shapes.Cowering=posing(stood,{cower:1,duck:1},shaped(FEAR.shape));shapes.Recoiling=posing(flinch,{flinch:1,cower:FEAR.recoil.cower,duck:FEAR.recoil.cower},shaped({line:FEAR.recoil.line}));
     shapes.Dipped=posing(dip,{},out=>{dipped=out.lower;return shaped(DIP)();});
+    if(deep)shapes.Stretched=posing(deep,{},shaped(DEEP));
     sunk=PRESSED;shapes.Sleeping=posing(sleep,{},shaped({press:.012}));
     shapes.Blink=parts.map(i=>i===cat.face?shutEyes(cat,i):null);
     const ears=layEars(cat,cat.face);shapes.Ears=Object.assign(parts.map(i=>i===cat.face?ears.skin:null),{tufts:ears.tufts});
@@ -427,7 +452,7 @@ export function createGingerMotion(cat,driver,size){
   return {learn,recall,posing,update(dt,options){
     const out=update(dt,options),{seat,lie,side,driver:s}=out;
     cat.setShape('Seated',smooth(SEAT.late,1,seat));cat.setShape('Lying',smooth(LIE.late,1,lie));cat.setShape('Sleeping',smooth(.6,1,side));
-    cat.setShape('Cowering',state.cower*(1-state.recoil));cat.setShape('Recoiling',state.recoil);cat.setShape('Bowed',Math.min(1,state.bow+out.duck*(1-lie)*(1-state.cower))*(1-state.recoil));cat.setShape('Ears',state.ears);cat.pupil.value=FEAR.pupil[0]+(FEAR.pupil[1]-FEAR.pupil[0])*state.wide;cat.setShape('Dipped',out.span*smooth(DIP.from,dipped,out.lower)*(1-smooth(dipped,dipped+DIP.over,out.lower)));cat.setLids(s.blink);
+    cat.setShape('Cowering',state.cower*(1-state.recoil));cat.setShape('Recoiling',state.recoil);cat.setShape('Bowed',Math.min(1,state.bow+out.duck*(1-lie)*(1-state.cower))*(1-state.recoil));cat.setShape('Ears',state.ears);cat.pupil.value=FEAR.pupil[0]+(FEAR.pupil[1]-FEAR.pupil[0])*state.wide;cat.setShape('Dipped',out.span*smooth(DIP.from,dipped,out.lower)*(1-smooth(dipped,dipped+DIP.over,out.lower)));cat.setShape('Stretched',out.span*smooth(dipped,dipped+DIP.over,out.lower));cat.setLids(s.blink);
     cat.breath.value=.0022*side*(.5-.5*Math.cos((options?.actionTime??0)*Math.PI*2/3.8));
     return out;
   },get seat(){return state.seat;}};

@@ -3,6 +3,7 @@ import {fleshLight} from './crew-skin.js';
 import {HEAD_AT,necklineGLSL} from './figure-size.js';
 import {createCrewEye} from './crew-eyes.js';
 import {createCrewHair} from './crew-hair.js';
+import {lensOpening,insideMouth,teethDrop} from './crew-mouth.js';
 
 // Milo and Curtis from the collar up: heads sculpted from one real scan in studies/crew-figures.
 // Units are the scan's (1 = 55 mm); the group carries the scale.
@@ -48,13 +49,13 @@ function skinMaterial(who,{colour=null,normal=null,orm=null,nape=null}){
   material.userData.stubble=stubble;material.clothPrint=nape; // (view.js sends it ahead with the other pictures)
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{headHeight:{value:HEAD_AT[1]},stubble,stubbleColour,napeTattoo:{value:nape}});
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 headRestPosition;attribute float wet;uniform float headHeight;varying vec3 vHeadPosition;varying float vWet;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvHeadPosition=headRestPosition;vWet=wet;')
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 headRestPosition;attribute float wet;attribute float inside;varying float vInside;uniform float headHeight;varying vec3 vHeadPosition;varying float vWet;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvHeadPosition=headRestPosition;vWet=wet;vInside=inside;')
       // Below the collar (NECKLINE in milo-body.js) the neck is drawn as if a little further off: the cloth lies over it.
       .replace('#include <project_vertex>',`#include <project_vertex>
       float underCollar=smoothstep(.0,.008,${necklineGLSL(`headRestPosition.x*${HEAD_SCALE}`,`headRestPosition.z*${HEAD_SCALE}-.009`)}+.002-(headRestPosition.y*${HEAD_SCALE}+headHeight));
       if(underCollar>0.){vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-.030*underCollar,1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vHeadPosition;varying float vWet;uniform float stubble;uniform vec3 stubbleColour;uniform sampler2D napeTattoo;')
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vHeadPosition;varying float vWet;varying float vInside;uniform float stubble;uniform vec3 stubbleColour;uniform sampler2D napeTattoo;')
       .replace('#include <color_fragment>',`#include <color_fragment>
       ${orm?`#ifdef USE_ROUGHNESSMAP
       float whisker=texture2D(roughnessMap,vRoughnessMapUv).b;
@@ -62,11 +63,13 @@ function skinMaterial(who,{colour=null,normal=null,orm=null,nape=null}){
       #endif`:''}
       ${nape?NAPE_TATTOO_GLSL:''}
       // The wet rims of the lids
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${who==='milo'?'.34,.165,.13':'.15,.065,.050'}),vWet*.7);`)
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,vWet);');
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${who==='milo'?'.34,.165,.13':'.15,.065,.050'}),vWet*.7);
+      // Behind the lips: wet flesh, soon lost in the dark
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.20,.055,.045),vec3(.040,.012,.011),smoothstep(.35,1.,vInside)),smoothstep(0.,.45,vInside));`)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.22,vWet),.95,smoothstep(.3,.9,vInside));');
     fleshLight(shader,who==='milo'?'vec3(.23,.13,.10)':'vec3(.18,.10,.07)');
   };
-  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v4`;
+  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v5`;
   return material;
 }
 
@@ -75,14 +78,31 @@ function spread(at,values,count,k=3,scale=1){
   for(let i=0;i<at.length;i++)for(let j=0;j<k;j++)out[at[i]*k+j]=values[i*k+j]*scale;
   return out;
 }
-export function crewHeadGeometry({meshes:{head}}){
+// The lips pushed forward and drawn together for an o or a u; less than nothing of it is a broad mouth (e, i).
+export function lipShape(position,[mx,my,mz]){
+  const out=new Float32Array(position.length);
+  for(let i=0;i<position.length;i+=3){
+    const x=position[i]-mx,y=position[i+1]-my,z=position[i+2]-mz;
+    if(z<-.6||Math.abs(x)>1.1||Math.abs(y)>.7)continue;
+    const near=Math.exp(-((y/.25)**2))*MathUtils.smoothstep(z,-.6,-.25),within=1-MathUtils.smoothstep(Math.abs(x),.40,1.05);
+    out[i]=-.27*x*near*within;out[i+2]=.13*near*(1-MathUtils.smoothstep(Math.abs(x),.05,.55));
+  }
+  return out;
+}
+export function crewHeadGeometry({mouth,meshes:{head}}){
   const geometry=new BufferGeometry(),count=head.position.length/3,set=(name,a,n)=>geometry.setAttribute(name,new BufferAttribute(a,n));
   set('position',head.position.slice(),3);set('normal',head.normal.slice(),3);set('uv',head.uv,2);set('wet',head.wet,1);
   set('headRestPosition',head.position,3);geometry.setIndex(new BufferAttribute(head.index,1));
   const shapes=['blink','jaw'];
   geometry.morphTargetsRelative=true;
   geometry.morphAttributes.position=shapes.map(s=>Object.assign(new BufferAttribute(spread(head[s+'At'],head[s],count),3),{name:s}));
+  set('inside',mouth?insideMouth(head.position,head.normal,head.index,mouth):new Float32Array(count),1);
+  if(mouth)lensOpening(head.position,geometry.morphAttributes.position[1].array,mouth);
   geometry.morphAttributes.normal=shapes.map(s=>new BufferAttribute(spread(head[s+'At'],head[s+'Normal'],count,3,2),3));
+  if(mouth){
+    geometry.morphAttributes.position.push(Object.assign(new BufferAttribute(lipShape(head.position,mouth),3),{name:'lips'}));
+    geometry.morphAttributes.normal.push(new BufferAttribute(new Float32Array(count*3),3));
+  }
   geometry.computeBoundingBox();geometry.computeBoundingSphere();return geometry;
 }
 
@@ -95,7 +115,9 @@ export function createCrewHead(data,textures={}){
     g.morphAttributes.position=[new BufferAttribute(part[morph],3)];g.morphTargetsRelative=true;g.computeVertexNormals();
     const mesh=new Mesh(g,material);mesh.name=name;mesh.frustumCulled=false;group.add(mesh);return mesh;
   };
-  const teeth=plain('Crew teeth',meshes.teeth,'jaw',new MeshStandardMaterial({color:0xb7a88e,roughness:.35}));teeth.visible=false;
+  // (the file's own arrays are shared by every copy of the head)
+  const drop=mouth?teethDrop(meshes.teeth,mouth):0,rows={...meshes.teeth,position:meshes.teeth.position.map((v,i)=>i%3===1?v+drop:v)};
+  const teeth=plain('Crew teeth',rows,'jaw',new MeshStandardMaterial({color:0xb7a88e,roughness:.35}));teeth.visible=false;
   const lashes=plain('Crew lashes',meshes.lashes,'blink',new MeshStandardMaterial({color:who==='milo'?0x140c07:0x050403,roughness:.9,side:2}));
   const balls=eyes.map(eye=>{const mesh=createCrewEye(who,eye);group.add(mesh);return mesh;});
   const {core,hair,beard}=createCrewHair(who,meshes,textures);for(const mesh of [core,hair,beard])if(mesh)group.add(mesh);
@@ -103,7 +125,8 @@ export function createCrewHead(data,textures={}){
   const user=group.userData;
   user.who=who;user.faceForward=forward*HEAD_SCALE;user.mouth=new Vector3(...mouth).multiplyScalar(HEAD_SCALE);
   user.scanSize=SETTLED.size;user.fromScan=p=>{const [x,y,z]=SETTLED.about;return p.set((p.x-x)*SETTLED.size,y+(p.y-y)*SETTLED.size,z+(p.z-z)*SETTLED.size+forward);};user.face=face;user.eyes=balls;
-  user.setMouthMotion=(open,chew)=>{const jaw=state.jaw=Math.min(1,open+chew*.28);face.morphTargetInfluences[1]=jaw;teeth.morphTargetInfluences[0]=jaw;teeth.visible=jaw>.02;};
+  // round: 1 lips drawn together, -1 broad
+  user.setMouthMotion=(open,chew,round=0)=>{if(face.morphTargetInfluences.length>2)face.morphTargetInfluences[2]=round;const jaw=state.jaw=Math.min(1,open+chew*.28);face.morphTargetInfluences[1]=jaw;teeth.morphTargetInfluences[0]=jaw;teeth.visible=jaw>.02;};
   // 0 open, 1 shut; a shut lid stays shut under a blink.
   user.setBlink=value=>{if(value===state.blink)return;state.blink=value;face.morphTargetInfluences[0]=value;lashes.morphTargetInfluences[0]=value;};
   // Radians to his left and up.

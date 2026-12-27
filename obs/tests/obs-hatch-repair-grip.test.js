@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {Group,MeshStandardMaterial,Vector3} from 'three';
+import {Group,MeshStandardMaterial,Quaternion,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {armExcess} from '../src/obs/arm-limits.js';
@@ -17,8 +17,7 @@ import {repairDigitLabels} from '../src/obs/repair-hand-fit.js';
 await loadMiloBody(`data:application/json;base64,${(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64')}`);
 const model=()=>createMilo(new Proxy({},{get:(object,key)=>object[key]??=new MeshStandardMaterial()}));
 const digits=root=>{
-  const {fingers,thumb}=root.userData.arms[0];
-  return [...fingers.flatMap(finger=>[finger,...finger.userData.links]),thumb,thumb.userData.ip];
+  const {fingers,thumb}=root.userData.arms[0].held;return [...fingers.flat(),...thumb];
 };
 
 test('8.968 seconds already grips the screwdriver, independently of arm reach and tuning',()=>{
@@ -29,9 +28,9 @@ test('8.968 seconds already grips the screwdriver, independently of arm reach an
     assert.equal(hatchRepairGripWeight(visit),1);
     assert.ok(root.userData.repairTool.visible);
     const grip=digits(root).map(joint=>joint.quaternion.clone());
-    assert.ok(root.userData.arms[0].fingers.every(f=>f.userData.links[1].rotation.x>.25));
-    assert.ok(root.userData.arms[0].thumb.rotation.z>.7,'thumb opposes and presses along the handle');
-    assert.ok(root.userData.arms[0].thumb.position.distanceTo(new Vector3(.029,-.051,.025))<1e-8,'thumb base stays attached to the palm');
+    const {fingers,thumb}=root.userData.arms[0].held,bent=joint=>joint.quaternion.angleTo(new Quaternion());
+    assert.ok(fingers.every(([,middle,end])=>bent(middle)+bent(end)>.9),'every finger is closed round the handle');
+    assert.ok(bent(thumb[1])>.5,'thumb presses the handle');
     for(const time of [9.2,11.8,14.2,18.6]){
       poseRepairStudy(root,time,tuning);
       digits(root).forEach((joint,i)=>assert.ok(joint.quaternion.angleTo(grip[i])<1e-7,'do not reopen or slip while lifting/turning/withdrawing'));
@@ -49,9 +48,9 @@ test('repair grip keeps each connected fingertip on its own finger and bends the
     for(let k=0;k<4;k++){
       if(a.skinWeight.array[i*4+k]<.01)continue;
       const name=skin.skeleton.bones[a.skinIndex.array[i*4+k]].name;
-      const digit=name.match(/L_finger(\d)/);
+      const digit=name.match(/L held finger(\d)/);
       if(digit)assert.equal(Number(digit[1]),label,'one fingertip must not be pulled by another finger');
-      if(name.endsWith('L_thumbIP'))thumbTipVertices++;
+      if(name.endsWith('L held thumb 2'))thumbTipVertices++;
     }
   }
   assert.ok(thumbTipVertices>20,'the thumb tip must follow its distal joint instead of staying straight');
@@ -60,27 +59,33 @@ test('repair grip keeps each connected fingertip on its own finger and bends the
 test('the imported finger pads surround the handle without entering its core',()=>{
   const root=model();poseRepairStudy(root,8.968,REPAIR_STUDY_GENTLE);
   const skin=root.userData.bodySkin,tool=root.userData.repairTool,attributes=skin.geometry.attributes;
-  const nearest=new Map(),contactDirections=new Map(),g=REPAIR_TOOL_GRIP;
+  const nearest=new Map(),sides=[],g=REPAIR_TOOL_GRIP;
   for(let i=0;i<attributes.position.count;i++){
     let dominant=0;
     for(let k=1;k<4;k++)if(attributes.skinWeight.array[i*4+k]>attributes.skinWeight.array[i*4+dominant])dominant=k;
     const name=skin.skeleton.bones[attributes.skinIndex.array[i*4+dominant]].name;
-    const match=name.match(/L_(finger\d|thumb)/);if(!match)continue;
+    const match=name.match(/L held (finger\d|thumb)/)??name.match(/L_(hand)$/);if(!match)continue;
     const point=tool.worldToLocal(skin.applyBoneTransform(i,new Vector3().fromBufferAttribute(attributes.position,i)).applyMatrix4(skin.matrixWorld));
     if(Math.abs(point.x-g.x)>g.length/2)continue;
     const radial=Math.hypot(point.y-g.y,point.z-g.z);
     assert.ok(radial>g.radius-.003,`${name} must not pass through the wooden handle`);
     const gap=Math.abs(radial-g.radius);
-    if(gap<(nearest.get(match[1])??Infinity)){
-      nearest.set(match[1],gap);
-      contactDirections.set(match[1],new Vector3(0,point.y-g.y,point.z-g.z).normalize());
-    }
+    if(gap<.0025)sides.push(Math.atan2(point.z-g.z,point.y-g.y));
+    if(gap<(nearest.get(match[1])??Infinity))nearest.set(match[1],gap);
   }
-  assert.equal(nearest.size,5,'all four fingers and the thumb are checked');
+  assert.equal(nearest.size,6,'the palm, all four fingers and the thumb are checked');
   for(const [name,gap]of nearest)assert.ok(gap<.003,`${name} should touch the handle, not float (${gap})`);
-  const fingerSide=new Vector3();
-  for(let i=0;i<4;i++)fingerSide.add(contactDirections.get(`finger${i}`));
-  assert.ok(contactDirections.get('thumb').dot(fingerSide.normalize())<-.4,'thumb supports the opposite side of the wrapped fingers');
+  // Palm, fingers and thumb close a ring round it: there is no side on which it could slip out.
+  sides.sort((a,b)=>a-b);const open=Math.max(...sides.map((angle,i)=>(sides[i+1]??sides[0]+2*Math.PI)-angle));
+  assert.ok(open<1.4,`open side of ${(open*180/Math.PI).toFixed()} degrees`);
+});
+
+test('a hand that closes keeps its size: no point of the skin is moved from where it grew',()=>{
+  const root=model();poseRepairStudy(root,13.918);const skin=root.userData.bodySkin,grown=root.userData.diningHandFit.original.attributes.position.array;
+  assert.notEqual(skin.geometry,root.userData.diningHandFit.original);
+  const {position,armRegion}=skin.geometry.attributes;let checked=0;
+  for(let i=0;i<position.count;i++)if(armRegion.getX(i)>.95&&position.getY(i)<.92){checked++;for(let k=0;k<3;k++)assert.ok(Math.abs(position.array[i*3+k]-grown[i*3+k])<1e-6);}
+  assert.ok(checked>2000);
 });
 
 test('the real shaft endpoint stays on the service screw throughout the working twist',()=>{
