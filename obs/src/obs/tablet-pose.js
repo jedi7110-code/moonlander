@@ -50,7 +50,9 @@ export function createGripHandGeometry(skin,side=0){
       ].sort((a,b)=>b[1]-a[1]).slice(0,4),sum=weights.reduce((n,w)=>n+w[1],0);
       for(let k=0;k<4;k++){skinIndex.array[i*4+k]=bones.indexOf(weights[k][0]);skinWeight.array[i*4+k]=weights[k][1]/sum;}
     }
-    geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+    // (from all of the skin, also what lies under the clothes: the arm in a sleeve is drawn once it is raised)
+    const drawn=geometry.index;geometry.setIndex(skin.userData.wholeBody??drawn);geometry.computeVertexNormals();geometry.setIndex(drawn);
+    geometry.computeBoundingBox();geometry.computeBoundingSphere();
     return geometry;
 }
 

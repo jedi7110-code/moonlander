@@ -286,18 +286,21 @@ def jacket():
 
 if __name__=='__main__':
     import os
-    sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import cuffs,waist
+    sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)));import cuffs,shoulders,waist
     # A garment that was not draped anew in WORK stays as it is in the file.
     old={}
     if os.path.exists(OUT):
         raw=open(OUT,'rb').read();n=struct.unpack('<I',raw[4:8])[0];heads=json.loads(raw[8:8+n]);ends=[h['bytes'] for h in heads[1:]]+[len(raw)-8-n];old={h['name']:(h,raw[8+n+h['bytes']:8+n+e]) for h,e in zip(heads,ends)}
-    heads=[];blob=b''
+    done={}
     for n in ('tee','trousers','jacket'):
         if os.path.exists(f'{WORK}/{n}.npz'):head,arrays=globals()[n]();body=b''.join(a.tobytes()+b'\0'*(-a.nbytes%4) for a in arrays)
         elif n in old:head,body=dict(old[n][0]),old[n][1];print(n,'kept')
         else:continue
         if n=='tee':head,body=waist.take_in(head,body) # (the back, drawn in to the line the user drew)
         if n!='trousers':head,body=cuffs.even(head,body) # (the hems of the sleeves, crumpled between arm and ribs)
-        head['bytes']=len(blob);heads.append(head);blob+=body
+        done[n]=(head,body)
+    done=shoulders.on_shoulders(done) # (both shirts, let down on to the shoulders)
+    heads=[];blob=b''
+    for head,body in done.values():heads.append(dict(head,bytes=len(blob)));blob+=body
     head=json.dumps(heads).encode();head+=b' '*(-len(head)%4);out=b'CLTH'+struct.pack('<I',len(head))+head+blob
     open(OUT,'wb').write(out);print('written',OUT,len(out),'gzipped',len(gzip.compress(out)))

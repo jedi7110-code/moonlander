@@ -40,7 +40,9 @@ export function setLadderHandFit(root,enabled){
       const sum=weights.reduce((n,w)=>n+w[1],0);
       for(let j=0;j<4;j++){skinIndex.array[i*4+j]=bones.indexOf(weights[j][0]);skinWeight.array[i*4+j]=weights[j][1]/sum;}
     }
-    geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+    // (from all of the skin, also what lies under the clothes: the arm in a sleeve is drawn once it is raised)
+    const drawn=geometry.index;geometry.setIndex(skin.userData.wholeBody??drawn);geometry.computeVertexNormals();geometry.setIndex(drawn);
+    geometry.computeBoundingBox();geometry.computeBoundingSphere();
     fit=root.userData.ladderHandFit={original,geometry,base:position.array.slice(),corrections:new Map()};
   }
   if(fit){

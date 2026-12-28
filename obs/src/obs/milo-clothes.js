@@ -9,7 +9,7 @@ import {crewBootsReady} from './crew-boots.js';
 const {clamp,smoothstep}=THREE.MathUtils;
 // part: 0 the cloth, 1 its inside, 2 ribbing, 3 pocket, 4 flap or loop, 5 belt, 6 buckle, 7 the hem turned up twice
 const MASKS={ // the poses, each cut into its two sides: how far the pose is taken, by limb
-  tee:['forward','aside'],jacket:['forward','aside'],trousers:['hip','knee']};
+  tee:['forward','half','aside','up','upAside','upBack'],jacket:['forward','half','aside'],trousers:['hip','knee']};
 let wardrobe=null;
 
 export function parseClothes(buffer){
@@ -32,6 +32,7 @@ export function parseClothes(buffer){
       morphs.position.push(new THREE.BufferAttribute(p,3));morphs.normal.push(new THREE.BufferAttribute(n,3));
     };
     for(const kind of MASKS[name])for(const side of [-1,1]){
+      if(name!=='trousers'&&!poses.includes(kind))continue; // (a file from before it had this shape)
       share.push({kind,side});
       if(name==='trousers')cut(shapes[0],(x,y)=>smoothstep(x*side,-.03,.03)*(kind==='knee'?1-smoothstep(y,.66,.78):smoothstep(y,.66,.78)));
       else cut(shapes[poses.indexOf(kind)],x=>smoothstep(x*side,-.05,.05));
@@ -68,6 +69,10 @@ float threadsOf(vec2 s){return dot(texture2D(clothMap,vCut*s).rgb,vec3(.2126,.71
 const shade=`
   // Inside a sleeve or a leg little light arrives.
   float within=max(isPart(1.),gl_FrontFacing?0.:1.);
+  #ifdef FOLDS
+  // An arm thrown back tucks the sleeve in at the armpit: far from any opening that is a fold in the daylight, not a hole.
+  within*=1.-.9*step(.5,vRegion)*smoothstep(.042,.062,vRim)*isPart(0.);
+  #endif
   cloth*=1.-.52*within;
   diffuseColor.rgb=cloth;
 `;
@@ -83,7 +88,7 @@ function clothMaterial(name,{color,map,key,body,uniforms={},under=null}){
       {vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-(${under}),1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`:'#include <project_vertex>');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+clothFragment).replace('#include <color_fragment>',`#include <color_fragment>\n{${body}${shade}}`);
   };
-  material.customProgramCacheKey=()=>'cabin-clothes-'+key+(under?'-under':'')+'-v2';return material;
+  material.customProgramCacheKey=()=>'cabin-clothes-'+key+(under?'-under':'')+'-v3';return material;
 }
 const TEE=`
   float yarn=threadsOf(vec2(5.,16.)),fibre=threadsOf(vec2(36.,48.));
@@ -139,6 +144,41 @@ const JACKET=`
 
 // Joint angles -> how far each stored pose is taken.
 const q=new THREE.Quaternion(),way=new THREE.Vector3();
+// How far an arm is raised above the shoulder, 0 a little below level and 1 at 140 degrees from hanging, in three shares:
+// raised ahead of him, raised out at his side, and out and back.
+const RAISED={up:'ahead',upAside:'out',upBack:'back'};
+export function raisedArm(chest,arm,side){
+  way.set(0,-1,0).applyQuaternion(q.copy(chest.quaternion).invert().multiply(arm.quaternion));
+  const lift=Math.acos(clamp(-way.y,-1,1))-1.30,up=clamp(lift/1.15,0,1.1),round=Math.atan2(way.x*side,way.z),out=smoothstep(round,.35,1.40),back=smoothstep(round,1.65,2.40);
+  return {ahead:up*(1-out),out:up*(out-back),back:clamp(lift/.70,0,1)*back}; // (turned back, the sleeve is twisted most of the way at once)
+}
+// The arm turns about its own length inside a T-shirt's sleeve. Hung on the arm's bone, the sleeve was wrung like a wet cloth
+// (washing his hair he turns it by up to 180 degrees). So the sleeve has two bones of its own: one points where the arm
+// points and takes over little of its turn, the other, for the top of the shoulder, goes half of the way there.
+// (both turn about the middle of the arm's flesh, which lies 5.5 cm behind the joint)
+const TURN=.4,FLESH={x:.212,y:1.5,z:-.055,joint:.207},DOWN=new THREE.Vector3(0,-1,0),swing=new THREE.Quaternion(),turn=new THREE.Quaternion(),still=new THREE.Quaternion(),flesh=new THREE.Vector3(),middle=new THREE.Vector3();
+function sleeveBones(root){
+  const {skeleton}=root.userData.bodySkin,{bones,boneInverses}=skeleton,rigs=[];
+  for(const rig of root.userData.arms){
+    const name=`Milo skin ${rig.side<0?'L':'R'}_arm`,own=boneInverses[bones.findIndex(b=>b.name===name)],pair=['_sleeve','_cap'].map(part=>{
+      const bone=new THREE.Bone();bone.name=name+part;rig.arm.parent.add(bone);bones.push(bone);boneInverses.push(own.clone());return bone;});
+    rigs.push({rig,pair});
+  }
+  skeleton.init();root.userData.sleeves=rigs;
+}
+function poseSleeves({chest,sleeves}){
+  for(const {rig:{arm,side},pair:[sleeve,cap]}of sleeves){
+    q.copy(chest.quaternion).invert().multiply(arm.quaternion);swing.setFromUnitVectors(DOWN,way.copy(DOWN).applyQuaternion(q));
+    turn.copy(swing).invert().multiply(q);const angle=2*Math.atan2(turn.y,turn.w);
+    swing.multiply(turn.set(0,Math.sin(TURN*Math.sin(angle)/2),0,Math.cos(TURN*Math.sin(angle)/2)));if(swing.w<0)swing.set(-swing.x,-swing.y,-swing.z,-swing.w);
+    sleeve.quaternion.copy(chest.quaternion).multiply(swing);cap.quaternion.copy(chest.quaternion).multiply(q.slerpQuaternions(still,swing,.5));
+    flesh.set(side*(FLESH.x-FLESH.joint),0,FLESH.z).multiply(arm.scale).applyQuaternion(arm.quaternion).add(arm.position);
+    middle.set(side*FLESH.x,FLESH.y,FLESH.z).multiply(chest.scale).applyQuaternion(chest.quaternion).add(chest.position).lerp(flesh,.5);
+    for(const [bone,at]of [[sleeve,flesh],[cap,middle]]){
+      bone.scale.copy(arm.scale);bone.position.set(side*(FLESH.joint-FLESH.x),0,-FLESH.z).multiply(arm.scale).applyQuaternion(bone.quaternion).add(at);bone.updateMatrixWorld(true);
+    }
+  }
+}
 function poseCloth(mesh,{chest,arms,legs}){
   const influence=mesh.morphTargetInfluences;
   mesh.userData.share.forEach(({kind,side},i)=>{
@@ -149,9 +189,13 @@ function poseCloth(mesh,{chest,arms,legs}){
       else{way.set(0,-1,0).applyQuaternion(rig.leg.quaternion);influence[i]=clamp(Math.atan2(way.z,-way.y)/1.571,0,1.15);}
       return;
     }
-    const rig=arms.find(a=>a.side===side);way.set(0,-1,0).applyQuaternion(q.copy(chest.quaternion).invert().multiply(rig.arm.quaternion));
-    const lift=Math.acos(clamp(-way.y,-1,1)),flat=Math.hypot(way.x,way.z)||1,part=Math.max(0,kind==='forward'?way.z:way.x*side)/flat;
+    const rig=arms.find(a=>a.side===side);
+    if(RAISED[kind]){influence[i]=raisedArm(chest,rig.arm,side)[RAISED[kind]];return;}
+    way.set(0,-1,0).applyQuaternion(q.copy(chest.quaternion).invert().multiply(rig.arm.quaternion));
+    const lift=Math.acos(clamp(-way.y,-1,1)),flat=Math.hypot(way.x,way.z)||1,ahead=Math.max(0,kind==='aside'?way.x*side:way.z)/flat,part=mesh.userData.crosses&&kind!=='aside'&&way.x*side<0?Math.min(1,ahead*1.8):ahead; // (reaching across his chest is reaching forward)
     influence[i]=Math.min(1,lift/1.5)*part*part;
+    // On the way there the sleeve needs a form of its own, most of all half way; some of it is left at the end (snug.py counts with that).
+    if(kind==='half'){const u=Math.min(1,lift/1.5);influence[i]=(u<.5?4*u*(1-u)*smoothstep(u,0,.25):1-.55*(2*u-1)**2)*part*part;}
   });
 }
 // What lies wholly under another layer is left out, so that it can never show through:
@@ -161,24 +205,45 @@ function without(index,covered){
   const kept=[];for(let i=0;i<index.length;i+=3)if(!(covered(index[i])&&covered(index[i+1])&&covered(index[i+2])))kept.push(index[i],index[i+1],index[i+2]);
   return kept;
 }
-function leaveOutCovered(skin,{sleeve,rides,room}){
-  const {position,normal,armRegion}=skin.geometry.attributes;
-  // The arm inside a sleeve is drawn a little thinner, more the deeper in, so that the cloth has
-  // room to lie on it in every pose. It begins above the hem: lower down it shows as a step in the arm.
-  for(let i=0;i<position.count;i++){
-    const d=armRegion.getX(i)>.3?room*smoothstep(position.getY(i),sleeve+.008,sleeve+.055):0;
-    if(d)position.setXYZ(i,position.getX(i)-normal.getX(i)*d,position.getY(i)-normal.getY(i)*d,position.getZ(i)-normal.getZ(i)*d);
-  }
-  if(skin.material.userData.sleeveLine)skin.material.userData.sleeveLine.value=sleeve;
+function leaveOutCovered(skin,{sleeve,rides},opens){
+  const {position,armRegion}=skin.geometry.attributes,{sleeveLine,sleeveRides}=skin.material.userData;
+  if(sleeveLine){sleeveLine.value=sleeve;sleeveRides.value=rides;}
   // Pointing at him still means the whole figure (the raycast in milo-body.js).
-  skin.userData.wholeBody=skin.geometry.index;
-  skin.geometry.setIndex(without(skin.geometry.index.array,i=>{
+  const whole=skin.userData.wholeBody=skin.geometry.index;
+  skin.geometry.setIndex(without(whole.array,i=>{
     const x=position.getX(i),y=position.getY(i);
     // (from the armpit down the inner side belongs to the arm too: it is seen from below)
-    const arm=armRegion.getX(i);if(arm>.3)return y>sleeve+.022+(rides-.022)*smoothstep(arm,.70,.97);
+    // (in front the sleeve hardly slides up)
+    const arm=armRegion.getX(i),front=opens?smoothstep(.262-Math.abs(x),0,.015)*smoothstep(position.getZ(i),-.035,-.012):0;
+    if(arm>.3)return y>sleeve+.022+(rides-.022)*smoothstep(arm,.70,.97)*(1-.80*front);
     // (up to the collar, as drape.py cuts it)
     const z=position.getZ(i);return (y>.21||crewBootsReady()&&y<.155)&&(Math.hypot(x,z+.009)>.16||y<neckline(x,z)-.005);
   }));
+  // With an arm raised one looks into its sleeve: that arm is drawn farther up then, and straight up all the way to the armpit.
+  if(!opens)return;
+  const plain=skin.geometry.index,drawn=new Set(),key=(a,b,c)=>a+'_'+b+'_'+c,more=[[[],[]],[[],[]]],made=new Map([['00',plain]]);
+  for(let i=0;i<plain.count;i+=3)drawn.add(key(plain.array[i],plain.array[i+1],plain.array[i+2]));
+  for(let i=0;i<whole.count;i+=3){
+    const t=[whole.array[i],whole.array[i+1],whole.array[i+2]];
+    if(drawn.has(key(...t))||!t.every(k=>armRegion.getX(k)>.3&&position.getY(k)<1.46))continue;
+    more[position.getX(t[0])<0?0:1][t.every(k=>position.getY(k)<(position.getZ(k)<-.085?1.385:1.42))?0:1].push(...t);
+  }
+  // steps: how far, for his right arm and his left: 0, 1 or 2
+  skin.userData.armsDrawn=(...steps)=>{
+    const name=steps.join('');
+    if(!made.has(name))made.set(name,new THREE.BufferAttribute(Uint32Array.from([...plain.array,...steps.flatMap((n,side)=>more[side].slice(0,n).flat())]),1));
+    return made.get(name);
+  };
+}
+function openSleeves({chest,sleeves,bodySkin}){
+  // (held straight ahead the arm lies against the sleeve: the skin of the armpit would come through)
+  const {armsDrawn}=bodySkin.userData;if(!armsDrawn)return;
+  const steps=[0,0],open=bodySkin.material.userData.sleeveOpen?.value;
+  for(const {rig:{arm,side}}of sleeves){
+    const {ahead,out,back}=raisedArm(chest,arm,side),up=ahead+out+back,k=side<0?0:1;steps[k]=ahead+out>.66?2:up>.28?1:0;
+    if(open)open[k?'y':'x']=smoothstep(up,.28,.45)+smoothstep(ahead+out,.66,.80);
+  }
+  const index=armsDrawn(...steps);if(bodySkin.geometry.index!==index)bodySkin.geometry.setIndex(index);
 }
 function underOpenShirt({pattern,part,region},name){
   return i=>{
@@ -190,12 +255,14 @@ function underOpenShirt({pattern,part,region},name){
 // An unloaded wardrobe leaves the bare figure (Node tests that need no clothes).
 export function dressMilo(root,{map,trousers,shirt=0xabaeac,backPrint=null,openShirt=null}){
   const skin=root.userData.bodySkin;if(!wardrobe||!skin)return;
+  if(wardrobe.tee?.bones.some(name=>name.endsWith('_sleeve')))sleeveBones(root);
   const {bones}=skin.skeleton,clothes=root.userData.clothes={};
   const materials={
-    tee:()=>clothMaterial('T-shirt',{color:shirt,map,key:'tee',body:TEE,under:openShirt&&'.022',uniforms:{backPrint:{value:backPrint},backPrintStrength:{value:backPrint?1:0}}}),
+    // (the turned-in hem lies a finger's breadth further off than it is: in the folds of a raised arm it came through the sleeve)
+    tee:()=>clothMaterial('T-shirt',{color:shirt,map,key:openShirt?'tee':'tee-alone',body:'\n#define FOLDS\n'+TEE,under:openShirt?'.022':'.009*step(.5,part)*step(part,1.5)',uniforms:{backPrint:{value:backPrint},backPrintStrength:{value:backPrint?1:0}}}),
     trousers:()=>clothMaterial('Cargo trousers',{color:trousers,map,key:'trousers',body:TROUSERS,
       under:openShirt&&'.022*smoothstep(.80,.90,pattern.y)+.024*(1.-smoothstep(-.05,.0,pattern.z))*smoothstep(.84,.92,pattern.y)'}),
-    jacket:openShirt&&(()=>clothMaterial('Open shirt',{color:0xffffff,map,key:'open-shirt',body:JACKET,uniforms:{print:{value:openShirt}}}))};
+    jacket:openShirt&&(()=>clothMaterial('Open shirt',{color:0xffffff,map,key:'open-shirt',body:JACKET,under:'.009*step(.5,part)*step(part,1.5)',uniforms:{print:{value:openShirt}}}))};
   for(const [name,{geometry,joints,bones:names,share}]of Object.entries(wardrobe)){
     if(!materials[name])continue;
     const own=new THREE.BufferGeometry();Object.assign(own.attributes,geometry.attributes);own.index=geometry.index;own.morphAttributes=geometry.morphAttributes;own.morphTargetsRelative=true;own.boundingBox=geometry.boundingBox;own.boundingSphere=geometry.boundingSphere;
@@ -204,11 +271,11 @@ export function dressMilo(root,{map,trousers,shirt=0xabaeac,backPrint=null,openS
     if(openShirt&&name!=='jacket')index=without(index,underOpenShirt(geometry.attributes,name));
     own.setIndex([...index]);
     const mesh=new THREE.SkinnedMesh(own,materials[name]());mesh.name={tee:'Worn T-shirt',trousers:'Worn cargo trousers',jacket:'Worn open shirt'}[name];
-    mesh.bind(skin.skeleton,skin.bindMatrix);mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.userData.share=share;mesh.raycast=()=>{};
+    mesh.bind(skin.skeleton,skin.bindMatrix);mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.userData.share=share;mesh.userData.crosses=share.some(({kind})=>kind==='half');mesh.raycast=()=>{};
     // The folds follow the joints whenever the figure's matrices are brought up to date.
-    mesh.updateMatrixWorld=function(force){poseCloth(this,root.userData);THREE.SkinnedMesh.prototype.updateMatrixWorld.call(this,force);};
+    mesh.updateMatrixWorld=function(force){if(name==='tee'&&root.userData.sleeves){poseSleeves(root.userData);openSleeves(root.userData);}poseCloth(this,root.userData);THREE.SkinnedMesh.prototype.updateMatrixWorld.call(this,force);};
     skin.parent.add(mesh);clothes[name]=mesh;
   }
-  // Where each sleeve ends, how far it slides up the arm when he reaches forward, and how closely it fits.
-  leaveOutCovered(skin,openShirt?{sleeve:1.245,rides:.095,room:.015}:{sleeve:1.302,rides:.075,room:.020});
+  // Where each sleeve ends, and how far it slides up the arm when he reaches forward.
+  leaveOutCovered(skin,openShirt?{sleeve:1.245,rides:.095}:{sleeve:1.302,rides:.075},Boolean(root.userData.sleeves));
 }

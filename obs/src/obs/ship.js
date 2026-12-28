@@ -42,6 +42,7 @@ import {createConsoleMaterials,addConsoleControls} from './console-controls.js';
 import {ConsoleScreens} from './console-screens.js';
 import {createAIServiceRack} from './ai-service-rack.js';
 import {createShowerFixtures} from './shower-fixtures.js';
+import {loadWashrooms,washroom} from './washrooms.js';
 import {createBathroomCeilingLight} from './bathroom-lighting.js';
 import {addBathroomRearWindow} from './bathroom-window.js';
 import {finishLoungeSofa} from './lounge-sofa-finish.js';
@@ -234,7 +235,7 @@ function hangLoungeCap(root,m){
   const cap=createLoungeCap(m);cap.rotation.set(.75,-.24,-.12,'YXZ');
   // Hook the open rear hem over the left arm's rounded front corner. The
   // hollow crown cups the end and the curved bill hangs down, clear of the seat.
-  cap.position.set(5.32,capReady()?.7910:.805,.260);root.add(cap);     // (the sewn one's hem sits a little higher)
+  cap.position.set(5.32,capReady()?.7862:.805,capReady()?.272:.260);root.add(cap);     // (measured on the arm: the sewn one just touches it)
 }
 export function createLounge(m){
   const root=createLoungeSofa(m);root.name='Lounge furniture';
@@ -264,15 +265,21 @@ export function createStationInteraction(id,bounds,pickMaterial){
 export function createBathroom(parent,animated,m,x,y,type) {
   // Fit the sill and ceiling BETWEEN the jambs. Their old full-width front
   // faces intersected the jamb faces, producing black flicker at all corners.
-  addBathroomRearWindow(parent,m,x,y,type);
+  const room=washroom(type);
+  addBathroomRearWindow(parent,m,x,y,type,{ring:!room});
   for(const side of [-1,1])box(parent,m.white,x+side*.83,y+1.29,-2.66,.10,2.59,2.18,.025).name=`${type} side wall`;
   box(parent,m.white,x,y+2.54,-2.66,1.56,.10,2.18,.025).name=`${type} ceiling`;
-  box(parent,m.dark,x,y+.025,-2.66,1.56,.05,2.18,.01).name=`${type} sill`;
-  if(type==='toilet'){
-    cylinder(parent,m.white,x,y+.265,-3.37,.24,.43,.29);
-    const seat=new THREE.Mesh(new THREE.TorusGeometry(.22,.045,12,36),m.dark);seat.rotation.x=Math.PI/2;seat.position.set(x,y+.49,-3.37);parent.add(seat);
+  if(room){
+    // Shut away most of the time: drawn only while its door is open or somebody is inside (animateBathroom).
+    room.position.set(x,y,0);room.visible=false;animated.add(room);
   }else{
-    const fixtures=createShowerFixtures(m);fixtures.position.set(x,y,0);parent.add(fixtures);
+    box(parent,m.dark,x,y+.025,-2.66,1.56,.05,2.18,.01).name=`${type} sill`;
+    if(type==='toilet'){
+      cylinder(parent,m.white,x,y+.265,-3.37,.24,.43,.29);
+      const seat=new THREE.Mesh(new THREE.TorusGeometry(.22,.045,12,36),m.dark);seat.rotation.x=Math.PI/2;seat.position.set(x,y+.49,-3.37);parent.add(seat);
+    }else{
+      const fixtures=createShowerFixtures(m);fixtures.position.set(x,y,0);parent.add(fixtures);
+    }
   }
   const door=new THREE.Group();door.position.set(x-.735,y,-1.72);animated.add(door);
   door.name=`Pocket ${type} shutter`;
@@ -288,7 +295,7 @@ export function createBathroom(parent,animated,m,x,y,type) {
   configurePocketShutter(door,{left:x-.77,right:x+.77,travel:1.63});
   if(frame)parent.add(frame);else addPocketShutterFrame(parent,m,x,y,-1.53,{name:type});
   const ceilingLight=createBathroomCeilingLight(m,x,y,type);parent.add(ceilingLight.housing);animated.add(ceilingLight.root);
-  return{door,lamp,ceilingLight};
+  return{door,lamp,ceilingLight,room};
 }
 function hatch(parent,animated,m,x,y) {
   box(parent,m.black,x,y+1.15,-3.42,1.80,2.30,.12);
@@ -634,7 +641,7 @@ export function buildShip(sourceMaterials,options){
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
   // Without their files the towers and decks keep their plain shapes: the cabin works either way.
-  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadLadderBay(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadLadderBay(),loadWashrooms(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

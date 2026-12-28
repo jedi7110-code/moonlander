@@ -524,7 +524,7 @@ export class CabinBrain extends Brain {
       return accepted?words('シャワー左の灰皿で一服してくる。','I will take a smoke break by the ashtray beside the shower.'):words('先に医療区画で手当てを受けてくる。','I will get treatment first.');
     }
     if(/散髪|バリカン|髭剃|ひげ剃|髪を切|髪を刈|haircut|shave|grooming/i.test(text)){
-      this.requestGrooming();return words('2階の洗面台で髪と髭を整えてくる。','I will cut my hair and shave at the washbasin on the second deck.');
+      this.requestGrooming();return words('2階の洗面台で髪と髭を整えてくる。','I will cut my hair and trim my beard at the washbasin on the second deck.');
     }
     if(/野菜|菜園|栽培|収穫|プラント|plant|harvest|garden|vegetable/i.test(text)){
       this._go(getStation('plant'));return words('栽培棚を見てくる。育った野菜は収穫しよう。','I will check the plants and harvest any mature greens.');

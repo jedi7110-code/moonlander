@@ -19,7 +19,6 @@ import greens
 import suitrack
 import gunrack
 import catfood
-import cap
 import lounge
 import smoking
 from kit import box, move, turn
@@ -27,7 +26,7 @@ from kit import box, move, turn
 REACH = .45
 
 
-MODULES = [slidedoor, extinguisher, coffee, greens, suitrack, gunrack, catfood, cap, lounge, smoking]
+MODULES = [slidedoor, extinguisher, coffee, greens, suitrack, gunrack, catfood, lounge, smoking]
 
 
 def rooms_():
@@ -43,7 +42,7 @@ def rooms_():
 
 
 BESIDE = dict(tableTop=[('tablePost', move(0, -.346, 0))], tablePost=[('tableTop', move(0, .346, 0)), ('tableFoot', move(0, -.374, 0))], tableFoot=[('catfloor', move(0, -.0005, 0)), ('tablePost', move(0, .374, 0)), ('tableTop', move(0, .72, 0))], tableAshtray=['desk'], teaserStick=['desk'], smokingPoint=['smokewall'], lighterBody=['lighterWheel'],
-              catBowl=['catfloor', 'catKibble'], catKibble=['catBowl'], foodCartonPrint=['foodCarton'], foodCarton=['foodCartonPrint'], capCloth=['capMetal'], capMetal=['capCloth'], capLogo=['capCloth'], hatchCase=['bulkhead'], extinguisherMount=['extwall'], coffeeMachine=['coffeewall'], suitBerth=['suitsStowed', 'suitRack'],
+              catBowl=['catfloor', 'catKibble'], catKibble=['catBowl'], foodCartonPrint=['foodCarton'], foodCarton=['foodCartonPrint'], hatchCase=['bulkhead'], extinguisherMount=['extwall'], coffeeMachine=['coffeewall'], suitBerth=['suitsStowed', 'suitRack'],
               suitRack=['suitsStowed', *[('suitBerth', move(x, 0, 0)) for x in suitrack.STALLS], ('gunRack', move(gunrack.PLACE, 0, 0))],
               gunSlot=['rifleStowed', ('gunRack', move(0, -gunrack.ROWS[1], -gunrack.DEPTH))],
               gunRack=[('suitRack', move(-gunrack.PLACE, 0, 0)), *[(name, move(0, y, gunrack.DEPTH)) for y in gunrack.ROWS for name in ('gunSlot', 'rifleStowed')]])
@@ -73,7 +72,7 @@ if __name__ == '__main__':
         bad = len(turned)
         print('inside out:', len(turned), turned[:10])
         for b in bodies:                                # each piece has to hold together by itself
-            if b.name in ('foodCartonPrint', 'capLogo', 'capMetal', 'foodPouch', 'foodPouchEmpty', 'catKibble', 'cigaretteEmber'):   # lies on another piece, or is one skin
+            if b.name in ('foodCartonPrint', 'foodPouch', 'foodPouchEmpty', 'catKibble', 'cigaretteEmber'):   # lies on another piece, or is one skin
                 continue
             parts, report = joints.loose([(q, np.eye(4)) for q in bodies if q is b], .0035)
             print(f'{b.name}: {parts} parts, {len(report)} not joined')

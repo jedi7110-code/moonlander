@@ -21,14 +21,14 @@ function windowFinishes(m){
   const result={space,glass};finishes.set(m,result);return result;
 }
 
-export function addBathroomRearWindow(parent,m,x,floor,type){
-  return addRearSpaceWindow(parent,m,x,floor,type);
+export function addBathroomRearWindow(parent,m,x,floor,type,options){
+  return addRearSpaceWindow(parent,m,x,floor,type,options);
 }
 
 export function addRearSpaceWindow(parent,m,x,floor,type,options={}){
   const {width:w,height:h,y,wallBack,wallDepth,wallWidth,wallHeight,wallY,wallCut,wallMaterial}={
     ...BATHROOM_WINDOW,wallWidth:1.56,wallHeight:2.48,wallY:1.29,wallCut:.04,wallMaterial:m.dark,...options,
-  };
+  },{ring=true}=options; // ring: false leaves out frame, seal and bolts, for a room that brings its own
   const wallFront=wallBack+wallDepth;
   const add=(name,geometry,material,cy,z)=>{
     const mesh=new Mesh(geometry,material);mesh.name=`${type} ${name}`;mesh.position.set(x,floor+cy,z);
@@ -39,6 +39,7 @@ export function addRearSpaceWindow(parent,m,x,floor,type,options={}){
   wall.holes.push(octagon(Path,w,h,.12,y));
   add('rear wall',extrude(wall,wallDepth),wallMaterial,0,wallBack);
 
+  if(ring){
   const frame=octagon(Shape,w+.22,h+.22,.18);
   frame.holes.push(octagon(Path,w-.02,h-.02,.115));
   add('pressure window frame',extrude(frame,.075),m.metal,y,wallFront-.015);
@@ -49,6 +50,7 @@ export function addRearSpaceWindow(parent,m,x,floor,type,options={}){
   for(const [dx,dy] of [[-boltX,-boltY],[-boltX,boltY],[boltX,-boltY],[boltX,boltY],[0,-h/2-.06],[0,h/2+.06]]){
     const bolt=cylinder(parent,m.dark,x+dx,floor+y+dy,wallFront+.067,.014,.012,.014,6);
     bolt.rotation.x=Math.PI/2;bolt.name=`${type} window fastener`;
+  }
   }
 
   const {space,glass}=windowFinishes(m);

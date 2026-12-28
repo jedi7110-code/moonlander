@@ -2,18 +2,20 @@
 // suits and rifles, Lucy's meals, the caps, the lounge table with what lies on it, the smokers' place.
 // Built in studies/fixtures/build to the measures of the plain ones, which stay where the file is missing.
 import * as THREE from 'three';
-import {cabinPlate,cabinPlateReady,cabinShapes,createOwnPlateMaterial,loadCabinPlate,useCabinPlate} from './cabin-plate.js';
+import {cabinPlate,cabinPlateReady,cabinShapes,loadCabinPlate,useCabinPlate} from './cabin-plate.js';
 import {blockType,createSignInk,createSignMesh} from './painted-signs.js';
+import {capReady,capRest,createCap,loadCap} from './cap.js';
+export {capReady} from './cap.js';
 
 export const useFixtures=(data,maps)=>useCabinPlate('fixtures',data,maps);
 // All of the named pieces are there; while pictures or shapes are still missing, none is.
 export const fixtureReady=(...names)=>!waiting&&names.every(name=>cabinPlateReady('fixtures',name));
-let waiting=false,leaf=null,relief=null,foliage=null,weave=null;
+let waiting=false,leaf=null,relief=null,foliage=null;
 export async function loadFixtures({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,...options}={}){
   const loader=new THREE.TextureLoader();waiting=true;
-  const [sheets]=await Promise.all([Promise.all(['fixtures/leaf','fixtures/leaf-relief','fittings/weave'].map(name=>loader.loadAsync(`${base}${name}.webp`))),loadCabinPlate('fixtures',{base,...options})]);
+  const [sheets]=await Promise.all([Promise.all(['fixtures/leaf','fixtures/leaf-relief'].map(name=>loader.loadAsync(`${base}${name}.webp`))),loadCabinPlate('fixtures',{base,...options}),loadCap({base})]);
   for(const sheet of sheets){sheet.flipY=false;sheet.anisotropy=4;}
-  [leaf,relief,weave]=sheets;weave.wrapS=weave.wrapT=THREE.RepeatWrapping;weave.name='Cap / twill';leaf.colorSpace=THREE.SRGBColorSpace;leaf.name='Leaves / veins and colour';relief.name='Leaves / blisters and veins';waiting=false;
+  [leaf,relief]=sheets;leaf.colorSpace=THREE.SRGBColorSpace;leaf.name='Leaves / veins and colour';relief.name='Leaves / blisters and veins';waiting=false;
 }
 export function fixture(name,region,options){
   if(!fixtureReady(name))return null;
@@ -147,52 +149,14 @@ export function bareFixture(name,material){
   const mesh=new THREE.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;return mesh;
 }
 
-// ---- caps: one pattern in pale twill, dyed here
-let twill=null;
-function twillMaterial(){
-  if(twill)return twill;
-  const SHEET='vec3 craftMarks=texture2D(craftDetail,vCraftUv.xy).rgb,craftShape=texture2D(craftRelief,vCraftUv.xy).rgb;';
-  twill=createOwnPlateMaterial({key:'-twill',also(shader){
-    shader.uniforms.clothWeave={value:weave};
-    if(!shader.fragmentShader.includes(SHEET))throw new Error('The plate material has changed: cloth no longer finds its sheet');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D clothWeave;')
-      .replace(SHEET,`
-        vec2 threadAt=vCraftUv.xy*vec2(5.3333,3.3333);
-        vec3 threads=texture2D(clothWeave,threadAt*26.).rgb,slub=texture2D(clothWeave,threadAt.yx*1.3+.3).rgb;
-        vec3 craftMarks=vec3(.60+.16*threads.b+.09*slub.b,2.,2.);
-        vec3 craftShape=vec3(.5+(threads.xy-.5)*.60,.62);`)
-      // Sun and wash take the dye along seams, stitching and edges first.
-      .replace('diffuseColor.rgb=craftBase;','diffuseColor.rgb=mix(craftBase,vec3(dot(craftBase,vec3(.33)))*.55+craftBase*.9+vec3(.020,.021,.022),vCraftSurface.w*.62)*mix(.50,1.,craftShade);');
-  }});
-  twill.name='Cap / washed twill';return twill;
-}
-const PALE=0xc6/255,dyes={};
-export const CAP_DYES={navy:0x48536a,khaki:0x8a7c58,mustard:0xa8803a};
-function dyed(name){
-  return dyes[name]??=cabinShapes('fixtures','capCloth').map(shape=>{
-    // (the plate keeps the root of a colour's strength in its points)
-    const colour=new THREE.Color(CAP_DYES[name]).convertLinearToSRGB(),tint=shape.attributes.craftTint,out=new THREE.BufferGeometry(),values=new Float32Array(tint.count*4);
-    const ratio=[colour.r,colour.g,colour.b].map(v=>v/PALE);
-    for(let i=0;i<tint.count;i++){for(let k=0;k<3;k++)values[i*4+k]=Math.min(1,tint.getComponent(i,k)*ratio[k]);values[i*4+3]=tint.getW(i);}
-    for(const [key,attribute]of Object.entries(shape.attributes))out.setAttribute(key,key==='craftTint'?new THREE.BufferAttribute(values,4):attribute);
-    out.setIndex(shape.index);return out;
-  });
-}
-export const capReady=()=>fixtureReady('capCloth','capMetal','capLogo');
-export function dyedCap(dye,region){
-  if(!capReady())return null;
-  const root=new THREE.Group();root.name=`Cap / ${dye}`;
-  for(const geometry of dyed(dye)){const mesh=new THREE.Mesh(geometry,twillMaterial());mesh.name='Cap / sewn twill';mesh.userData.region=region;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);}
-  const buckle=fixture('capMetal',region);buckle.name='Cap / buckle';root.add(buckle);return root;
-}
-// Two more lie on the boxes under the stairs, the bill's wings and the back of the hem touching the lid.
-export const STAIR_CAPS=[{dye:'khaki',at:[-17.20,.7171,-.36],yaw:80},{dye:'mustard',at:[17.22,.9490,-.28],yaw:-100}];
+// ---- caps (cap.js)
+// Two more lie on the boxes under the stairs, the bill's wings and the back of the hem touching the flat of the lid, clear of its rounded edge.
+export const STAIR_CAPS=[{dye:'khaki',at:[-17.245,.7152,-.36],yaw:80},{dye:'mustard',at:[17.25,.9471,-.28],yaw:-100}];
 export function stairCaps(){
   if(!capReady())return null;
   const root=new THREE.Group();root.name='Caps on the stairs';
   for(const {dye,at,yaw}of STAIR_CAPS){
-    const cap=dyedCap(dye,'stair caps '+dye);cap.rotation.set(-CAP_REST.lean,yaw*Math.PI/180,0,'YXZ');cap.position.set(at[0],at[1]+CAP_REST.lift,at[2]);root.add(cap);
+    const {lean,lift}=capRest(),cap=createCap(dye,{region:'stair caps '+dye});cap.rotation.set(-lean,yaw*Math.PI/180,0,'YXZ');cap.position.set(at[0],at[1]+lift+.0006,at[2]);root.add(cap);
   }
   return root;
 }
-export const CAP_REST={lean:.229,lift:.0158};

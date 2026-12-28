@@ -25,7 +25,6 @@
 | `build/tower.py` | 壁・階段・踊り場・配管の溝・天井 |
 | `build/dress.py` | 置いてある物、掛けてある物 |
 | `build/towels.py` | 船内のタオル7枚を布の計算で掛けて `towels.npz` に残す。`dress.py` の `hung()` が縫い付ける |
-| `build/cap.py` | 帽子の型紙。`../fixtures/build` で書き出し、色は `src/obs/fixtures.js` で付ける |
 | `build/build.py` | 形を `public/assets/obs/stairs/tower.bin` へ書き出す |
 | `build/check.py` | 浮いた部品と裏返しの形の検査。0件になるまで直す |
 | `look.js` | 決まった角度の撮影、描画時間の測定、新旧の並べ比べ |

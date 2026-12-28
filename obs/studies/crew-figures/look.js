@@ -18,7 +18,9 @@ Object.assign(key.shadow.camera,{left:-.4,right:.4,top:.4,bottom:-.4,near:15,far
 const fill=new THREE.DirectionalLight(CABIN_AMBIENCE.fill,CABIN_AMBIENCE.fillPower);fill.position.set(12,7,9);scene.add(key,fill);
 const VIEWS={front:[0,.02,1],slant:[-.75,.06,.8],side:[1,.02,.05],back:[.5,.2,-1],below:[.1,-.35,1],near:[-.25,.02,1]};
 const people={};
-export async function head(who){return people[who]??=await loadCrewHead(who);}
+// Set source.base before the first picture to look at a head that is not in the cabin yet.
+export const source={};
+export async function head(who){return people[who]??=await loadCrewHead(who,source);}
 export async function heads({who='milo',views=['front','slant','back'],days=[0],width=520,height=600,distance=1.5,fov=14,aim=[-.11,1.5,.5],prepare}={}){
   const h=await head(who),canvas=document.createElement('canvas'),c=canvas.getContext('2d');canvas.width=width*views.length;canvas.height=height*days.length;
   h.traverse(o=>{if(o.isMesh&&o.material.isMeshStandardMaterial&&!o.material.envMap)o.material.envMapIntensity=CABIN_AMBIENCE.environment;});

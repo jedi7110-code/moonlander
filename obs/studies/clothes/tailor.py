@@ -131,14 +131,14 @@ TURNUP = .046                          # the hem is turned up twice: how high th
 
 
 def trousers():
-    """Work trousers, .49 m round at the knee and .44 at the hem: two fronts, two seats and a waistband. x is 0 on the middle seam, the
+    """Work trousers, .54 m round at the knee and .49 at the hem: two fronts, two seats and a waistband. x is 0 on the middle seam, the
     wearer's left has x > 0. The seat is cut wider, higher at the back and deeper in the fork."""
     def half(top, rise, fork, inner, outer):
         side = through(*outer)
         inseam = through(fork, *inner)
         return dict(hem=straight(inseam[-1], side[0]), side=side, top=straight(side[-1], top), rise=np.concatenate([straight(top, rise), curve(rise, P(rise[0] * .4, fork[1] * .92), P(fork[0] * .45, fork[1]), fork)[1:]]), inseam=inseam)
-    front = half(P(0, 0), P(0, -.080), P(-.046, -.152), [P(-.026, -.27), P(-.007, -.505), P(.007, -LENGTH)], [P(.209, -LENGTH), P(.220, -.505), P(.254, -.215), P(.256, -.110), P(.233, 0)])
-    seat = half(P(.040, .040), P(.008, -.085), P(-.120, -.166), [P(-.064, -.275), P(-.016, -.505), P(.001, -LENGTH)], [P(.239, -LENGTH), P(.247, -.505), P(.298, -.215), P(.304, -.110), P(.294, 0)])
+    front = half(P(0, 0), P(0, -.080), P(-.046, -.152), [P(-.030, -.27), P(-.015, -.505), P(-.001, -LENGTH)], [P(.218, -LENGTH), P(.231, -.505), P(.263, -.215), P(.261, -.110), P(.233, 0)])
+    seat = half(P(.040, .040), P(.008, -.085), P(-.120, -.166), [P(-.069, -.275), P(-.025, -.505), P(-.008, -LENGTH)], [P(.263, -LENGTH), P(.269, -.505), P(.310, -.215), P(.311, -.110), P(.294, 0)])
     other = lambda k: {e: mirror(k[e]) for e in ('hem', 'inseam', 'rise', 'top', 'side')}
     w, h = BAND[0] / 2, BAND[1]
     f = w * size(front['top']) / (size(front['top']) + size(seat['top']))

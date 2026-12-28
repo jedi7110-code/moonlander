@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mousePose} from './lucy-run-motion.js';
 import {mouseSteps,mouseGather} from './mouse-gait.js';
+import {addMouseLife,MouseLife} from './mouse-life.js';
 
 export const MOUSE_VERSION='20261223-1';
 const asset=name=>`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/mouse/${name}?v=${MOUSE_VERSION}`;
@@ -40,12 +41,13 @@ function coatMaterial({map,normalMap},clippingPlanes){
 
 // tone: the cabin's lamps are strong and warm; there she wears the coat darker to look the same grey-brown (CABIN_TONE).
 export const CABIN_TONE=[.40,.41,.47];
-export function createMouseBody(assets,{clippingPlanes=[],tone=[1,1,1]}={}){
+export function createMouseBody(assets,{clippingPlanes=[],tone=[1,1,1],random}={}){
   const root=new THREE.Group();root.name='Wall mouse';
   let skin;assets.gltf.scene.traverse(o=>{if(o.isSkinnedMesh)skin=o;});
   const bones=Object.fromEntries(skin.skeleton.bones.map(b=>[b.name,b])),J=Object.fromEntries(Object.entries(skin.userData.joints).map(([k,p])=>[k,new THREE.Vector3(...p)]));
   root.add(bones.pelvis,skin);
   skin.material=coatMaterial(assets,clippingPlanes);skin.material.color.setRGB(...tone);skin.name='Mouse skin';skin.castShadow=skin.receiveShadow=true;
+  addMouseLife(skin);const life=new MouseLife(random);
   // Big enough for every pose, so nothing has to be measured while she runs.
   skin.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,.05,-.05),.21);
   const nose=new THREE.Object3D();nose.name='Mouse nose';nose.position.copy(J.nose).sub(J.head);bones.head.add(nose);
@@ -148,6 +150,7 @@ export function createMouseBody(assets,{clippingPlanes=[],tone=[1,1,1]}={}){
       from.addScaledVector(dir,length);turn.copy(q1);parent=turnOf[i].copy(q1);
     });
     for(const [n,k] of [['ear_L',1],['ear_R',-1]])bones[n].quaternion.setFromEuler(E.set(.50*run-.10*u,k*-.35*run,Math.sin(time*6+k)*.07*u-k*.10*run));
+    life.update(mouse,u).forEach((v,i)=>{skin.morphTargetInfluences[i]=v;});
     root.updateMatrixWorld(true);
     return {phase:gait.phase,run:gait.run,feet,upright:u,look};
   }

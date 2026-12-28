@@ -171,8 +171,12 @@ export function sampleDroidServicePose(p,loads=LOADS){
     case 'laundry-fold':hip=.58;lean=.19;hands=[[-.18,.59,.47],[.18+.04*wave,.60,.46]];break;
     case 'food-pick':hands=[[-.15,1.11,.37],[.15,1.11,.37]];break;
     case 'food-pour':hip=.43;lean=.29;hands=[[-.13,.41,.44],[.13,.43,.42]];nod=.40;break;
-    case 'scrub-toilet':hip=.44;lean=.24;hands=[[-.20,.62,.17],[.14+.07*wave,.68,.37]];nod=.35;break;
-    case 'scrub-shower':lean=.16;hands=[[-.23,1.04,.12],[.10+.14*wave,1.27+.17*Math.cos(t*2.1),.59]];break;
+    case 'scrub-toilet':{
+      // Over the rim first, then down: the brush goes round inside the bowl.
+      const down=smooth((t-.8)/.7)*smooth((d-.8-t)/.7);
+      hip=.44;lean=.24;hands=[[-.20,.62,.17],[.025*wave,.96-.39*down,.49+.025*Math.cos(t*2.1)]];nod=.35;break;
+    }
+    case 'scrub-shower':lean=.16;hands=[[-.23,1.04,.12],[.10+.14*wave,1.30+.15*Math.cos(t*2.1),.572]];break; // the sponge on the window pane
     case 'cook-chop':lean=.45;hands=[[-.05,1.13,.70],[.25,1.19+.045*Math.sin(t*6),.73]];break;
     case 'cook-stir':lean=.45;hands=[[-.05,1.13,.73],[.31+.065*Math.cos(t*2.3),1.47,.79+.04*Math.sin(t*2.3)]];break;
     case 'cook-serve':lean=.45;hands=[[-.05,1.17,.75],[.31,1.20,.75]];break;

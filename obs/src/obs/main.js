@@ -266,7 +266,7 @@ function useStation(id){
     pendingHQ=false;
     if(brain.actStation==='grooming')return;
     if(brain.requestGrooming()){
-      showMessage(words('2階の洗面台で髪と髭を整えてくる。','I will cut my hair and shave at the washbasin on the second deck.'));
+      showMessage(words('2階の洗面台で髪と髭を整えてくる。','I will cut my hair and trim my beard at the washbasin on the second deck.'));
       if(brain.actStation==='grooming')confirmOrder(id);else feedback.notify(id,'waiting');
       view.setMode('milo');
     }else if(brain.actStation)confirmOrder(brain.actStation);

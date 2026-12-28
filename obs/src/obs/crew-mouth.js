@@ -5,11 +5,16 @@ import {MathUtils} from 'three';
 const {smoothstep,lerp}=MathUtils;
 const REACH={x:1.0,y:.55,back:2.1};
 
-// How the points move when the jaw drops: the lips part in the shape of a lens, not of a letter box. The corners stay
-// joined, half way down; between them the lower lip goes all the way. dense: three numbers a point, changed in place.
-export function lensOpening(position,jaw,[mx,my,mz]){
+// How far the middle of the lower lip drops; the beard, which has no lip of its own, is given the face's.
+export function lipDrop(position,jaw,[mx,my,mz]){
   let full=0;
   for(let i=0;i<position.length;i+=3)if(Math.abs(position[i]-mx)<.1&&Math.abs(position[i+1]-my)<.15&&position[i+2]>mz-.2)full=Math.min(full,jaw[i+1]);
+  return full;
+}
+// How the points move when the jaw drops: the lips part in the shape of a lens, not of a letter box. The corners stay
+// joined, half way down; between them the lower lip goes all the way. dense: three numbers a point, changed in place.
+export function lensOpening(position,jaw,mouth,full=lipDrop(position,jaw,mouth)){
+  const [mx,my,mz]=mouth;
   const corner=.40*full;
   for(let i=0;i<position.length;i+=3){
     const x=Math.abs(position[i]-mx),y=position[i+1]-my;

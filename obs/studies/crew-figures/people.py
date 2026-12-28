@@ -11,8 +11,8 @@ from sculpting import smoothstep, lerp
 EYES = {
     'milo': dict(
         centre=.50, deep=-.004, radius=.236,
-        upper=dict(height=.058, skew=.95, round=.62, tall=.29, hold=.06, crease=.026, crease_at=.30, crease_width=.09, roll=.040, roll_at=.17, roll_width=.15),
-        lower=dict(height=-.052, skew=1.18, round=.70, tall=.24, hold=.05, crease=.006, crease_at=.42, crease_width=.12, roll=.010, roll_at=-.20, roll_width=.10)),
+        upper=dict(height=.102, skew=.74, taper=.30, round=1.06, tall=.29, hold=.06, crease=.020, crease_at=.19, crease_width=.06, roll=.026, roll_at=.14, roll_width=.13),
+        lower=dict(height=-.050, skew=1.20, round=.70, tall=.24, hold=.05, crease=.010, crease_at=.55, crease_width=.14, roll=.012, roll_at=-.32, roll_width=.14)),
     'curtis': dict(
         centre=.50, deep=.004, radius=.236,
         upper=dict(height=.074, skew=.80, round=.66, tall=.30, hold=.08, crease=.024, crease_at=.44, crease_width=.09, roll=.026, roll_at=.17, roll_width=.15),
@@ -118,8 +118,8 @@ REFIT = [
     ((1.05, .40, 1.55), (-4, 0, 0)), ((1.05, .70, 1.60), (-.3, 0, .2)), ((1.25, .62, 1.20), (0, 0, 0)),   # the cheek: firm, not hollow
     ((1.12, 1.22, 1.70), (2, 2, 2)), ((.85, 1.25, 1.87), (.5, 1.5, 1.8)), ((1.25, 1.25, 1.47), (2, 1.5, 1.2)),   # cheekbone
     ((.57, .52, 2.00), (-4.5, -1.2, 1)), ((0, .12, 2.15), (0, 1.5, 0)), ((0, 1.71, 2.16), (0, 4, 0)), ((.34, 1.01, 2.18), (-1.3, 0, 0)),   # mouth, fold over the chin, nose
-    ((.30, 1.96, 2.14), (0, 2.4, .5)), ((.63, 1.98, 2.10), (0, 1.8, .8)), ((1.07, 1.94, 1.71), (.8, 1, 1.2)),   # brow: level, over deep eyes
-    ((.95, 1.69, 1.74), (1.5, -.4, 0)),                                                          # outer corner of the eye
+    ((.30, 1.96, 2.14), (0, 2.4, .5)), ((.63, 1.98, 2.10), (0, 1.8, .8)), ((1.07, 1.94, 1.71), (.8, .5, 1.2)),   # brow: level, over deep eyes
+    ((.95, 1.69, 1.74), (1.45, -1.4, 0)),                                                         # outer corner of the eye: a little lower than the inner
 ] + [(at, (0, 0, 0)) for at in (
     (.31, 1.68, 1.87), (.62, 1.71, 1.92), (0, 2.1, 2.2),
     (0, 1.15, 2.59), (0, .86, 2.32), (0, .47, 2.20), (0, .63, 2.30), (0, .27, 2.27),
@@ -127,7 +127,31 @@ REFIT = [
     (0, -1.45, .87), (.70, -1.40, .65), (1.12, -1.2, .10), (1.05, -.70, .15), (0, .5, -1.35), (1, .4, -.8), (0, -1.2, -1.3), (1.9, -1.8, -.4), (0, -2.2, .2))]
 
 
-def _refit():
+# What makes him himself, after the pictures (the user's word: something of Ryan Gosling, nothing of a boxer). It goes by
+# traits, not by anybody's portrait: a long, rather narrow face with a clean but not a square jaw, a slim straight nose,
+# eyes a little close together that slope softly, a brow without a step, a quiet mouth.
+HERO = [
+    ((1.22, .04, .75), (1.6, -1.6, .8)), ((.92, -.24, 1.45), (.4, -1.6, -.8)), ((.42, -.36, 2.0), (1.0, -1.4, -5.4)),   # the edge of the jaw
+    # The lower lip and the front of the chin, set back to the line the user drew on his profile (2026-12-28).
+    ((0, .34, 2.27), (0, 0, -4.0)), ((0, .24, 2.25), (0, 0, -4.4)), ((.27, .29, 2.18), (0, 0, -3.4)), ((0, .12, 2.10), (0, 0, .6)),
+    ((0, -.04, 2.16), (0, -.4, -1.4)), ((0, -.22, 2.20), (0, -.8, -5.4)), ((0, -.36, 2.14), (0, -.4, -9.0)), ((0, -.50, 2.03), (0, 1.0, -12.0)),                                           # chin
+    ((.50, -.62, 1.20), (0, 4.5, -1)), ((.95, -.42, .80), (-1, 2.5, -1)), ((0, -.76, 1.42), (0, 3.6, -3)), ((0, -.95, 1.05), (0, 1.5, -2)),                # drawn up under it
+    ((.98, .60, 1.62), (-3.6, 0, -2.4)), ((.74, .55, 1.95), (-.6, 0, -.6)), ((.62, .85, 2.02), (0, 0, 1.0)), ((1.15, 1.25, 1.60), (.8, .8, 1.8)), ((.85, 1.25, 1.87), (.4, .6, 1.9)),   # cheek
+    ((.30, 1.96, 2.14), (-.4, -1.0, -2.2)), ((.63, 1.98, 2.10), (-.4, -1.3, -.2)), ((0, 1.95, 2.14), (0, .4, -2.6)), ((.15, 1.84, 2.08), (0, 0, 2.0)), ((1.07, 1.94, 1.71), (-.4, -.8, .7)),   # brow
+    ((.90, 1.86, 1.86), (-1.8, -.4, 1.0)), ((.36, 1.84, 1.98), (-.6, 0, 1.2)), ((.62, 1.86, 1.98), (-.7, .3, .6)),            # the fold over the lids
+    ((.98, 1.67, 1.75), (-4.2, -.2, 1.2)), ((.31, 1.69, 1.87), (1.9, -.2, .5)), ((.62, 1.70, 1.92), (-1.0, -.2, 0)),              # the eyes a little closer, and cut shorter at both corners
+    ((1.24, 1.66, 1.50), (-1.0, 0, .4)), ((.14, 1.66, 2.02), (0, 0, .4)),
+    ((.62, 1.46, 1.92), (0, .5, 2.6)), ((.42, 1.42, 2.00), (0, 0, 1.8)), ((.85, 1.48, 1.80), (0, 0, 1.8)),            # and the hollow under the eye filled
+    ((0, 1.75, 2.12), (0, 0, 3.4)), ((0, 1.50, 2.32), (0, 0, 1.8)), ((.17, 1.66, 2.08), (-1.2, 0, 1.2)), ((.20, 1.40, 2.24), (-1.4, 0, .2)),   # a slim straight nose that comes down from the brow without a step
+    ((0, 1.15, 2.59), (0, -.4, -1.4)), ((.17, 1.12, 2.50), (-1.4, 0, -.4)), ((.40, .98, 2.25), (-2.4, 0, -.4)), ((0, .86, 2.32), (0, -.2, 0)),
+    ((.57, .47, 2.02), (1.6, 2.0, .2)), ((0, .63, 2.30), (0, 0, 0)), ((0, .47, 2.21), (0, 0, -.4)),    # mouth
+    ((0, 3.9, .1), (0, 1, 0)), ((1.30, 2.70, .3), (-1.6, 0, 0)), ((1.22, 2.10, .95), (-1.4, 0, 0)),                  # temples
+] + [(at, (0, 0, 0)) for at in (
+    (0, 2.6, 2.05), (0, 3, 1.9),
+    (1.62, 1.89, .10), (1.71, 1.39, -.20), (1.42, .81, .33), (0, 2.6, -1.8),
+    (0, -1.45, .87), (.70, -1.40, .65), (1.12, -1.2, .10), (0, .5, -1.35), (1, .4, -.8), (0, -1.2, -1.3), (1.9, -1.8, -.4), (0, -2.2, .2))]
+
+def _refit(REFIT=REFIT):
     c, d = [], []
     for (u, y, z), move in REFIT:
         for s in ((-1, 1) if u else (0,)):
@@ -150,4 +174,5 @@ def refit(p, field=_refit()):
     return out
 
 
-SCULPT = {'milo': lambda p: refit(milo(p)), 'curtis': curtis}
+HEROIC = _refit(HERO)
+SCULPT = {'milo': lambda p: refit(refit(milo(p)), HEROIC), 'curtis': curtis}

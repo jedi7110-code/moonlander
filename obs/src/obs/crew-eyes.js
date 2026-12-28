@@ -15,7 +15,7 @@ function eyeRoom(){
   return reflection;
 }
 const IRIS={
-  milo:{outer:[.040,.052,.045],inner:[.135,.140,.095],ring:[.15,.105,.045],size:.476,pupil:.36},
+  milo:{outer:[.040,.062,.072],inner:[.150,.190,.185],ring:[.120,.085,.040],size:.476,pupil:.36,white:[.66,.63,.60],mirror:.38}, // white: in the shade of brow and lid it is never white
   curtis:{outer:[.022,.010,.005],inner:[.085,.036,.014],ring:[.10,.045,.016],size:.476,pupil:.40},
 };
 // The front of an eyeball, looking along +z, with the cornea standing out over the iris. Its
@@ -36,7 +36,7 @@ function globe(radius,iris){
 }
 export function createCrewEye(who,{side,centre,radius}){
   const look=IRIS[who],vec=c=>`vec3(${c.map(v=>v.toFixed(4)).join()})`,inward=side==='R'?1:-1;
-  const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.38,metalness:0,clearcoat:1,clearcoatRoughness:.04,envMap:typeof document==='undefined'?null:eyeRoom(),envMapIntensity:.62});
+  const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.38,metalness:0,clearcoat:1,clearcoatRoughness:.04,envMap:typeof document==='undefined'?null:eyeRoom(),envMapIntensity:look.mirror??.62});
   const mesh=new Mesh(globe(radius,look.size),material);mesh.name='Fitted Milo eye surface';mesh.position.fromArray(centre);mesh.receiveShadow=true;
   const turn={value:mesh.quaternion};
   material.onBeforeCompile=shader=>{
@@ -61,12 +61,13 @@ export function createCrewEye(who,{side,centre,radius}){
       white=mix(white,vec3(.42,.12,.09),vein*.5);
       // Pink flesh in the corner by the nose.
       white=mix(white,vec3(.42,.17,.13),smoothstep(.72,.92,vSocket.x*${inward.toFixed(1)}));
+      ${look.white?`white*=${vec(look.white)};`:''}
       vec3 eye=mix(iris,white,smoothstep(.95,1.05,r));
       // The upper lid and the lashes shade the ball under them.
       eye*=mix(1.,.30,smoothstep(.02,.40,vSocket.y))*mix(1.,.72,smoothstep(-.12,-.34,vSocket.y))*mix(1.,.55,smoothstep(.55,.95,abs(vSocket.x)));
       diffuseColor.rgb=eye;`);
-    fleshLight(shader,'vec3(.35,.28,.25)');
+    fleshLight(shader,'vec3(.35,.28,.25)',{oil:false});
   };
-  material.customProgramCacheKey=()=>`crew-eye-${who}-${side}-v1`;
+  material.customProgramCacheKey=()=>`crew-eye-${who}-${side}-v5`;
   return mesh;
 }

@@ -77,16 +77,21 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
   material.userData.bruiseStrength={value:0};
   // The height on the arm where a sleeve begins (milo-clothes.js); a bare figure has none.
   material.userData.sleeveLine={value:9};
+  // How far above it the arm is drawn.
+  material.userData.sleeveRides={value:.075};
+  // How far each arm is raised, 0 to 2 (his left with x > 0): one looks into the sleeve then, and the arm goes on to the armpit.
+  material.userData.sleeveOpen={value:new THREE.Vector2()};
   material.tattooRightUpper=tattooRightUpper;
   material.side=THREE.DoubleSide;material.shadowSide=THREE.BackSide;
   const palmColour={value:new THREE.Color(palms??0xc99a86)};
   material.onBeforeCompile=shader=>{
     shader.uniforms.palmColour=palmColour;
     shader.uniforms.bruiseStrength=material.userData.bruiseStrength;shader.uniforms.sleeveLine=material.userData.sleeveLine;
+    shader.uniforms.sleeveRides=material.userData.sleeveRides;shader.uniforms.sleeveOpen=material.userData.sleeveOpen;
     shader.uniforms.tattooAtom={value:tattooMaps?.[0]??null};shader.uniforms.tattooCat={value:tattooMaps?.[1]??null};shader.uniforms.tattooStrength={value:tattooMaps ? .88 : 0};
     shader.uniforms.tattooRightUpper={value:tattooRightUpper};
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-      uniform float sleeveLine;attribute float bruiseMask;attribute vec2 bruiseUv;attribute float armRegion;attribute vec2 tattooUv;attribute float tattooMask;attribute vec3 digit;attribute vec3 tone;
+      uniform float sleeveLine;uniform vec2 sleeveOpen;attribute float bruiseMask;attribute vec2 bruiseUv;attribute float armRegion;attribute vec2 tattooUv;attribute float tattooMask;attribute vec3 digit;attribute vec3 tone;
       varying float vBruiseMask;varying vec2 vBruiseUv;varying vec3 vBodyPosition;varying float vArmRegion;varying vec2 vTattooUv;varying float vTattooMask;varying vec3 vDigit;varying vec3 vTone;`)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
       vBruiseMask=bruiseMask;vBruiseUv=bruiseUv;vDigit=digit;vTone=tone;
@@ -94,10 +99,11 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
       // An arm inside its sleeve is drawn as if a little further off, so that the cloth lies over it even
       // where a twisted arm presses into the fold.
       .replace('#include <project_vertex>',`#include <project_vertex>
-      float inSleeve=mix(step(sleeveLine,5.)*smoothstep(1.46,1.48,position.y)*1.7,smoothstep(sleeveLine-.004,sleeveLine+.010,position.y),step(.5,armRegion)); // (and the trunk's round the collar)
-      if(inSleeve>0.){vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-.012*inSleeve,1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`);
+      // (straight up, less so: there the cloth lies clear of it, and the far side of the sleeve is close behind)
+      float inSleeve=mix(step(sleeveLine,5.)*smoothstep(1.46,1.48,position.y)*1.7,smoothstep(sleeveLine-.004,sleeveLine+.010,position.y),step(.3,armRegion)); // (and the trunk's round the collar)
+      if(inSleeve>0.){vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-inSleeve*mix(.034,.012,armRegion>.3?clamp((position.x<0.?sleeveOpen.x:sleeveOpen.y)-1.,0.,1.):0.),1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-      uniform float bruiseStrength;uniform vec3 palmColour;varying float vBruiseMask;varying vec2 vBruiseUv;uniform sampler2D tattooAtom;uniform sampler2D tattooCat;uniform sampler2D tattooRightUpper;uniform float tattooStrength;
+      uniform float sleeveLine;uniform float sleeveRides;uniform vec2 sleeveOpen;uniform float bruiseStrength;uniform vec3 palmColour;varying float vBruiseMask;varying vec2 vBruiseUv;uniform sampler2D tattooAtom;uniform sampler2D tattooCat;uniform sampler2D tattooRightUpper;uniform float tattooStrength;
       varying vec3 vBodyPosition;varying float vArmRegion;varying vec2 vTattooUv;varying float vTattooMask;varying vec3 vDigit;varying vec3 vTone;
       float skinRelief=0.,nail=0.;
       ${armBruiseShader}${SKIN_GRAIN}`)
@@ -149,6 +155,11 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
         float ink=artwork.a*(1.0-smoothstep(.40,.96,pigment))*upperTattooMask;
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.15,.19,.18),ink);
       }
+      // Deep in a sleeve the arm is not drawn (leaveOutCovered in milo-clothes.js): with the arm raised one looks in
+      // there, and the ragged end is lost in the shade.
+      float outer=smoothstep(.70,.97,vArmRegion),sleeveEnd=sleeveLine+.022+(sleeveRides-.022)*outer;
+      sleeveEnd=mix(sleeveEnd,1.412,vBodyPosition.x<0.?sleeveOpen.x:sleeveOpen.y);
+      diffuseColor.rgb*=1.-.72*step(sleeveLine,5.)*step(.3,vArmRegion)*smoothstep(sleeveEnd-.016*outer,sleeveEnd+.004,vBodyPosition.y);
       // Pigment below intact skin: no blood, cuts, displacement or wet gloss.
       diffuseColor.rgb=miloBruisedSkin(diffuseColor.rgb,vBruiseUv,vBruiseMask,
         bruiseStrength);
@@ -162,7 +173,7 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
       }`);
     fleshLight(shader);
   };
-  material.customProgramCacheKey=()=> 'crew-bare-body-v36';
+  material.customProgramCacheKey=()=> 'crew-bare-body-v47';
   const mesh=new THREE.SkinnedMesh(geometry,material);mesh.name='Continuous sample-based human body';
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;body.add(mesh);
   // Only raycasts need pose-accurate bounds. Discarding them every frame made the

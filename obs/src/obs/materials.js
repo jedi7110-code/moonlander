@@ -251,9 +251,10 @@ function deferXRWideGeometry(mesh,sources){
   mesh.geometry.addEventListener('dispose',()=>built?.dispose());
 }
 
-// The shadow pass costs one draw per material batch (135 in the cabin); triangles
-// barely matter. One position-only copy of every opaque front-sided batch casts the
-// identical shadow in a single draw, while the batches keep receiving shadows.
+// The shadow pass costs one draw per material batch (135 in the cabin). One
+// position-only copy of every opaque front-sided batch casts the identical shadow
+// in a single draw, while the batches keep receiving shadows; static-shadow-thinning.js
+// then drops the triangles of that copy which the shadow map never shows.
 // Three (r158) calls onBeforeRender in every visible pass but not in its shadow pass,
 // so an empty draw range there keeps the proxy out of all visible views.
 export function createStaticShadowProxy(batches){return finishPreparationSteps(createStaticShadowProxySteps(batches));}
@@ -272,7 +273,8 @@ export function* createStaticShadowProxySteps(batches){
   for(const mesh of casters)mesh.castShadow=false;
   const proxy=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial());
   proxy.name='Cabin shadow proxy';proxy.castShadow=true;proxy.frustumCulled=false;
-  proxy.onBeforeRender=()=>{geometry.drawRange.count=0;};
-  proxy.onAfterRender=()=>{geometry.drawRange.count=Infinity;};
+  // The geometry is looked up each time: static-shadow-thinning.js swaps in a thinned copy.
+  proxy.onBeforeRender=()=>{proxy.geometry.drawRange.count=0;};
+  proxy.onAfterRender=()=>{proxy.geometry.drawRange.count=Infinity;};
   return proxy;
 }

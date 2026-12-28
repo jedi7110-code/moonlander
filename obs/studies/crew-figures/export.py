@@ -103,8 +103,8 @@ def lashes(head):
     A, B = [], []
     for k, eye in head.eyes.items():
         for half, grid in head.rims[k].items():
-            n = 80 if half > 0 else 34
-            size = .088 if half > 0 else .045
+            n = 90 if half > 0 else 24
+            size = .058 if half > 0 else .020
             s = np.clip(np.sort(rng.uniform(.06, .97, n)), 0, 1) * (face.ACROSS - 1)
             i = np.minimum(s.astype(int), face.ACROSS - 2)
             t = (s - i)[:, None]
@@ -121,7 +121,7 @@ def lashes(head):
                 bend = unit(way + np.array([0, .55 if half > 0 else -.25, 0]))
                 mid = at + way * (long * .55)[:, None]
                 tip = mid + bend * (long * .5)[:, None]
-                w = along * .0030
+                w = along * .0022
                 out.append(np.stack([at - w, at + w, mid - w * .6, mid + w * .6, tip], 1))
     a, b = np.concatenate(A), np.concatenate(B)
     n = len(a)
@@ -155,10 +155,14 @@ def run(head, out):
     tuck = (N * (.0075 * smoothstep(.002, .024, below))[:, None]) / .055
     P, C, J = P - tuck, C - tuck, J - tuck
     wet = np.zeros(len(p))
-    for rim in head.rims.values():
+    for k, rim in head.rims.items():
         for grid in rim.values():
-            wet[grid[1]] = np.maximum(wet[grid[1]], .55)
-            wet[grid[2:]] = 1
+            # (not in the very corners: there the rim comes through thin skin and shows as a red point)
+            a, b = head.eyes[k].inner[0], head.eyes[k].outer[0]
+            t = (p[grid[0], 0] - a) / (b - a)
+            along = smoothstep(.10, .30, t) * smoothstep(1.0, .92, t)
+            wet[grid[1]] = np.maximum(wet[grid[1]], .55 * along)
+            wet[grid[2:]] = along
     file.array('head', 'position', P[v])
     file.array('head', 'normal', N[v], 'n')
     file.array('head', 'uv', uv.reshape(-1, 2)[first])
@@ -189,10 +193,14 @@ def run(head, out):
             file.array(name, key, g[key], 'd')
         file.array(name, 'width', np.stack([g['width'], g['wide']], 1) * (1 - SHRINK))
         file.array(name, 'shade', g['shade'] / 2, 'b')
+        if 'rooted' in g:                                      # how far the skin under each hair goes with the jaw
+            tri, bary = g['rooted']
+            root = g['short'][:, 0]
+            file.array(name, 'jaw', settle(root + np.einsum('nk,nkj->nj', bary, jaw(head)[head.f[tri]])) - settle(root))
         file.array(name, 'tile', g['tile'], 'i')
     if who == 'milo':
         cards('hair', hair.crop(head))
-        cards('beard', hair.whiskers(head, who, 6500))
+        cards('beard', hair.scruff(head, 8000))
     else:
         core, curls = hair.afro(head)
         mesh('core', core['p'], core['f'], normal=(normals(settle(core['p']), core['f']), 'n'), edge=(core['edge'], 'b'))

@@ -61,6 +61,9 @@ class Eye:
             turn = swing * g
             groove = k['crease'] * np.exp(-((w - k['crease_at']) / k['crease_width']) ** 2) * side
             roll = k['roll'] * np.exp(-((w - k['crease_at'] - k['roll_at']) / k['roll_width']) ** 2) * side
+            if 'taper' in k:                                       # no fold in the very corner by the nose, where it would break open
+                run = np.clip((x - self.inner[0]) / (self.outer[0] - self.inner[0]), 0, 1)
+                groove, roll = groove * smoothstep(.04, k['taper'], run), roll * smoothstep(.04, k['taper'], run)
             outside = smoothstep(self.radius + .005, self.radius + .03, d)
             dd = d + (roll - groove) * outside * np.clip(np.abs(swing) / .35, 0, 1)
             tt = t + turn

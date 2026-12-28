@@ -14,7 +14,6 @@ const tell=action=>{if(embedded)parent.postMessage({type:'tara-exterior',action}
 document.addEventListener('keydown',event=>{if(embedded&&event.key==='Escape'){event.preventDefault();tell('exit');}});
 document.documentElement.lang=lang;document.title=words('観察モード | TARAIRON','Observation | TARAIRON');
 canvas.setAttribute('aria-label',words('キャラクターを観察する3Dビュー。ドラッグで回転、ホイールで拡大','3D view of the character. Drag to turn, scroll to zoom'));
-$('views').setAttribute('aria-label',words('見る向き','View'));
 const say=text=>{$('status').textContent=text;};
 
 // The cabin keeps its own scene while this one is open: on an iPhone, leave room for both, and on any
@@ -74,49 +73,46 @@ try{
   sharpen(0);
 
   const loaded=new Map(),step=new THREE.Vector3(),way=new THREE.Vector3();
-  let current=null,shown=null,wanted=null,view=null,lastFocus=null,glide=null,lit=0;
+  let current=null,shown=null,wanted=null,glide=null,lit=0;
 
   // The picture stands in the part of the window that the keys leave free.
   function margins(){
-    const beside=getComputedStyle($('subjects')).position==='fixed',top=embedded?54:16;
-    const below=innerHeight-Math.min(...[...$('controls').children].filter(e=>e.childElementCount&&(e.id!=='subjects'||!beside)).map(e=>e.getBoundingClientRect().top));
-    return {top,below:below+10,left:beside?$('subjects').getBoundingClientRect().right:0};
+    const below=innerHeight-Math.min(...[...$('controls').children].filter(e=>e.childElementCount).map(e=>e.getBoundingClientRect().top));
+    return {top:embedded?54:16,below:below+10};
   }
   function resize(){
     const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);
     const {top,below}=margins();camera.aspect=w/h;camera.setViewOffset(w,h,0,(below-top)/2,w,h);camera.updateProjectionMatrix();
   }
-  // Where the eye stands for a view, and how far off.
-  function place(next){
-    const {top,below,left}=margins(),h=innerHeight,w=innerWidth,tan=Math.tan(camera.fov*Math.PI/360);
-    const far=Math.max(next.high/2/(tan*Math.max(.3,(h-top-below)/h)),next.wide/2/(tan*camera.aspect*Math.max(.4,(w-2*left)/w)));
-    const target=next.follow?next.follow().clone():new THREE.Vector3().fromArray(next.at);
+  // Where the eye stands to see the one on show whole, and how far off.
+  function place(){
+    const next=current.view,{top,below}=margins(),h=innerHeight,tan=Math.tan(camera.fov*Math.PI/360);
+    const far=Math.max(next.high/2/(tan*Math.max(.3,(h-top-below)/h)),next.wide/2/(tan*camera.aspect));
+    const target=new THREE.Vector3().fromArray(next.at);
     return {far,target,position:target.clone().add(way.fromArray(next.from).setLength(far))};
   }
   function reach(far){
     camera.near=Math.max(.004,far*.02);camera.far=far*8+30;camera.updateProjectionMatrix();
     controls.minDistance=.16*current.size;controls.maxDistance=Math.max(5.5*current.size,far*1.25);
   }
-  const chosen=()=>[...$('views').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(current.views[i]===view)));
-  function look(next){
-    view=next;glide=null;const {far,target,position}=place(next);controls.target.copy(target);camera.position.copy(position);
-    lastFocus=next.follow?target.clone():null;reach(far);controls.update();chosen();
+  function look(){
+    glide=null;const {far,target,position}=place();controls.target.copy(target);camera.position.copy(position);
+    reach(far);controls.update();
   }
   // The same, but walked there: round the turntable, not through it.
   const around=new THREE.Spherical(),there=new THREE.Spherical();
-  function walk(next,seconds){
-    view=next;const {far,target,position}=place(next);lastFocus=null;
+  function walk(seconds){
+    const {far,target,position}=place();
     around.setFromVector3(camera.position.clone().sub(controls.target));there.setFromVector3(position.sub(target));
     there.theta=around.theta+Math.atan2(Math.sin(there.theta-around.theta),Math.cos(there.theta-around.theta));
-    glide={u:0,seconds,from:around.clone(),to:there.clone(),start:controls.target.clone(),target,far};controls.maxDistance=100;chosen();
+    glide={u:0,seconds,from:around.clone(),to:there.clone(),start:controls.target.clone(),target,far};controls.maxDistance=100;
   }
   function walkOn(dt){
-    const g=glide;if(view.follow)g.target.copy(view.follow());   // (it moves meanwhile)
-    g.u=Math.min(1,g.u+dt/g.seconds);const w=g.u*g.u*(3-2*g.u),mix=THREE.MathUtils.lerp;
+    const g=glide;g.u=Math.min(1,g.u+dt/g.seconds);const w=g.u*g.u*(3-2*g.u),mix=THREE.MathUtils.lerp;
     around.set(mix(g.from.radius,g.to.radius,w),mix(g.from.phi,g.to.phi,w),mix(g.from.theta,g.to.theta,w));
     controls.target.lerpVectors(g.start,g.target,w);camera.position.copy(controls.target).add(way.setFromSpherical(around));
     camera.far=Math.max(camera.far,g.far*8+30);camera.updateProjectionMatrix();
-    if(g.u===1){glide=null;reach(g.far);if(view.follow)lastFocus=view.follow().clone();}
+    if(g.u===1){glide=null;reach(g.far);}
   }
   controls.addEventListener('start',()=>{if(glide){reach(glide.far);glide=null;}});
   // Gives back what the graphics card holds of someone; it is sent there again when they return.
@@ -129,12 +125,11 @@ try{
   }
   function present(member){
     if(current&&current!==member){scene.remove(current.root);if(spare)release(current);}
-    const before=view?.id;current=member;sharpen(0);scene.add(member.root);light(lit=member.size);lobby.stand(Boolean(member.small));
-    viewKeys();formKey();
+    current=member;sharpen(0);scene.add(member.root);light(lit=member.size);lobby.stand(Boolean(member.small));
+    formKey();
     resize();member.update(1/60,camera,canvas.height);member.root.updateMatrixWorld(true);
-    look(member.views.find(v=>v.id===before)??member.views[0]);
+    look();
   }
-  function viewKeys(){$('views').replaceChildren();for(const v of current.views)key($('views'),v.label[lang],()=>look(v));}
   // Somebody who can turn into something else has a key for it.
   let turning=null;
   function formKey(){
@@ -150,11 +145,8 @@ try{
     const {form}=current;if(!turning||!form)return;const text=form.loading?words('準備中…','One moment…'):form.busy?words(form.state==='becoming'?'変身中…':'戻り中…','Changing…'):form.label()[lang];
     if(turning.disabled!==form.busy)turning.disabled=form.busy;if(turning.firstChild.textContent!==text)turning.firstChild.textContent=text;
   }
-  // As it changes, the views become those of the other body and the eye steps back, or closer.
-  function changed(member){
-    if(member!==current)return;const id=view?.id;viewKeys();resize();
-    walk(member.views.find(v=>v.id===id)??member.views[0],member.form.state==='becoming'?4.6:3.4);
-  }
+  // As it changes, the eye steps back, or closer.
+  function changed(member){if(member===current)walk(member.form.state==='becoming'?4.6:3.4);}
   async function show(entry){
     wanted=entry;tabs.show(entry.id);document.documentElement.dataset.character=entry.id;delete document.documentElement.dataset.ready;
     if(loaded.get(entry)?.member!==current)say(words('読み込み中…','Loading…'));
@@ -179,8 +171,6 @@ try{
     current.update(dt,camera,canvas.height);formState();
     if(Math.abs(current.size-lit)>1e-4)light(lit=current.size);
     if(glide)walkOn(dt);
-    // A close view stays with the face; the person watching keeps the angle and the distance they chose.
-    else if(lastFocus&&view.follow){step.copy(view.follow()).sub(lastFocus).multiplyScalar(1-Math.exp(-dt*5));lastFocus.add(step);controls.target.add(step);camera.position.add(step);}
     // Whoever looks stays in the room: not under the floor, not above the ceiling, not off to the side.
     const wide=1.6*current.size,off=Math.hypot(controls.target.x,controls.target.z);
     if(off>wide){step.set(controls.target.x,0,controls.target.z).multiplyScalar(wide/off-1);controls.target.add(step);camera.position.add(step);}
@@ -192,8 +182,8 @@ try{
     renderer.render(scene,camera);
   }
   const observer=new ResizeObserver(()=>{
-    resize();if(!current)return;if(!glide)return look(view);
-    glide.far=glide.to.radius=place(view).far;               // still on the way: to where it is seen whole now
+    resize();if(!current)return;if(!glide)return look();
+    glide.far=glide.to.radius=place().far;               // still on the way: to where it is seen whole now
   });
   cleanup=()=>{observer.disconnect();renderer.setAnimationLoop(null);controls.dispose();loaded.forEach(({member})=>member&&release(member));lobby.dispose();environment.dispose();renderer.dispose();renderer.forceContextLoss();};
   canvas.addEventListener('webglcontextlost',()=>{if(!closed)say(words('表示が止まりました。開き直してください。','The view has stopped. Please open it again.'));});

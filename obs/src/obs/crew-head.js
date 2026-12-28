@@ -3,7 +3,7 @@ import {fleshLight} from './crew-skin.js';
 import {HEAD_AT,necklineGLSL} from './figure-size.js';
 import {createCrewEye} from './crew-eyes.js';
 import {createCrewHair} from './crew-hair.js';
-import {lensOpening,insideMouth,teethDrop} from './crew-mouth.js';
+import {lensOpening,lipDrop,insideMouth,teethDrop} from './crew-mouth.js';
 
 // Milo and Curtis from the collar up: heads sculpted from one real scan in studies/crew-figures.
 // Units are the scan's (1 = 55 mm); the group carries the scale.
@@ -42,9 +42,11 @@ export const NAPE_TATTOO_GLSL=`
     diffuseColor.rgb=mix(diffuseColor.rgb,inkColor,ink);
   }
 `;
-const STUBBLE={milo:0x24170f,curtis:0x080605};
+const STUBBLE={milo:0x432f1e,curtis:0x080605};
+// Fresh from the washbasin Milo keeps a short beard: this much of the shadow under it is there from the start.
+const KEPT=.45;
 function skinMaterial(who,{colour=null,normal=null,orm=null,nape=null}){
-  const material=new MeshStandardMaterial({color:0xffffff,map:colour,normalMap:normal,normalScale:new Vector2(.9,.9),roughnessMap:orm,aoMap:orm,roughness:orm?1:.6,metalness:0,envMapIntensity:.3});
+  const material=new MeshStandardMaterial({color:0xffffff,map:colour,normalMap:normal,normalScale:new Vector2(.9,.9),roughnessMap:orm,aoMap:orm,roughness:orm?1:.6,metalness:0,envMapIntensity:.3,aoMapIntensity:.72});
   const stubble={value:0},stubbleColour={value:new Color(STUBBLE[who])};
   material.userData.stubble=stubble;material.clothPrint=nape; // (view.js sends it ahead with the other pictures)
   material.onBeforeCompile=shader=>{
@@ -59,17 +61,17 @@ function skinMaterial(who,{colour=null,normal=null,orm=null,nape=null}){
       .replace('#include <color_fragment>',`#include <color_fragment>
       ${orm?`#ifdef USE_ROUGHNESSMAP
       float whisker=texture2D(roughnessMap,vRoughnessMapUv).b;
-      diffuseColor.rgb=mix(diffuseColor.rgb,stubbleColour,clamp(whisker*smoothstep(0.,.30,stubble)*1.1+.50*smoothstep(.04,.24,whisker)*smoothstep(.10,.9,stubble),0.,.94));
+      diffuseColor.rgb=mix(diffuseColor.rgb,stubbleColour,clamp(whisker*smoothstep(0.,.30,stubble)*1.1+${who==='milo'?'.18':'.34'}*smoothstep(.04,.30,whisker)*smoothstep(.10,.9,stubble),0.,.94));
       #endif`:''}
       ${nape?NAPE_TATTOO_GLSL:''}
       // The wet rims of the lids
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${who==='milo'?'.34,.165,.13':'.15,.065,.050'}),vWet*.7);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${who==='milo'?'.36,.21,.165':'.15,.065,.050'}),vWet*.7);
       // Behind the lips: wet flesh, soon lost in the dark
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.20,.055,.045),vec3(.040,.012,.011),smoothstep(.35,1.,vInside)),smoothstep(0.,.45,vInside));`)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.22,vWet),.95,smoothstep(.3,.9,vInside));');
     fleshLight(shader,who==='milo'?'vec3(.23,.13,.10)':'vec3(.18,.10,.07)');
   };
-  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v5`;
+  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v10`;
   return material;
 }
 
@@ -120,22 +122,30 @@ export function createCrewHead(data,textures={}){
   const teeth=plain('Crew teeth',rows,'jaw',new MeshStandardMaterial({color:0xb7a88e,roughness:.35}));teeth.visible=false;
   const lashes=plain('Crew lashes',meshes.lashes,'blink',new MeshStandardMaterial({color:who==='milo'?0x140c07:0x050403,roughness:.9,side:2}));
   const balls=eyes.map(eye=>{const mesh=createCrewEye(who,eye);group.add(mesh);return mesh;});
-  const {core,hair,beard}=createCrewHair(who,meshes,textures);for(const mesh of [core,hair,beard])if(mesh)group.add(mesh);
+  // The beard goes with the skin round the mouth, which is drawn to the shape of a lens as it opens.
+  const {beard:whiskers}=meshes;let parts=meshes;
+  if(whiskers.jaw&&mouth){
+    const n=whiskers.shade.length,m=whiskers.path.length/3/n,roots=new Float32Array(n*3);for(let i=0;i<n;i++)for(let k=0;k<3;k++)roots[i*3+k]=whiskers.path[i*m*3+k];
+    const drop=lipDrop(meshes.head.position,spread(meshes.head.jawAt,meshes.head.jaw,meshes.head.position.length/3),mouth);
+    parts={...meshes,beard:{...whiskers,jaw:lensOpening(roots,Float32Array.from(whiskers.jaw),mouth,drop)}};
+  }
+  const {core,hair,beard}=createCrewHair(who,parts,textures);for(const mesh of [core,hair,beard])if(mesh)group.add(mesh);
   const state={blink:0,jaw:0,hair:0,beard:0},turn=new Quaternion(),x=new Vector3(1,0,0),y=new Vector3(0,1,0);
   const user=group.userData;
   user.who=who;user.faceForward=forward*HEAD_SCALE;user.mouth=new Vector3(...mouth).multiplyScalar(HEAD_SCALE);
   user.scanSize=SETTLED.size;user.fromScan=p=>{const [x,y,z]=SETTLED.about;return p.set((p.x-x)*SETTLED.size,y+(p.y-y)*SETTLED.size,z+(p.z-z)*SETTLED.size+forward);};user.face=face;user.eyes=balls;
   // round: 1 lips drawn together, -1 broad
-  user.setMouthMotion=(open,chew,round=0)=>{if(face.morphTargetInfluences.length>2)face.morphTargetInfluences[2]=round;const jaw=state.jaw=Math.min(1,open+chew*.28);face.morphTargetInfluences[1]=jaw;teeth.morphTargetInfluences[0]=jaw;teeth.visible=jaw>.02;};
+  user.setMouthMotion=(open,chew,round=0)=>{if(face.morphTargetInfluences.length>2)face.morphTargetInfluences[2]=round;const jaw=state.jaw=Math.min(1,open+chew*.28);face.morphTargetInfluences[1]=jaw;teeth.morphTargetInfluences[0]=jaw;if(beard.morphTargetInfluences?.length>1)beard.morphTargetInfluences[1]=jaw;teeth.visible=jaw>.02;};
   // 0 open, 1 shut; a shut lid stays shut under a blink.
   user.setBlink=value=>{if(value===state.blink)return;state.blink=value;face.morphTargetInfluences[0]=value;lashes.morphTargetInfluences[0]=value;};
   // Radians to his left and up.
   user.setGaze=(left,up)=>{for(const ball of balls)ball.quaternion.setFromAxisAngle(y,left).multiply(turn.setFromAxisAngle(x,-up));};
+  // 0 as he trims it, 1 fifteen days later. Neither is a shaven face.
   user.setGrowth=(hairLength,beardLength=hairLength)=>{
     state.hair=MathUtils.clamp(hairLength,0,1);state.beard=MathUtils.clamp(beardLength,0,1);
     if(hair.morphTargetInfluences)hair.morphTargetInfluences[0]=state.hair;
-    if(beard.morphTargetInfluences){beard.morphTargetInfluences[0]=state.beard;beard.visible=state.beard>.12;}
-    face.material.userData.stubble.value=state.beard;
+    if(beard.morphTargetInfluences)beard.morphTargetInfluences[0]=state.beard;
+    face.material.userData.stubble.value=MathUtils.lerp(who==='milo'?KEPT:0,1,state.beard);
   };
   user.growth=state;user.setGrowth(0,who==='milo'?0:1);
   if(who!=='milo')user.setGrowth=()=>{}; // Curtis keeps his hair and his goatee as they are.

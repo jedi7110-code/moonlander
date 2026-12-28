@@ -334,7 +334,7 @@ export class DroidRoutine {
     const x=job==='toilet'?-7.04:-10.12;
     this.travel(1,x,.48);this.turn(Math.PI);this.guard();
     this.act('door-open',1.1,()=>{this.opening=1;},{door:job});
-    this.walk(x,job==='toilet'?-2.74:-3.10,1,DROID_FLOORS[1]+.05);this.turn(Math.PI);
+    this.walk(x,job==='toilet'?-2.74:-3.22,1,DROID_FLOORS[1]+.05);this.turn(Math.PI);
     this.act(job==='toilet'?'scrub-toilet':'scrub-shower',22);
     // Back out through the same open aperture before closing the door.
     this.walk(x,.48);this.turn(Math.PI);this.act('door-close',1.1,()=>{this.opening=0;this.door=null;},{door:job});

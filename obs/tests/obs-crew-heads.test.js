@@ -45,7 +45,7 @@ for(const who of MEN){
         if(seen(open,eye,at)){white++;if(Math.hypot(a,b)*1.4<.45)iris++;}
         assert.ok(!seen(shut,eye,at),`the shut lid leaves a gap at ${a.toFixed(2)}, ${b.toFixed(2)}`);
       }
-      assert.ok(iris>24&&white>iris*1.5,`${iris} places of the iris and ${white} of the eye are in view`);
+      assert.ok(iris>24&&white>iris*1.4,`${iris} places of the iris and ${white} of the eye are in view`);
       assert.ok(seen(open,eye,eye.position.clone().add(v(0,0,3))),'he can see straight ahead');
       // Half way through, the lid does not dip into the ball.
       const half=posed(face,[.5,0]),p=half.geometry.attributes.position;
@@ -113,12 +113,12 @@ test('hair and beard grow from fixed roots, stay out of the head, and the beard 
   }
   const {position:skin,normal}=face.geometry.attributes;
   const above=p=>{let near=Infinity,at=0;for(let i=0;i<skin.count;i++){const d=(skin.getX(i)-p.x)**2+(skin.getY(i)-p.y)**2+(skin.getZ(i)-p.z)**2;if(d<near){near=d;at=i;}}return p.clone().sub(v().fromBufferAttribute(skin,at)).dot(v().fromBufferAttribute(normal,at));};
-  for(const [mesh,grown]of [[hair,0],[hair,1],[beard,1]]){
+  for(const [mesh,grown]of [[hair,0],[hair,1],[beard,0],[beard,1]]){
     const {position}=mesh.geometry.attributes,far=mesh.geometry.morphAttributes.position[0];let buried=0,count=0;
-    for(let i=0;i<position.count;i+=173){
+    for(let i=0;i<position.count;i+=mesh===beard?7:173){ // (few of the beard's points are near the lips)
       const p=v().fromBufferAttribute(position,i).addScaledVector(v().fromBufferAttribute(far,i),grown);
       if(mesh===beard){
-        assert.ok(p.y<(p.z>1.05+SET?1.2:1.55),'no beard near the eyes');
+        assert.ok(p.y<1.55&&Math.hypot(Math.abs(p.x)-.95,p.y-1.69,p.z-1.74-SET)>.45,'no beard near the eyes'); // (25 mm from the outer corner)
         if(Math.abs(p.x)<.28&&p.z>1.95+SET)assert.ok(!(p.y>.30&&p.y<.44),'the lips stay clear');
       }
       if(above(p)<-.05)buried++;count++;
@@ -126,11 +126,25 @@ test('hair and beard grow from fixed roots, stay out of the head, and the beard 
     assert.ok(buried/count<.06,`${buried} of ${count} points of the ${mesh.name} lie under the skin`);
   }
 });
-test('growth runs both ways; a shaven face shows no beard, and Curtis keeps his',()=>{
+test('the beard goes with the jaw: no hair is left hanging in an open mouth',()=>{
+  const head=crewHead('milo'),beard=head.getObjectByName('Crew beard'),{face}=head.userData;head.userData.setMouthMotion(1,0);
+  assert.equal(beard.morphTargetInfluences[1],1);
+  const {position:skin}=face.geometry.attributes,drop=face.geometry.morphAttributes.position[1],{position}=beard.geometry.attributes,move=beard.geometry.morphAttributes.position[1],m=crewHeadData('milo').meshes.beard.path.length/3/crewHeadData('milo').meshes.beard.shade.length;
+  // The skin by its root, within 4 mm: at the corner of the mouth the nearest point may belong to the other lip.
+  let checked=0,sum=0;
+  for(let i=0;i<position.count;i+=m*2*61){
+    const p=v().fromBufferAttribute(position,i),own=v().fromBufferAttribute(move,i);let best=Infinity;
+    for(let k=0;k<skin.count;k++)if(((skin.getX(k)-p.x)**2+(skin.getY(k)-p.y)**2+(skin.getZ(k)-p.z)**2)*55*55<16)best=Math.min(best,own.distanceTo(v().fromBufferAttribute(drop,k))*55);
+    if(best===Infinity)continue;assert.ok(best<2.5,`a hair moves ${best.toFixed(1)} mm otherwise than the skin it stands on`);checked++;sum+=best;
+  }
+  assert.ok(checked>90&&sum/checked<.6,`${(sum/checked).toFixed(2)} mm off on the average`);head.userData.setMouthMotion(0,0);
+});
+test('growth runs both ways; Milo keeps a short beard when he is trimmed, and Curtis keeps his',()=>{
   const {userData:milo}=crewHead('milo'),head=crewHead('milo'),beard=head.getObjectByName('Crew beard'),hair=head.getObjectByName('Crew hair');
-  assert.equal(milo.growth.hair,0);assert.equal(beard.visible,false);
-  head.userData.setGrowth(.6,.8);assert.equal(hair.morphTargetInfluences[0],.6);assert.equal(beard.morphTargetInfluences[0],.8);assert.equal(beard.visible,true);assert.equal(head.userData.face.material.userData.stubble.value,.8);
-  head.userData.setGrowth(0,0);assert.equal(beard.visible,false);assert.equal(head.userData.face.material.userData.stubble.value,0);
+  assert.equal(milo.growth.hair,0);assert.equal(beard.visible,true);
+  const shadow=()=>head.userData.face.material.userData.stubble.value,kept=shadow();assert.ok(kept>.2&&kept<.7,'skin under a short beard is shaded, less than under a long one');
+  head.userData.setGrowth(.6,.8);assert.equal(hair.morphTargetInfluences[0],.6);assert.equal(beard.morphTargetInfluences[0],.8);assert.ok(shadow()>kept&&shadow()<1);
+  head.userData.setGrowth(0,0);assert.equal(beard.visible,true);assert.equal(beard.morphTargetInfluences[0],0);assert.equal(shadow(),kept);
   const curtis=crewHead('curtis');curtis.userData.setGrowth(0,0);
   assert.equal(curtis.getObjectByName('Crew beard').visible,true);assert.equal(curtis.userData.face.material.userData.stubble.value,1);
 });

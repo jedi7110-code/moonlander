@@ -137,8 +137,8 @@ test('the observation mode is one key of the cabin, and its pages are built and 
   assert.match(handler,/if\(games\.open\|\|exterior\.open\)return;/);assert.match(handler,/exterior\.show\(\)/);
   assert.match(config,/characterViewer: .*character-viewer\.html/);
   const routes=vercel.rewrites.filter(r=>r.source==='/obs/character-viewer.html');assert.deepEqual(routes.map(r=>r.destination),['/obs/dist/character-viewer.html']);
-  // Nobody is given orders: there are keys for who, from where and into what, none for what they do.
-  const page=await read('../src/character-viewer.html')+await read('../src/character-viewer.js');assert.doesNotMatch(page,/gesture|\.ask\(/);
+  // Nobody is given orders: there are keys for who and into what, none for what they do, and none for the angle: that is the hand's.
+  const page=await read('../src/character-viewer.html')+await read('../src/character-viewer.js');assert.doesNotMatch(page,/gesture|\.ask\(|id="views"/);
 });
 test('from the ship to anybody on board and back, with the language and the way out kept',async()=>{
   const {CAST}=await import('../src/obs/character-cast.js');

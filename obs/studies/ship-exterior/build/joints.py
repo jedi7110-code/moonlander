@@ -25,7 +25,7 @@ def assemble(placed):
     return np.concatenate(P), F, np.array(owner), names
 
 
-def loose(placed, gap):
+def loose(placed, gap, reach=3.):
     P, F, owner, names = assemble(placed)
     tree = BVHTree.FromPolygons([tuple(q) for q in P], F)
     up = list(range(len(names)))
@@ -64,7 +64,7 @@ def loose(placed, gap):
     report = []
     for group in out.values():
         pts = P[sorted({i for k in group for f in faces_of[k] for i in F[f]})]
-        near = min((tree.find_nearest_range(Vector(q), 3.) and min((d for _, _, f, d in tree.find_nearest_range(Vector(q), 3.) if root(int(owner[f])) != root(group[0])), default=9.)) or 9. for q in pts[::max(1, len(pts) // 25)])
+        near = min((tree.find_nearest_range(Vector(q), reach) and min((d for _, _, f, d in tree.find_nearest_range(Vector(q), reach) if root(int(owner[f])) != root(group[0])), default=9.)) or 9. for q in pts[::max(1, len(pts) // 25)])
         report.append((len(group), names[group[0]], pts.min(0).round(2).tolist(), pts.max(0).round(2).tolist(), round(float(near), 3)))
     return len(names), sorted(report, key=lambda r: -r[0])
 

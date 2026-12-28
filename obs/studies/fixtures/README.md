@@ -13,7 +13,7 @@
 - **塗装の剥げは少なく。** 引き戸の枠と取っ手は、最初の版で剥げが多すぎたため `wear` を下げた。
 
 - **銃は横に寝かせる**（ユーザー指示「盾置きではなく横向きに」）。3段の深い棚に1丁ずつ。銃口は船体側。下は引き出し4つ。
-- **帽子は6枚はぎの布を縫った形。** ソファの紺の1つと、階段の下の2つが同じ型紙で、色は `fixtures.js` の `CAP_DYES` で染める。
+- **帽子は別の場所で作る**（2026-12-28 に作り直し）。[studies/cap](../cap/README.md)
 - **宇宙服はぶら下げず、1着ずつ格納庫に収める**（ユーザー指示）。八角の開口、内張りのクッション、腰の留め具、肩押さえ、背中のパックの受け台、靴の固定具、胸への補給ホース、巻き上げたシャッター。3着とも正面を向ける。
 - **テーブルは溝入りのアルミ縁に化粧板、高さを留め具で決める支柱。** 四隅の丸いくぼみは、船が向きを変えるときに物を縛る金具。
 - **喫煙所は缶だけでなく一式。** 赤い缶には砂を入れ、口に煙草を置く溝を4つ付ける。缶の上に吸気フード、棚の下にフィルター箱。吸い殻は、マイロの手が入る前側と右側には立てない。
@@ -43,7 +43,6 @@
 | `build/catfood.py` | 猫の食器、粒、袋（満ちた物と空の物）、段ボール箱。袋の絵は `../cat-food` |
 | `build/lounge.py` | テーブルの天板・支柱・足 `tableTop`・`tablePost`・`tableFoot`（格闘で倒れるため別々）、マグ `mugCup`・`mugEar`、灰皿 `tableAshtray`、ヘッドホン `headphones`、猫じゃらし `teaserStick`・`teaserLure`（ひもは動くので JavaScript）、パッド `padBody` |
 | `build/smoking.py` | 喫煙所一式 `smokingPoint`、煙草 `cigarette` と火 `cigaretteEmber`、ライター `lighterBody`・`lighterLid`・`lighterWheel` |
-| `../stair-tower/build/cap.py` | 帽子の布 `capCloth`、金具 `capMetal`、刺繍の下地 `capLogo` |
 | `build/leafprint.py` | 葉の絵 `leaf.webp` と凹凸 `leaf-relief.webp`（3列＝3種類、下が葉の付け根） |
 | `build/build.py` | `public/assets/obs/fixtures/fixtures.bin`（約2.1 MB）へ書き出す |
 | `src/obs/fixtures.js` | 読み込み、文字、葉の材質 |

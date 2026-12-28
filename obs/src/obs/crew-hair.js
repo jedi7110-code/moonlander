@@ -1,17 +1,26 @@
+import {MODELLING} from './crew-skin.js';
 import {BufferAttribute,BufferGeometry,Color,DoubleSide,MathUtils,Mesh,MeshStandardMaterial,Vector2,Vector3} from 'three';
 
 // Ribbons of strands from studies/crew-figures/hair.py. Each carries two shapes, fresh from the
 // clippers and fifteen days on; `grow` sets how far it has got between them.
-const TONE={milo:{root:0x130b06,strand:0x2d2019,tip:0x5c4635},curtis:{root:0x050403,strand:0x120d0a,tip:0x2a201a}};
+const TONE={milo:{root:0x211810,strand:0x54412e,tip:0xbd9f74},curtis:{root:0x050403,strand:0x120d0a,tip:0x2a201a}};
 function hairMaterial(who,sheet,{tiles,cut=.32}){
   const tone=TONE[who],curly=tiles===4,material=new MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:0,envMapIntensity:.3,side:DoubleSide,alphaMap:sheet??null,alphaTest:cut,alphaToCoverage:true});
   const colours=Object.fromEntries(Object.entries(tone).map(([k,v])=>[k,{value:new Color(v)}]));
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{hairRoot:colours.root,hairStrand:colours.strand,hairTip:colours.tip});
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-      attribute float shade;attribute vec3 strand;varying float vShade;varying vec3 vStrand;varying vec2 vHair;`)
+      attribute float shade;attribute vec3 strand;
+      #ifdef USE_MORPHTARGETS
+      attribute vec3 strandGrown;
+      #endif
+      varying float vShade;varying vec3 vStrand;varying vec2 vHair;`)
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-      vShade=shade*2.;vStrand=normalize(normalMatrix*strand);vHair=uv;`);
+      vShade=shade*2.;vHair=uv;vec3 along=strand;
+      #ifdef USE_MORPHTARGETS
+      along=mix(strand,strandGrown,morphTargetInfluences[0]);
+      #endif
+      vStrand=normalize(normalMatrix*along);`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform vec3 hairRoot,hairStrand,hairTip;varying float vShade;varying vec3 vStrand;varying vec2 vHair;`)
       .replace('#include <alphamap_fragment>',`
@@ -34,17 +43,17 @@ function hairMaterial(who,sheet,{tiles,cut=.32}){
       #if NUM_DIR_LIGHTS>0
       { vec3 H=normalize(directionalLights[0].direction+geometryViewDir);float along=dot(T,H),sheen=pow(max(0.,sqrt(max(0.,1.-along*along))),46.);
         reflectedLight.directSpecular+=directionalLights[0].color*sheen*smoothstep(-.2,.5,dot(normal,directionalLights[0].direction))*(.012+.10*tone)*(.4+.9*drawn.r); }
-      #endif`);
+      #endif${MODELLING(.6)}`);
   };
-  material.customProgramCacheKey=()=>`crew-hair-${who}-${tiles}-${sheet?1:0}-v2`;
+  material.customProgramCacheKey=()=>`crew-hair-${who}-${tiles}-${sheet?1:0}-v7`;
   return material;
 }
 const {smoothstep,lerp}=MathUtils;
 // The file holds only the middle line of each ribbon; its two edges are laid out here.
-export function ribbonGeometry({path,grown,facing,normal,width,shade,tile},{tiles,taper}){
+export function ribbonGeometry({path,grown,facing,normal,width,shade,tile,jaw},{tiles,taper,clipped=false}){
   const n=shade.length,m=path.length/3/n,count=n*m*2,g=new BufferGeometry();
   const position=new Float32Array(count*3),uv=new Float32Array(count*2),light=new Float32Array(count*3),strand=new Float32Array(count*3),tone=new Float32Array(count),index=new Uint32Array(n*(m-1)*6);
-  const narrow=Array.from({length:m},(_,k)=>{const s=k/(m-1);return lerp(1,taper,smoothstep(s,.25,1))*(.75+.25*smoothstep(s,0,.15));});
+  const narrow=Array.from({length:m},(_,k)=>{const s=k/(m-1);return lerp(1,taper,smoothstep(s,.25,1))*(clipped?.3+.7*smoothstep(s,0,.22):.75+.25*smoothstep(s,0,.15));});
   const edges=(line,size,out,ways)=>{
     for(let i=0;i<n;i++)for(let k=0;k<m;k++){
       const a=(i*m+Math.max(0,k-1))*3,b=(i*m+Math.min(m-1,k+1))*3,c=(i*m+k)*3;
@@ -58,16 +67,30 @@ export function ribbonGeometry({path,grown,facing,normal,width,shade,tile},{tile
     }
   };
   edges(path,i=>width[i*2],position,strand);
+  // A hair clipped close has no dark, sheltered length at its root: it shows its outer part alone.
+  const from=new Float32Array(n);
+  if(clipped)for(let i=0;i<n;i++){let l=0;for(let j=i*m*3;j<(i*m+m-1)*3;j+=3)l+=Math.hypot(path[j+3]-path[j],path[j+4]-path[j+1],path[j+5]-path[j+2]);from[i]=Math.max(.42*(1-smoothstep(l,.10,.55)),.30*(1-smoothstep(width[i*2],.020,.036)));}
   for(let i=0,q=0;i<n;i++)for(let k=0;k<m;k++)for(let e=0;e<2;e++){
-    const v=(i*m+k)*2+e;uv[v*2]=(tile[i]+.03+.94*Math.abs(i%2-e))/tiles;uv[v*2+1]=k/(m-1);tone[v]=shade[i];
+    const v=(i*m+k)*2+e;uv[v*2]=(tile[i]+.03+.94*Math.abs(i%2-e))/tiles;uv[v*2+1]=lerp(from[i],1,k/(m-1));tone[v]=shade[i];
     for(let j=0;j<3;j++)light[v*3+j]=normal[i*3+j];
     if(!e&&k<m-1){index[q++]=v;index[q++]=v+1;index[q++]=v+3;index[q++]=v;index[q++]=v+3;index[q++]=v+2;}
   }
   const set=(name,a,k)=>g.setAttribute(name,new BufferAttribute(a,k));
   set('position',position,3);set('normal',light,3);set('uv',uv,2);set('strand',strand,3);set('shade',tone,1);g.setIndex(new BufferAttribute(index,1));
   if(grown){
-    const far=new Float32Array(count*3);edges(grown,i=>width[i*2+1],far);for(let i=0;i<far.length;i++)far[i]-=position[i];
-    g.morphAttributes.position=[new BufferAttribute(far,3)];g.morphTargetsRelative=true;
+    const far=new Float32Array(count*3),along=new Float32Array(count*3),turn=new Float32Array(count*3);
+    edges(grown,i=>width[i*2+1],far,along);for(let i=0;i<far.length;i++)far[i]-=position[i];
+    // Grown hair waves: it takes the light as it turns, square to its own run.
+    for(let v=0;v<count*3;v+=3){
+      const d=(light[v]*along[v]+light[v+1]*along[v+1]+light[v+2]*along[v+2])*.7;
+      const x=light[v]-along[v]*d,y=light[v+1]-along[v+1]*d,z=light[v+2]-along[v+2]*d,l=Math.hypot(x,y,z)||1;
+      turn[v]=x/l-light[v];turn[v+1]=y/l-light[v+1];turn[v+2]=z/l-light[v+2];
+    }
+    g.morphAttributes.position=[new BufferAttribute(far,3)];g.morphAttributes.normal=[new BufferAttribute(turn,3)];g.morphTargetsRelative=true;set('strandGrown',along,3);
+    if(jaw){ // the second shape: the beard goes with the mouth
+      const move=new Float32Array(count*3);for(let i=0;i<n;i++)for(let v=i*m*2;v<(i+1)*m*2;v++)for(let j=0;j<3;j++)move[v*3+j]=jaw[i*3+j];
+      g.morphAttributes.position.push(new BufferAttribute(move,3));g.morphAttributes.normal.push(new BufferAttribute(new Float32Array(count*3),3));
+    }
   }
   g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
@@ -98,8 +121,8 @@ export function createCrewHair(who,parts,sheets){
     };
     material.customProgramCacheKey=()=>'crew-hair-mass-v1';out.core=add('Crew hair mass',g,material);
   }
-  out.hair=add('Crew hair',ribbonGeometry(parts.hair,{tiles,taper:curly?1:.5}),hairMaterial(who,curly?sheets.curly:sheets.straight,{tiles,cut:curly?.42:.36}));
-  out.beard=add('Crew beard',ribbonGeometry(parts.beard,{tiles:8,taper:.5}),hairMaterial(who,sheets.straight,{tiles:8,cut:.34}));
+  out.hair=add('Crew hair',ribbonGeometry(parts.hair,{tiles,taper:curly?1:.5,clipped:who==='milo'}),hairMaterial(who,curly?sheets.curly:sheets.straight,{tiles,cut:curly?.42:.36}));
+  out.beard=add('Crew beard',ribbonGeometry(parts.beard,{tiles:8,taper:.5,clipped:who==='milo'}),hairMaterial(who,sheets.straight,{tiles:8,cut:.34}));
   out.beard.castShadow=false;thinByDistance(out.hair);thinByDistance(out.beard);
   return out;
 }

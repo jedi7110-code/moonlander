@@ -30,7 +30,7 @@ export function sampleGrooming(seconds){
   // the clipper. Keep this slower return inside the same authored trajectory.
   const t=time<=27?time:time<=30.3?27+(time-27)*1.3/3.3:time-2;
   const phase=t<4?'enter':t<5.5?'turn':t<9?'pickClipper':t<15?'cutRight':t<21?'transfer':t<27?'cutLeft':t<29?'putClipper':t<33?'pickShaver':t<43?'shave':t<45?'putShaver':t<48?'check':'leave';
-  const labels={enter:'2階の奥部屋へ',turn:'鏡の前に立つ',pickClipper:'バリカンを手に取る',cutRight:'右側から頭頂部を刈る',transfer:'正面で左手に持ち替える',cutLeft:'左側と後頭部を刈る',putClipper:'バリカンを戻す',pickShaver:'シェーバーを手に取る',shave:'髭を剃る',putShaver:'シェーバーを戻す',check:'鏡で仕上がりを確認',leave:'短髪A・髭なしにリセット完了'};
+  const labels={enter:'2階の奥部屋へ',turn:'鏡の前に立つ',pickClipper:'バリカンを手に取る',cutRight:'右側から頭頂部を刈る',transfer:'正面で左手に持ち替える',cutLeft:'左側と後頭部を刈る',putClipper:'バリカンを戻す',pickShaver:'シェーバーを手に取る',shave:'髭を短く整える',putShaver:'シェーバーを戻す',check:'鏡で仕上がりを確認',leave:'整えた髪と短い髭に戻る'};
   // Into the back room and out of it in a planned walk (from standing, his steps, to standing).
   const way=Math.hypot(VANITY.standX,.78-VANITY.z),entering=plannedPassage(way,real,GROOMING_WALK),leaving=plannedPassage(way,real-leaveAt,GROOMING_WALK);
   const enter=entering.fraction,leave=leaving.fraction;

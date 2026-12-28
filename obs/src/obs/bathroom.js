@@ -16,6 +16,7 @@ export const BATHROOM_TURN_DECAY={reach:.4/1.4,reopen:.7/1.8,enter:2.8/BATHROOM_
 export function animateBathroom(fixture,pose=null,dt=0){
   animatePocketShutter(fixture.door,pose?.opening??0);
   updateBathroomCeilingLight(fixture.ceilingLight,pose,dt);
+  if(fixture.room)fixture.room.visible=(pose?.opening??0)>0||Boolean(pose?.inside);
   const {lamp}=fixture,material=lamp.material;
   // Pocket-door materials are cloned per fixture, so the other room and all
   // shared cyan indicators stay unchanged. Preserve the original idle glow.

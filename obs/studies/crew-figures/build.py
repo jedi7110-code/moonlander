@@ -49,13 +49,16 @@ studio.fresh()
 head = heads.Head(WHO)
 log('shaped', len(head.open), len(head.f))
 if '--skip-paint' not in args:
-    known, rough, stub, _ = skin.paint(head, OUT, 1024 if '--draft' in args else 2048)
+    known, rough, stub, sf = skin.paint(head, OUT, 1024 if '--draft' in args else 2048)
     log('painted')
     balls = [studio.mesh('eye', *skin.ball(e)) for e in head.eyes.values()]
     ao = occlusion(head, [])
     for o in balls:
         bpy.data.objects.remove(o)
     ao = skin.bicubic(ao[..., None], rough.shape[0])[..., 0]
+    if WHO == 'milo':                                  # the lamps overhead shade the root of his nose enough by themselves
+        x, y, z = np.moveaxis(sf.maps()[1], -1, 0)
+        ao = skin.lerp(ao, 1., .75 * skin.between(np.abs(x - skin.MID), y, z))
     studio.save(os.path.join(OUT, f'{WHO}-orm.png'), np.stack([ao, rough, stub], -1), False)
     export.pictures(OUT, WHO)
     log('pictures')

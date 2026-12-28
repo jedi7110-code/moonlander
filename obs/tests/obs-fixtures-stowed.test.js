@@ -8,6 +8,7 @@ import {useCabinPlate} from '../src/obs/cabin-plate.js';
 import {RIFLE_ROWS,STAIR_CAPS,useFixtures} from '../src/obs/fixtures.js';
 import {createCatFoodCarton,createCatFoodMaterial,createCatFoodPouch} from '../src/obs/cat-food-package.js';
 import {useFittings} from '../src/obs/fittings.js';
+import {useCapFile} from './support/cap.js';
 import {useEVAGearFile} from './support/eva-gear.js';
 import {pullOnBoots} from './support/boots.js';
 import {buildSurfaceFixture,disposeSurfaceFixture} from './helpers/cabin-surface-fixture.js';
@@ -17,6 +18,7 @@ const load=async path=>unpackCraft(await readFile(new URL('../public/assets/obs/
 pullOnBoots();useEVAGearFile();
 for(const [name,path]of [['stairs','stairs/tower.bin'],['rooms','rooms/rooms.bin'],['ready','ready/ready.bin'],['shell','shell/shell.bin'],['rear','rear/rear.bin']])useCabinPlate(name,await load(path));
 useFittings(await load('fittings/fittings.bin'));useFixtures(await load('fixtures/fixtures.bin'));
+useCapFile();
 const ship=buildSurfaceFixture({stairTower:true}),roots=[ship.staticMesh,ship.animated];for(const root of roots)root.updateMatrixWorld(true);
 test.after(()=>disposeSurfaceFixture(ship));
 const meshes=(match,from=roots)=>{const out=[];for(const root of from)root.traverse(o=>{if(o.isMesh&&match(o.name,o))out.push(o);});return out;};

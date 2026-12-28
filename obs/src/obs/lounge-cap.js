@@ -1,4 +1,4 @@
-import {capReady,dyedCap,printedFixture} from './fixtures.js';
+import {capReady,createCap} from './cap.js';
 import {Group,Mesh,MeshStandardMaterial,BufferGeometry,Float32BufferAttribute,Vector3,CatmullRomCurve3,TubeGeometry,SphereGeometry,DoubleSide} from 'three';
 
 // Local +Z is the bill/front. Modest asymmetry suggests washed, softened cotton.
@@ -56,12 +56,10 @@ function embroideryMaterial(map,bumpMap){
   embroidery.customProgramCacheKey=()=> 'tarairon-cap-embroidery-v1';
   return embroidery;
 }
-// Sewn in studies/stair-tower/build/cap.py; the plain one below stays where that file is missing.
+// Sewn in studies/cap/build.py; the plain one below stays where that file is missing.
 function sewnCap(m){
-  const root=dyedCap('navy');root.name='Lounge / baseball cap';
-  const map=m.taraironLogo?.map;
-  if(map?.isTexture){const logo=printedFixture('capLogo',embroideryMaterial(map,m.cloth?.bumpMap??m.cushion?.bumpMap??null));logo.name='Cap / white embroidered TARAIRON logo';logo.castShadow=false;root.add(logo);}
-  return root;
+  const map=m.taraironLogo?.map,root=createCap('navy',{embroidery:map?.isTexture?embroideryMaterial(map,m.cloth?.bumpMap??m.cushion?.bumpMap??null):null});
+  root.name='Lounge / baseball cap';return root;
 }
 export function createLoungeCap(m={}){
   if(capReady())return sewnCap(m);

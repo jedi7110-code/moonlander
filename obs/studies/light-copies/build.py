@@ -38,7 +38,7 @@ RATIOS = (.10, .14, .20, .28, .40, .56, .75)
 PICTURES = dict(eva=('eva', 'gear', dict(colour=84, red=82, normal=88, orm=80)),
                 boots=('crew', 'boots', dict(brown=84, black=84, normal=88, orm=82)),
                 droid=('droid', 'droid', dict(colour=84, normal=88, orm=82)),
-                milo=('crew', 'milo', dict(colour=86, normal=88, orm=82)),
+                milo=('crew', 'milo', dict(colour=86, normal=85, orm=82)),
                 curtis=('crew', 'curtis', dict(colour=86, normal=88, orm=82)))
 
 
