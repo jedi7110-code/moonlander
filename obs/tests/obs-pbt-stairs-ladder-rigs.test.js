@@ -18,10 +18,10 @@ import {CabinStairs} from '../src/obs/stair-traffic.js';
 import {poseHumanTrip} from '../src/obs/human-stair-gait.js';
 import {applyCabinLadder,updateCabinClimb,CABIN_LADDER} from '../src/obs/cabin-ladder.js';
 import {LADDER,LADDER_WRIST_OFFSET} from '../src/obs/ladder-pose.js';
-import {crewWalkway} from '../src/obs/cabin-walkway.js';
+import {crewWalkway,actorWalkway} from '../src/obs/cabin-walkway.js';
 import {CrewMotion} from '../src/obs/state.js';
 import {positionY,FLOOR_Y} from '../src/obs/ship.js';
-import {FLOORS,LADDER_X,CAT_PORT,ACCESS_LADDER} from '../src/obs/layout.js';
+import {FLOORS,LADDER_X,CAT_PORT,ACCESS_LADDER,ladderApproachDepth} from '../src/obs/layout.js';
 
 const {Vector3}=THREE;
 const glb=fs.readFileSync(new URL('../public/assets/obs/lucy/lucy-cabin.glb',import.meta.url));
@@ -166,8 +166,8 @@ function climb(root,{from,to,startYaw,endYaw}){
   actor.goTo({floor:to,x:LADDER_X});
   for(let i=0;i<2400&&actor.climbing;i++){
     const height=positionY(actor.y);
-    root.position.set(0,height,crewWalkway(0,from).z);animateMilo(root,{time:0,moving:false,dt:0});
-    const sample=applyCabinLadder(root,{height,startHeight,endHeight,startYaw,endYaw,startDepth:crewWalkway(0,from).z,endDepth:crewWalkway(0,to).z});
+    root.position.set(0,height,ladderApproachDepth(from));animateMilo(root,{time:0,moving:false,dt:0});
+    const sample=applyCabinLadder(root,{height,startHeight,endHeight,startYaw,endYaw,startDepth:ladderApproachDepth(from),endDepth:ladderApproachDepth(to)});
     root.updateMatrixWorld(true);
     const {arms,legs,body}=root.userData;
     frames.push({height,transfer:Boolean(sample.entry||sample.landing||sample.arrival),body:body.getWorldPosition(new Vector3()),
@@ -219,10 +219,10 @@ test('bug: MB-24 - under any sequence of retargets mid-climb, the pose bounds ke
   forAll(gen.record({from:gen.int(0,2),targets:gen.array(gen.tuple(gen.int(0,2),gen.float(.1,2.2)),1,4)}),c=>{
     const actor=new CrewMotion({floor:c.from,x:LADDER_X});let route=null,climbed=false;
     const render=()=>{
-      const height=positionY(actor.y),walkway=crewWalkway(0,actor.floor,actor.facing),segment=actor.climbing?actor.queue[0]:null;
+      const height=positionY(actor.y),walkway=actorWalkway(actor),segment=actor.climbing?actor.queue[0]:null;
       root.position.set(0,height,walkway.z);
       route=updateCabinClimb(route,segment?{height,startHeight:positionY(FLOORS[actor.floor].y),startYaw:root.rotation.y,startDepth:walkway.z,
-        endHeight:positionY(segment.y),endYaw:(Math.sign(actor.queue[1]?.x-actor.x)||actor.facing)*Math.PI/2,endDepth:crewWalkway(0,segment.floor).z}:null);
+        endHeight:positionY(segment.y),endYaw:Math.PI,endDepth:ladderApproachDepth(segment.floor)}:null);
       animateMilo(root,{time:0,moving:actor.busy&&!actor.climbing,dt:0});
       if(!route)return;
       climbed=true;

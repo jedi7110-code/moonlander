@@ -6,8 +6,7 @@ import {applyCabinLadder,CABIN_LADDER} from '../src/obs/cabin-ladder.js';
 import {LADDER,ladderGripPoint} from '../src/obs/ladder-pose.js';
 import {positionY,FLOOR_Y} from '../src/obs/ship.js';
 import {CrewMotion} from '../src/obs/state.js';
-import {crewWalkway} from '../src/obs/cabin-walkway.js';
-import {FLOORS,LADDER_X,ACCESS_LADDER} from '../src/obs/layout.js';
+import {FLOORS,LADDER_X,ACCESS_LADDER,ladderApproachDepth} from '../src/obs/layout.js';
 
 // Joint-level checks only: the skinned body is not loaded, so this runs quickly.
 const material=new MeshStandardMaterial(),create=()=>createMilo(new Proxy({},{get:()=>material}));
@@ -78,8 +77,8 @@ function wellDeckTransfers(){
     const frames=[],deck=phase==='entry'?startHeight:endHeight;
     for(let i=0;i<fps*20&&actor.climbing;i++){
       const height=positionY(actor.y);
-      root.position.set(0,height,crewWalkway(0,from).z);animateMilo(root,{time:0,moving:false,dt:0});
-      const sample=applyCabinLadder(root,{height,startHeight,endHeight,startYaw:yaw,endYaw:yaw,startDepth:crewWalkway(0,from).z,endDepth:crewWalkway(0,to).z});
+      root.position.set(0,height,ladderApproachDepth(from));animateMilo(root,{time:0,moving:false,dt:0});
+      const sample=applyCabinLadder(root,{height,startHeight,endHeight,startYaw:yaw,endYaw:yaw,startDepth:ladderApproachDepth(from),endDepth:ladderApproachDepth(to)});
       // Progress on the entry's own clock: a landing runs it backwards.
       // An arrival is judged over the final transfer height, whatever pose provides it.
       const transfer=sample[phase]??(phase==='arrival'&&endHeight-height<=CABIN_LADDER.transfer?{progress:1-(endHeight-height)/CABIN_LADDER.transfer,contacts:sample.contacts}:null);
@@ -149,16 +148,16 @@ function ladderTransfers(){
     const frames=[],deck=phase==='entry'?startHeight:endHeight;
     for(let i=0;i<1200&&actor.climbing;i++){
       const height=positionY(actor.y);
-      root.position.set(0,height,crewWalkway(0,from).z);animateMilo(root,{time:0,moving:false,dt:0});
-      const sample=applyCabinLadder(root,{height,startHeight,endHeight,startYaw:yaw,endYaw:yaw,startDepth:crewWalkway(0,from).z,endDepth:crewWalkway(0,to).z});
+      root.position.set(0,height,ladderApproachDepth(from));animateMilo(root,{time:0,moving:false,dt:0});
+      const sample=applyCabinLadder(root,{height,startHeight,endHeight,startYaw:yaw,endYaw:yaw,startDepth:ladderApproachDepth(from),endDepth:ladderApproachDepth(to)});
       root.updateMatrixWorld(true);
       if(sample[phase])frames.push({u:sample[phase].progress,entryU:phase==='entry'?sample[phase].progress:1-sample[phase].progress,feet:root.userData.legs.map(rig=>({side:rig.side,yaw:bootYaw(rig.boot),ankle:rig.boot.getWorldPosition(new Vector3()),
         clearance:Math.min(...BOOT_OUTLINE.map(([x,z])=>rig.boot.localToWorld(new Vector3(x*rig.side,-.107,z)).y))-deck-.003}))});
       actor.update(1/60);
     }
     // The pose on the deck at the end of the climb.
-    root.position.set(0,endHeight,crewWalkway(0,to).z);animateMilo(root,{time:0,moving:false,dt:0});
-    applyCabinLadder(root,{height:endHeight,startHeight,endHeight,startYaw:yaw,endYaw:yaw,startDepth:crewWalkway(0,from).z,endDepth:crewWalkway(0,to).z});root.updateMatrixWorld(true);
+    root.position.set(0,endHeight,ladderApproachDepth(to));animateMilo(root,{time:0,moving:false,dt:0});
+    applyCabinLadder(root,{height:endHeight,startHeight,endHeight,startYaw:yaw,endYaw:yaw,startDepth:ladderApproachDepth(from),endDepth:ladderApproachDepth(to)});root.updateMatrixWorld(true);
     transferRuns.push({label:`${phase} ${from}->${to}, heading ${Math.sign(yaw)}`,phase,yaw,frames,endYaw:root.rotation.y,endFeet:root.userData.legs.map(rig=>bootYaw(rig.boot))});
   }
   return transferRuns;

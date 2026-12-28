@@ -152,7 +152,7 @@ test('bathroom stays open throughout entry, cleaning and exit; Milo waits until 
   for(const job of ['toilet','shower']){
     const {routine}=setup(job);let requested=false,resumed=false,scrubbed=false;
     finish(routine,r=>{
-      if(r.position.z<-1.5&&r.job===job&&!r.returning){assert.equal(r.opening,1);assert.equal(r.door,job);}
+      if(r.position.z<-1.5&&Math.abs(r.position.x)>2&&r.job===job&&!r.returning){assert.equal(r.opening,1);assert.equal(r.door,job);}
       if(r.pose.action?.startsWith('scrub-')){
         scrubbed=true;
         if(!requested){requested=true;assert.ok(r.reserveForCrew(job,()=>{resumed=true;assert.ok(r.position.z>.4);}));}

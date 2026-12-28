@@ -350,17 +350,18 @@ test('SL-19 - the approach depth of a deck is in the well stance exactly on the 
   for(const floor of [0,1,2]){
     const depth=ladderApproachDepth(floor),height=CABIN_FLOOR_Y[floor];
     assert.equal(ladderStanceDepth(depth)!==depth,height>0,`deck ${floor}`);
-    assert.ok(Math.abs(crewWalkway(0,floor).z-depth)<1e-12,'the walkway reaches the approach depth at the ladder');
+    assert.ok(Math.abs(crewWalkway(0,floor,1,null,false,1).z-depth)<1e-12,'the way in to the ladder ends at the approach depth');
   }
 });
 
 // ---- Walkway (cabin-walkway.js)
 
-// SL-20 (PROPERTY-TESTED): the crew walkway is C1 and its heading continuous
+// SL-20 (PROPERTY-TESTED): the crew walkway is C1 and its heading continuous, along the aisle and on the way in to the ladder
 test('SL-20 - the crew walkway depth is continuous with a continuous slope, and its heading never jumps',()=>{
-  forAll(gen.record({floor:gen.int(0,2),x:gen.float(-14,14),facing:gen.pick([1,-1]),access:gen.bool(),avoid:gen.bool(.3)}),c=>{
+  forAll(gen.record({floor:gen.int(0,2),x:gen.float(-14,14),facing:gen.pick([1,-1]),access:gen.bool(),avoid:gen.bool(.3),ladder:gen.bool(.5),beside:gen.float(.001,2.5)}),c=>{
     const avoidance=c.avoid?{floor:c.floor,x:c.x+.3,halfWidth:1.1,depth:CABIN_AISLE.crewZ+.5}:null,h=1e-4;
-    const f=x=>crewWalkway(x,c.floor,c.facing,avoidance,c.access);
+    if(c.ladder)c.x=Math.sign(c.x||1)*c.beside; // (the way in ends at the ladder: it is one side's)
+    const f=x=>crewWalkway(x,c.floor,c.facing,avoidance,c.access,c.ladder?Math.sign(c.x):0);
     const a=f(c.x-h),b=f(c.x),d=f(c.x+h);
     assert.ok(Math.abs(d.z-b.z)<=h*5&&Math.abs(b.z-a.z)<=h*5,`depth jumps at ${c.x}`);
     assert.ok(Math.abs((d.z-b.z)-(b.z-a.z))<=h*h*1e4+1e-9,`slope jumps at ${c.x}`);

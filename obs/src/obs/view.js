@@ -19,7 +19,7 @@ import {animateDelivery} from './delivery.js';
 import {animateBathroom} from './bathroom.js';
 import {animateCatPorts} from './cat-ports.js';
 import {animateGym,BIKE} from './gym.js';
-import {CAT_PORT,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE,FLOORS,getStation} from './layout.js';
+import {CAT_PORT,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE,FLOORS,getStation,ladderApproachDepth} from './layout.js';
 import {animateAirlock,animateHatchFault,OUTER_HATCH_SERVICE_POINT} from './eva.js';
 import {createEVALeak} from './eva-leak.js';
 import {evaGearCloseUp,loadEVAGear} from './eva-gear.js';
@@ -32,7 +32,7 @@ import {BUNK_PHASE_SECONDS} from './bunk-visit.js';
 import {diningApproach} from './dining.js';
 import {loungeWorldPose} from './lounge-conversation.js';
 import {applyCabinLadder,updateCabinClimb} from './cabin-ladder.js';
-import {crewWalkway,actorWalkway} from './cabin-walkway.js';
+import {actorWalkway} from './cabin-walkway.js';
 import {updateTableLeisureProps} from './lounge-table-props.js';
 import {createLucyToon} from './lucy-toon.js';
 import {lucyLook} from './lucy-look.js';
@@ -484,10 +484,11 @@ export class ObservationView {
       const frame=stairTrip.trip.frame(stairTrip.t);
       this.milo.position.set(frame.x,frame.y,frame.z);walkway.yaw=frame.yaw;
     }
-    const climb=actor.climbing?actor.queue[0]:null,nextX=actor.queue[1]?.x??actor.x;
+    const climb=actor.climbing?actor.queue[0]:null;
     this.cabinClimb=updateCabinClimb(this.cabinClimb,climb?{
       height:positionY(actor.y),startHeight:positionY(FLOORS[actor.floor].y),startYaw:this.milo.rotation.y,startDepth:walkway.z,
-      endHeight:positionY(climb.y),endYaw:(Math.sign(nextX-actor.x)||actor.facing)*Math.PI/2,endDepth:crewWalkway(0,climb.floor).z,
+      // (off the ladder he still faces it: the turn is the first of the walk out)
+      endHeight:positionY(climb.y),endYaw:Math.PI,endDepth:ladderApproachDepth(climb.floor),
     }:null);
     const bathroom=brain.bathroom?.pose;
     // Up to the shelf or the counter and back: a step or two of the planned walk.

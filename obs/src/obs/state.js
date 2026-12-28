@@ -1,4 +1,4 @@
-import {FLOORS,LADDER_X,getStation,CAT_PORT,CAT_BOWL,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE} from './layout.js';
+import {FLOORS,LADDER_X,LADDER_WAY,getStation,CAT_PORT,CAT_BOWL,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE} from './layout.js';
 import {CAT_RISE_TIME} from './cat-rest.js';
 import {CABIN_PACE,CREW_WALK_SPEED,LADDER_PACE,LADDER_LANDING,LADDER_ENTRY} from './pace.js';
 import {createCatTurn,sampleCatTurn,angleDelta} from './cat-turn.js';
@@ -13,7 +13,7 @@ import {MiloWalker} from './milo-gait.js';
 import {miloWalkData} from './mocap-walk.js';
 import {turnSeconds} from './heading.js';
 import {STAIR_TRAFFIC} from './stair-traffic.js';
-import {crewLadderPath} from './ladder-traffic.js';
+import {crewLadderPath,climbAhead} from './ladder-traffic.js';
 
 const toPx=x=>x/.022+700,toPxY=y=>870-y/.016;
 
@@ -76,7 +76,9 @@ function visitorBackOff(actor,curtis){
   if(walk?.type!=='walk'||walk.backOff||!curtis?.active||!curtis.waiting||curtis.step?.kind!=='walk')return false;
   const p=curtis.trafficPosition,s=curtis.step,x=(actor.x-700)*.022,way=Math.sign(walk.x-actor.x);
   if(!way||Math.abs(p.y-(870-actor.y)*.016)>.6||Math.sign(p.x-x)!==way||Math.abs(p.x-x)>D.reach||Math.sign(s.to.x-s.from.x)!==-way)return false;
-  const back=Math.max(-D.deckEnd,Math.min(D.deckEnd,x-way*D.step));
+  let back=Math.max(-D.deckEnd,Math.min(D.deckEnd,x-way*D.step));
+  // (on his way out from the ladder: back to it at most, not past it)
+  if(actor.ladderSide)back=actor.ladderSide*Math.max(0,actor.ladderSide*back);
   if(Math.abs(back-x)<.3)return false;
   actor.queue.unshift({type:'walk',x:toPx(back),backOff:true});
   return true;
@@ -160,6 +162,8 @@ export class CrewMotion {
     this.floor=floor;this.x=x;this.y=FLOORS[floor].y;this.walkSpeed=walkSpeed;this.climbSpeed=climbSpeed;
     this.walkDistance=0;
     this.queue=[];this.onArrive=null;this.facing=1;this.commandVersion=0;
+    // (starting right at the ladder, he stands before its rungs, not out in the aisle)
+    this.ladderSide=x===LADDER_X?1:0;
     this.planned=planned;this.gait=null;this.gaitDirection=1;this.turn=null;this.viewYaw=null;this.bouts=0;
   }
   // (a planned walk that has to give way to a climb or a new errand first comes to a stop)
@@ -205,7 +209,38 @@ export class CrewMotion {
   // `ladder`: the stairs have been given up (no going back to them); `stairs`:
   // the ladder is taken, by the stairs whenever they are usable.
   // (`beside`: the stairs only by a tower on his side of the ladder, see CabinStairs.tripBeside)
-  planRoute(target,{ladder=false,stairs=false,beside=false}={}){
+  planRoute(target,options){return this.byLadderWay(this.plainRoute(target,options));}
+  // The way in to the ladder and out again is a line of its own (cabin-walkway.js): it is taken from
+  // its outer end only, and left there. ladderSide says that he is on it, and on which side.
+  get besideLadder(){return Math.abs(this.x-LADDER_X)*.022<LADDER_WAY.outer-1e-9;}
+  byLadderWay(queue){
+    const out=side=>({type:'walk',x:LADDER_X+side*(LADDER_WAY.outer+.02)/.022}),near=x=>Math.abs(x-LADDER_X)*.022<LADDER_WAY.outer;
+    const climb=queue.findIndex(seg=>seg.type==='climb'),level=this.y===FLOORS[this.floor].y;
+    // off the ladder to a place close beside it: out to the aisle first, then along that
+    if(climb>=0&&queue[climb+1]?.type==='walk'&&queue[climb+1].x!==LADDER_X&&near(queue[climb+1].x))
+      queue.splice(climb+1,0,out(Math.sign(queue[climb+1].x-LADDER_X)));
+    if(!level||!this.besideLadder)return queue;
+    const first=queue[0];
+    if(climb>=0){
+      // walking past just now, and to the ladder after all: on to where its line leaves the aisle, and in from there
+      if(!this.ladderSide)queue.splice(0,queue[0].type==='walk'?1:0,out(Math.sign(this.x-LADDER_X)||this.facing),{type:'walk',x:LADDER_X});
+      return queue;
+    }
+    if(!this.ladderSide||first?.type!=='walk'||first.x===LADDER_X&&this.x===LADDER_X)return queue;
+    if(this.x===LADDER_X)this.ladderSide=Math.sign(first.x-LADDER_X)||this.ladderSide;
+    // out on the side he is on, and from there in the aisle, wherever that is
+    if((first.x-LADDER_X)*this.ladderSide>=LADDER_WAY.outer/.022)return queue;
+    return [out(this.ladderSide),...queue];
+  }
+  // Each tick: in the aisle he takes the ladder's line only when the ladder is where he goes next.
+  keepLadderWay(){
+    const seg=this.queue[0];
+    if(seg?.type==='climb'){
+      // (off it, he goes out to the side the rest of the route is on)
+      const next=this.queue[1];this.ladderSide=Math.sign((next?.x??this.x)-LADDER_X)||this.ladderSide||this.facing;
+    }else if(!this.besideLadder)this.ladderSide=seg?.type==='walk'&&seg.x===LADDER_X&&this.queue[1]?.type==='climb'?Math.sign(this.x-LADDER_X):0;
+  }
+  plainRoute(target,{ladder=false,stairs=false,beside=false}={}){
     const queue=[],atFloor=this.y===FLOORS[this.floor].y;
     if(!ladder&&this.stairs&&atFloor&&target.floor!==this.floor){
       const fromX=(this.x-700)*.022,toX=(target.x-700)*.022,walker={speed:this.walkSpeed*.022,climb:this.climbSpeed*.016,transfer:LADDER_ENTRY.seconds+LADDER_LANDING.seconds};
@@ -242,8 +277,7 @@ export class CrewMotion {
   // The ladder as others see it (CabinStairs.ladderBusy): the stretch he is climbing, or is
   // standing at the foot of, or is held up beside it waiting for; otherwise null.
   ladderUse(){
-    const first=this.queue[0];
-    if(!(first?.type==='climb'||(first?.type==='walk'&&this.queue[1]?.type==='climb')))return null;
+    if(!climbAhead(this))return null;
     const near=Math.abs(this.x-LADDER_X)*.022<1.5;
     return this.climbing||((this.waitingForDroid||this.waitingForVisitor)&&near)?crewLadderPath(this):null;
   }
@@ -251,7 +285,7 @@ export class CrewMotion {
   // instead when they are usable (not after giving the stairs up for the ladder). True if so.
   ladderToStairs(){
     if(!this.stairs||this.y!==FLOORS[this.floor].y)return false;
-    const climb=this.queue[0]?.type==='climb'?this.queue[0]:this.queue[0]?.type==='walk'&&this.queue[1]?.type==='climb'?this.queue[1]:null;
+    const climb=climbAhead(this);
     if(!climb?.target||climb.fallback||!climb.mounting||!this.stairs.ladderBusy(this,crewLadderPath(this)))return false;
     const queue=this.routeTo(climb.target,{stairs:true,beside:true});
     if(!queue.some(seg=>seg.type==='stairs'))return false;
@@ -316,7 +350,7 @@ export class CrewMotion {
       else if(through&&over>0&&['walk','replan'].includes(this.queue[0].type))this.advance(over);
     }
   }
-  get curvedCrewWalk(){return Boolean(this.loungeAvoidance)||(!this.loungeTableAccess&&this.floor===1&&
+  get curvedCrewWalk(){return Boolean(this.loungeAvoidance)||Boolean(this.ladderSide&&this.besideLadder)||(!this.loungeTableAccess&&this.floor===1&&
     Math.abs((this.x-700)*.022-LOUNGE_TABLE_PASSAGE.x)<LOUNGE_TABLE_PASSAGE.halfWidth+1);}
   walkStep(dt){
     // (a planned walk cannot stop on the spot: the traffic looks as far ahead as it still goes)
@@ -442,7 +476,7 @@ export class CrewMotion {
       const seg=this.queue[0];
       if(this.gait){this.walkOn(this.gait,seg,dt,hold);return;}
       if(!seg)return;
-      if(seg.type==='replan'){this.replan(seg);continue;}
+      if(seg.type==='replan'){this.replan(seg);this.keepLadderWay();continue;}
       // Standing where a stair trip starts: set off along its first stretch (the trip takes
       // over once the walk is in stride).
       if(seg.type==='stairs'&&!seg.entered){this.queue.unshift({type:'walk',x:this.x});continue;}
@@ -466,6 +500,7 @@ export class CrewMotion {
     }
   }
   advance(dt,hold=false){
+    this.keepLadderWay();
     if(this.planned)this.advancePlanned(dt,hold);
     else this.advanceLegacy(dt);
   }

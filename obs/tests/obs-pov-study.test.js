@@ -6,13 +6,12 @@ import {StableFirstPersonCamera,maskSelfView} from '../studies/pov/comfort.js';
 import {createViewingWall,cabinWallMaterials} from '../studies/pov/front-wall.js';
 import {EVA_BAY,createEVAHatch,createEVAPartitions} from '../src/obs/eva.js';
 import {FLOOR_Y} from '../src/obs/ship.js';
-import {DECK,LADDER_X} from '../src/obs/layout.js';
+import {DECK,LADDER_X,ladderApproachDepth} from '../src/obs/layout.js';
 import {BunkVisit,BUNK_PHASE_SECONDS} from '../src/obs/bunk-visit.js';
 import {sleepView} from '../studies/pov/sleep-view.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {applyCabinLadder,CABIN_LADDER} from '../src/obs/cabin-ladder.js';
 import {LADDER} from '../src/obs/ladder-pose.js';
-import {crewWalkway} from '../src/obs/cabin-walkway.js';
 import {CrewMotion} from '../src/obs/state.js';
 
 test('each viewer clamps mouse and touch input, recenters, and eases without frame-rate dependence',()=>{
@@ -79,7 +78,7 @@ test('ladder eyes and their near plane stay on the crew side of the rungs throug
   const comfort=new StableFirstPersonCamera(root,neutral);
   for(const fps of [60,120])for(const [from,to]of [[2,1],[1,2],[2,0],[0,2],[1,0],[0,1]]){
     const startHeight=FLOOR_Y[from],endHeight=FLOOR_Y[to];
-    const startDepth=crewWalkway(0,from).z,endDepth=crewWalkway(0,to).z;
+    const startDepth=ladderApproachDepth(from),endDepth=ladderApproachDepth(to);
     const actor=new CrewMotion({floor:from,x:LADDER_X});actor.goTo({floor:to,x:LADDER_X});
     comfort.reset();let previous;
     // Use OBS's supported three-second deck transfers, rather than sweeping

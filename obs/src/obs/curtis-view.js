@@ -16,6 +16,7 @@ import {CabinStartupLighting} from './startup-lighting.js';
 import {limitShadowCasters} from './lighting.js';
 import {runPreparationSteps,nextPreparationFrame} from './background-preparation.js';
 import {CURTIS,CurtisRoutine} from './curtis-routine.js';
+import {ladderApproachDepth} from './layout.js';
 import {solveHingeArm,armPose,moveArm} from './arm-ik.js';
 import {clutchInjury,idleArmPain} from './curtis-pain.js';
 import {curtisCoffeePose} from './curtis-coffee.js';
@@ -72,7 +73,7 @@ export class CurtisView {
     // Hand fitting and its first contact cache belong to the deferred visitor
     // preparation, before he becomes visible at the top of the shaft.
     const routine=new CurtisRoutine({random:()=>0});
-    routine.active=true;routine.position={x:0,y:CURTIS.top,z:.23};routine.climbTo(1,{enter:true});
+    routine.active=true;routine.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};routine.climbTo(1,{enter:true});
     routine.update(routine.step.duration*.5);this.render(routine,0);
     this.root.visible=false;this.stream.visible=false;
   }
@@ -130,7 +131,7 @@ export class CurtisView {
     if(s.kind==='climb'){
       const climb={height:p.y,startHeight:s.enter?s.from.y+2:s.from.y,endHeight:s.leave?s.to.y+2:s.to.y};
       hold=climbingHold(applyCabinLadder(root,{...climb,startYaw:s.enter?Math.PI:s.startYaw,startDepth:s.from.z,
-        endYaw:s.enter?Math.PI/2:-Math.PI/2,endDepth:s.to.z}),climb);
+        endYaw:Math.PI,endDepth:s.to.z}),climb);
     }else if(s.kind==='catEncounter'){
       const encounter=routine.catEncounter,reach=encounter?.reach??0;
       // Face the cat in the front lane, including the deferred model's initial pose.

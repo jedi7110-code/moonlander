@@ -15,7 +15,7 @@ import {BunkVisit,BUNK_TRANSITION_DECAY} from './bunk-visit.js';
 import {HairGrowthClock,GroomingVisit} from './grooming-visit.js';
 import {SmokingClock,SmokingVisit,LOUNGE_SMOKING_SECONDS} from './smoking-visit.js';
 import {CabinEnvironment} from './environment.js';
-import {EVA_PASSAGE} from './layout.js';
+import {EVA_PASSAGE,LADDER_WAY} from './layout.js';
 import {HatchRepairVisit} from './hatch-repair.js';
 import {loungeActorX,loungeCompanionAvailable,LOUNGE_COMPANION_GAP} from './lounge-conversation.js';
 
@@ -83,7 +83,9 @@ export class CabinBrain extends Brain {
     // (the turn and the steps up to a shelf or counter and back are added to the visit: the
     // visit as a whole keeps the needs budget of the work alone)
     const wrap=this.state==='performing'?stationWrap(this.cur?.id):null,stepping=wrap?Math.max(0,this.curDurSec-wrap.lead-wrap.tail)/this.curDurSec:1;
-    return super._decayMul(need)*CABIN_PACE.needDecay*(boarding ? BUNK_TRANSITION_DECAY : medicalBoarding ? .14 : loungeTransition ? LOUNGE_TRANSITION_DECAY : turning*stepping);
+    // (the walk in to the ladder's doorway and out again spends what the straight aisle spent)
+    const aside=this.actor?.ladderSide&&this.actor.besideLadder&&this.actor.busy&&!this.actor.climbing?LADDER_WAY.straight:1;
+    return super._decayMul(need)*CABIN_PACE.needDecay*(boarding ? BUNK_TRANSITION_DECAY : medicalBoarding ? .14 : loungeTransition ? LOUNGE_TRANSITION_DECAY : turning*stepping*aside);
   }
   update(dt){
     if(this.state==='playingGame')return;

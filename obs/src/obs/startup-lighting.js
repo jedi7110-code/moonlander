@@ -1,7 +1,8 @@
 // Cabin-space lighting: a ceiling power-up mask plus always-on practical spill.
 // No extra real-time lights or draw calls, including in Quest's culled-light mode.
-import {Color,Vector2,Vector3} from 'three';
+import {Color,Vector3} from 'three';
 import {LADDER_LIGHT_LAYOUT,EVA_SPOT_LAYOUT} from './lighting.js';
+import {ACCESS_LADDER} from './layout.js';
 import {applyBathroomLightingShader} from './bathroom-lighting.js';
 export const STARTUP_LIGHT_DELAY=1;
 export const STARTUP_LIGHT_SECONDS=1.6;
@@ -73,23 +74,33 @@ const fragmentHeader=`
       return max(cabinGrowPower(), mix(0.025, 1.0, mix(a, b, smoothstep(0.0, 1.0, fract(column)))));
     #endif
   }
+  // The ladder stands in a shaft behind the wall: its lamps reach the room through the doorways only.
+  float cabinShaftOpen(vec3 p) {
+    if (p.z > -0.656 || abs(p.x) > 1.19) return 0.0;
+    float ahead = max(0.0, p.z + 1.606), height = p.y - 3.392 * clamp(floor((p.y + 0.10) / 3.392), 0.0, 2.0);
+    // (they hang above the lintel: nothing of them goes up outside)
+    return (1.0 - smoothstep(-0.06, -0.02, p.z + 1.606) * smoothstep(1.55, 2.12, height)) * (1.0 - smoothstep(0.0, 0.95, ahead)) * (1.0 - smoothstep(0.60 + 0.15 * ahead, 0.66 + 0.55 * ahead, abs(p.x)));
+  }
   #ifdef CABIN_PRACTICAL_SPILL
     float cabinSoftPool(vec3 offset) {
       float falloff = max(0.0, 1.0 - dot(offset, offset));
       return falloff * falloff;
     }
     float cabinLadderSpill(vec3 p, vec3 surfaceNormal) {
-      // Evaluate just the nearest pair, not 24 additional real-time lights.
-      // Finite, rounded pools leave a dim interval between fixture heights.
-      if (abs(p.x) > 1.3 || abs(p.z - ${LADDER_LIGHT_LAYOUT.sourceZ.toFixed(2)}) > 0.8) return 0.0;
-      float row = clamp(floor((p.y - ${LADDER_LIGHT_LAYOUT.firstY.toFixed(2)}) / ${LADDER_LIGHT_LAYOUT.spacing.toFixed(2)} + 0.5), 0.0, ${(LADDER_LIGHT_LAYOUT.count-1).toFixed(1)});
-      float lightY = ${LADDER_LIGHT_LAYOUT.firstY.toFixed(2)} + row * ${LADDER_LIGHT_LAYOUT.spacing.toFixed(2)} + (${LADDER_LIGHT_LAYOUT.sourceYOffset.toFixed(2)});
+      // Evaluate just the nearest pair, not every fixture as a real-time light.
+      // Finite, rounded pools leave a dim interval between the decks.
+      float open = cabinShaftOpen(p);
+      if (open <= 0.0) return 0.0;
+      float row = clamp(floor((p.y - ${LADDER_LIGHT_LAYOUT.firstY.toFixed(2)}) / ${LADDER_LIGHT_LAYOUT.spacing.toFixed(3)} + 0.5 + 0.28), 0.0, ${(LADDER_LIGHT_LAYOUT.count-1).toFixed(1)});
+      float lightY = ${LADDER_LIGHT_LAYOUT.firstY.toFixed(2)} + row * ${LADDER_LIGHT_LAYOUT.spacing.toFixed(3)} + (${LADDER_LIGHT_LAYOUT.sourceYOffset.toFixed(2)});
       vec3 left = vec3(-${LADDER_LIGHT_LAYOUT.sourceX.toFixed(2)}, lightY, ${LADDER_LIGHT_LAYOUT.sourceZ.toFixed(2)}) - p;
       vec3 right = vec3(${LADDER_LIGHT_LAYOUT.sourceX.toFixed(2)}, lightY, ${LADDER_LIGHT_LAYOUT.sourceZ.toFixed(2)}) - p;
       float leftFacing = max(0.0, dot(surfaceNormal, left / max(length(left), 0.001)));
       float rightFacing = max(0.0, dot(surfaceNormal, right / max(length(right), 0.001)));
-      return cabinSoftPool(left / vec3(0.82, 0.62, 0.80)) * leftFacing
-        + cabinSoftPool(right / vec3(0.82, 0.62, 0.80)) * rightFacing;
+      // (up to where the next pair takes over the light of this one has run out)
+      vec3 reach = vec3(1.05, p.y > lightY ? 0.72 : 2.45, 1.35);
+      return open * (cabinSoftPool(left / reach) * leftFacing
+        + cabinSoftPool(right / reach) * rightFacing);
     }
     float cabinEVASpill(vec3 p, vec3 surfaceNormal) {
       // Three fixed overhead spots: evaluate only the closest suit's cone.
@@ -121,7 +132,7 @@ const fragmentHeader=`
         emergency *= max(0.0, dot(surfaceNormal, vec3(0.0, 0.2425, 0.9701)));
       #endif
       // The access shaft is on a separate, steady safety circuit.
-      float shaft = (1.0 - smoothstep(0.38, 0.95, abs(p.x))) * (1.0 - smoothstep(0.35, 1.6, abs(p.z - ${(LADDER_LIGHT_LAYOUT.sourceZ-.06).toFixed(2)})));
+      float shaft = cabinShaftOpen(p) * (1.0 - smoothstep(0.35, 1.6, abs(p.z - ${(ACCESS_LADDER.depth+.12).toFixed(2)})));
       shaft *= smoothstep(-0.08, 0.12, p.y) * (1.0 - smoothstep(13.1, 13.4, p.y));
       // Three console screens and the tall monitor stack immediately to their
       // right. Rounded falloff keeps the green glow off unrelated rooms.
@@ -167,18 +178,21 @@ const shaderLightHeader=count=>`
   uniform float cabinShaderLightsOn;
   uniform vec3 cabinShaderLightPositions[CABIN_SHADER_LIGHTS];
   uniform vec3 cabinShaderLightColors[CABIN_SHADER_LIGHTS];
-  uniform vec2 cabinShaderLightFalloff[CABIN_SHADER_LIGHTS];
+  uniform vec3 cabinShaderLightFalloff[CABIN_SHADER_LIGHTS];
 `;
 const shaderLightLoop=`
   #ifdef RE_Direct
     if (cabinShaderLightsOn > 0.5) {
+      float shaftOpen = cabinShaftOpen(vCabinBootWorld);
       for (int i = 0; i < CABIN_SHADER_LIGHTS; i++) {
+        if (cabinShaderLightFalloff[i].z > 0.5 && shaftOpen <= 0.0) continue;
         vec3 toLight = cabinShaderLightPositions[i] - vCabinBootWorld;
         float lightDistance = length(toLight);
         // Both attenuation models reach exactly zero at the cutoff distance.
         if (lightDistance < cabinShaderLightFalloff[i].x) {
           directLight.direction = normalize((viewMatrix * vec4(toLight, 0.0)).xyz);
           directLight.color = cabinShaderLightColors[i] * getDistanceAttenuation(lightDistance, cabinShaderLightFalloff[i].x, cabinShaderLightFalloff[i].y);
+          if (cabinShaderLightFalloff[i].z > 0.5) directLight.color *= shaftOpen;
           #ifdef LEGACY_LIGHTS
             directLight.color *= PI;
           #endif
@@ -206,7 +220,7 @@ export class CabinStartupLighting {
       on:{value:1},
       positions:{value:lights.map(light=>light.getWorldPosition(new Vector3()))},
       colors:{value:lights.map(light=>new Color().copy(light.color).multiplyScalar(light.intensity))},
-      falloff:{value:lights.map(light=>new Vector2(light.distance,light.decay))},
+      falloff:{value:lights.map(light=>new Vector3(light.distance,light.decay,light.name==='Ladder shaft fill'?1:0))},
     };
     this.bathrooms=bathrooms;
     this.addRoots(roots);
@@ -252,7 +266,7 @@ export class CabinStartupLighting {
           #include <tonemapping_fragment>`);
         if(spill)applyBathroomLightingShader(shader,bathrooms);
       };
-      material.onBeforeCompile=wrapped;material.customProgramCacheKey=()=>baseKey+'-cabin-boot-v11-'+Number(fixture)+'-'+Number(spill)+'-'+(lit?lights.length:0)+'-'+bathrooms.length;material.needsUpdate=true;
+      material.onBeforeCompile=wrapped;material.customProgramCacheKey=()=>baseKey+'-cabin-boot-v15-'+Number(fixture)+'-'+Number(spill)+'-'+(lit?lights.length:0)+'-'+bathrooms.length;material.needsUpdate=true;
       this.materials.push({material,compile,key,wrapped});
     }
   }

@@ -8,7 +8,7 @@ import {loadMiloBody} from '../src/obs/milo-body.js';
 import {applyCabinLadder} from '../src/obs/cabin-ladder.js';
 import {FLOOR_Y,positionY} from '../src/obs/ship.js';
 import {CrewMotion} from '../src/obs/state.js';
-import {LADDER_X,ACCESS_LADDER} from '../src/obs/layout.js';
+import {LADDER_X,ACCESS_LADDER,LADDER_WAY,ladderApproachDepth} from '../src/obs/layout.js';
 
 await loadMiloBody(`data:application/json;base64,${(await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url))).toString('base64')}`);
 const material=new MeshStandardMaterial();
@@ -34,7 +34,7 @@ test('both boots cross the forward bridge rather than the open ladder shaft in e
 test('climbing transfers join the walking bridge continuously without changing rung contacts',()=>{
   for(const [startFloor,endFloor]of [[2,1],[1,0],[0,2]]){
     const root=create(),startHeight=FLOOR_Y[startFloor],endHeight=FLOOR_Y[endFloor];
-    const startDepth=crewWalkway(0,startFloor).z,endDepth=crewWalkway(0,endFloor).z;
+    const startDepth=ladderApproachDepth(startFloor),endDepth=ladderApproachDepth(endFloor);
     let previous;
     const actor=new CrewMotion({floor:startFloor,x:LADDER_X});actor.goTo({floor:endFloor,x:LADDER_X});
     for(let i=0;i<4000;i++){
@@ -53,5 +53,12 @@ test('climbing transfers join the walking bridge continuously without changing r
       actor.update(1/60);
     }
     assert.equal(root.position.y,endHeight);assert.equal(root.position.z,endDepth);
+  }
+});
+
+test('on the line in to the ladder and out again he looks the way he walks, on every deck',()=>{
+  for(const floor of [0,1,2])for(const side of [-1,1])for(const facing of [-1,1])for(let far=.02;far<LADDER_WAY.outer;far+=.04){
+    const x=side*far,line=at=>crewWalkway(at,floor,facing,null,false,side),step=.0005,dx=facing*step*2,dz=line(x+facing*step).z-line(x-facing*step).z,{yaw}=line(x),length=Math.hypot(dx,dz);
+    assert.ok(Number.isFinite(yaw)&&Math.sin(yaw)*dx/length+Math.cos(yaw)*dz/length>.9999,`floor ${floor}, x ${x.toFixed(2)}, facing ${facing}: looks ${yaw}`);
   }
 });

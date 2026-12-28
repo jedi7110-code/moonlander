@@ -4,6 +4,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {materials,batchStatic} from './obs/materials.js';
 import {buildShip,FLOOR_Y} from './obs/ship.js';
 import {FLOORS,ACCESS_LADDER} from './obs/layout.js';
+import {loadLadderBay} from './obs/cabin-ladder-bay.js';
 import {createMetalDeckStyle} from './obs/metal-deck.js';
 import {createCabinToon} from './obs/cabin-toon.js';
 import {createCabinSignage} from './obs/cabin-signage.js';
@@ -12,7 +13,7 @@ import {CABIN_AMBIENCE,CABIN_PIXEL_RATIO,limitCabinLights} from './obs/lighting.
 
 const $=id=>document.getElementById(id),names={angle:'斜め',front:'正面',side:'側面',back:'背面',top:'上から'};
 try{
-  const m=await materials(),deckStyle=createMetalDeckStyle(),ship=buildShip(m,{mergeStatic:false,floorBuilder:deckStyle.buildFloor});
+  const [m]=await Promise.all([materials(),loadLadderBay()]),deckStyle=createMetalDeckStyle(),ship=buildShip(m,{mergeStatic:false,floorBuilder:deckStyle.buildFloor});
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x101719);
   const ladder=ship.staticMesh.getObjectByName('Interdeck access shaft'),workLights=ship.animated.getObjectByName('Ladder work lights');
   scene.attach(ladder);scene.attach(workLights);
@@ -34,7 +35,7 @@ try{
   const camera=new THREE.PerspectiveCamera(42,1,.025,100),controls=new OrbitControls(camera,$('ladder-view'));
   controls.enableDamping=false;controls.screenSpacePanning=true;controls.rotateSpeed=.65;controls.minDistance=.7;controls.maxDistance=45;
   const section=[new THREE.Plane(new THREE.Vector3(1,0,0),2.45),new THREE.Plane(new THREE.Vector3(-1,0,0),2.45)];
-  const rearCut=new THREE.Plane(new THREE.Vector3(0,0,1),1.80);
+  const rearCut=new THREE.Plane(new THREE.Vector3(0,0,1),-ACCESS_LADDER.rearPanelZ-.10);
   let mode='angle',width=1,height=1,pending=0,disposed=false;
   function render(){
     pending=0;if(disposed)return;
@@ -59,7 +60,7 @@ try{
     const focus=$('focus').value,all=focus==='all',roof=focus==='roof',floor=FLOOR_Y[Number(focus)]??FLOOR_Y[0];
     const targetY=all?6.5:roof?11.95:floor+1.1;
     const distance=all?Math.max(21,6.5/camera.aspect):Math.max(5.5,3.1/camera.aspect);
-    controls.target.set(0,value==='top'&&!all&&!roof?floor+.005:targetY,value==='top'?.37:ACCESS_LADDER.depth+.35);
+    controls.target.set(0,value==='top'&&!all&&!roof?floor+.005:targetY,ACCESS_LADDER.depth+.35);
     camera.up.set(0,1,0);
     const offset={front:[0,.12,distance],side:[distance,.35,0],back:[0,.12,-distance],angle:[distance*.46,distance*.26,distance*.90],top:[0,distance,.01]}[value];
     camera.position.copy(controls.target).add(new THREE.Vector3(...offset));controls.update();updateContext();

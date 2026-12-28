@@ -13,6 +13,7 @@ import {industrialMaterials,addIndustrialDeck,addWorkLights,rearWallPipeRun} fro
 import {createStairTowerGroup,openStairTowerWall,createRightStairTowerGroup,openRightStairTowerWall} from './stair-tower.js';
 import {loadStairTowerBody} from './stair-tower-body.js';
 import {createDeckFrame,deckFrameReady,loadDeckFrame,CUTAWAY} from './deck-frame.js';
+import {createLadderBay,ladderBayReady,loadLadderBay} from './cabin-ladder-bay.js';
 import {cabinShellReady,createCabinWalls,loadCabinShell} from './cabin-shell.js';
 import {createLoungeConsole,loadRoomPlates,LOUNGE_CONSOLE} from './room-plates.js';
 import {furniture,furnitureReady,partsCase,pilotDesk,washDoor} from './furniture.js';
@@ -69,17 +70,19 @@ export function groomingGateBounds(){
   return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(gate.x,gate.floor+1.31,gate.front+.06),new THREE.Vector3(2.12,2.66,.24));
 }
 
+// Half the width the walls and the roof leave to the ladder's shaft.
+const LADDER_SHAFT=.66;
 export function createDeckFloor(m,y,level){
   const root=new THREE.Group();root.name='Deck floor '+level;
   const {deckBack:back,deckFront:front}=CABIN_AISLE,depth=front-back,center=(front+back)/2;
   for(const side of [-1,1]){
-    box(root,m.dark,side*6.73,y-.17,center,12.37,.32,depth,.025);
-    box(root,m.metal,side*6.73,y-.013,center,12.3,.025,depth-.13);
+    box(root,m.dark,side*6.7575,y-.17,center,12.315,.32,depth,.025);
+    box(root,m.metal,side*6.7575,y-.013,center,12.245,.025,depth-.13);
   }
-  // Leave the ladder well open, but carry the cat's front aisle across it.
-  const bridgeBack=level===2?back:ACCESS_LADDER.wellEdge,bridgeDepth=front-bridgeBack,bridgeZ=(front+bridgeBack)/2;
-  box(root,m.dark,0,y-.17,bridgeZ,1.09,.32,bridgeDepth,.025);
-  box(root,m.metal,0,y-.013,bridgeZ,1.16,.025,bridgeDepth-.13);
+  // Between them, as wide as the doorway to the ladder, the floor of the upper decks ends at its shaft; the lowest is its foot.
+  const bridgeBack=level===2?ACCESS_LADDER.rearPanelZ:ACCESS_LADDER.wellEdge,bridgeDepth=front-bridgeBack,bridgeZ=(front+bridgeBack)/2;
+  box(root,m.dark,0,y-.17,bridgeZ,1.20,.32,bridgeDepth,.025);
+  box(root,m.metal,0,y-.013,bridgeZ,1.27,.025,bridgeDepth-.13);
   box(root,m.dark,0,y-.18,front-.01,26.22,.38,.20,.02);
   for(let x=-12.8;x<12.8;x+=.42){
     for(const z of [-.75,.1,.8,CABIN_AISLE.catZ])if(Math.abs(x)>.50||z>ACCESS_LADDER.wellEdge||level===2)box(root,m.rubber,x,y+.005,z,.18,.012,.021);
@@ -88,41 +91,46 @@ export function createDeckFloor(m,y,level){
   return root;
 }
 
+// The plain ladder in its shaft, as long as the built one (cabin-ladder-bay.js) is not there; the lamps are the same.
 export function createAccessLadder(m){
-  const root=new THREE.Group();root.name='Interdeck access shaft';
+  const root=new THREE.Group(),baked=ladderBayReady();root.name='Interdeck access shaft';
   const lights=new THREE.Group();lights.name='Ladder work lights';root.add(lights);
   const diffuser=new THREE.MeshBasicMaterial({name:'Ladder light diffuser',color:CABIN_LIGHT_COLOR,toneMapped:false});
   diffuser.userData.cabinAlwaysPowered=true;
-  const bottom=.08,top=13.14,z=ACCESS_LADDER.depth,sideBack=-1.225,sideFront=z+.195;
-  panel(root,m,0,6.65,ACCESS_LADDER.rearPanelZ,1.12,13.3,m.dark);
-  for(const side of [-1,1]){
+  const bottom=.08,top=13.14,z=ACCESS_LADDER.depth,sideBack=ACCESS_LADDER.rearPanelZ+.215,sideFront=z+.195;
+  if(baked)root.add(createLadderBay());
+  else panel(root,m,0,6.65,ACCESS_LADDER.rearPanelZ,1.12,13.3,m.dark);
+  for(const side of baked?[]:[-1,1]){
     rod(root,m.yellow,[side*.36,bottom,z],[side*.36,top,z],.045);
     box(root,m.dark,side*.56,6.7,(sideBack+sideFront)/2,.18,13.4,sideFront-sideBack,.02);
     // Join the upper flare ahead of the shaft panel instead of stacking their
     // rear faces after moving the ladder against the wall.
     const flareBack=sideFront+.008,flareFront=z+.565;
     box(root,m.metal,side*.64,11.93,(flareBack+flareFront)/2,.10,2.75,flareFront-flareBack,.016);
-    // A matched pair every four rungs lights hands and feet along the entire shaft.
-    for(let i=0;i<LADDER_LIGHT_LAYOUT.count;i++){
-      const y=LADDER_LIGHT_LAYOUT.firstY+i*LADDER_LIGHT_LAYOUT.spacing,sconce=new THREE.Group();sconce.name='Inward ladder light housing';
+  }
+  for(const side of [-1,1])for(let i=0;i<LADDER_LIGHT_LAYOUT.count;i++){
+    // A matched pair on every deck lights hands and feet.
+    const y=LADDER_LIGHT_LAYOUT.firstY+i*LADDER_LIGHT_LAYOUT.spacing;
+    if(!baked){
+      const sconce=new THREE.Group();sconce.name='Inward ladder light housing';
       sconce.position.set(side*.53,y,z+.21);sconce.lookAt(0,y-.08,z);root.add(sconce);
       box(sconce,m.dark,0,0,0,.14,.28,.10,.012);
       box(sconce,m.metal,0,0,.054,.10,.23,.015);
       box(sconce,diffuser,0,0,.064,.065,.19,.012).name='Ladder light lens';
       box(root,diffuser,side*.53,y,z+.30,.040,.16,.014).name='Ladder front light lens';
       for(const x of [-.063,.063])box(sconce,m.dark,x,0,.073,.018,.28,.065);
-      const light=new THREE.SpotLight(CABIN_LIGHT_COLOR,2.4,1.8,1.06,.72,2);
-      light.name='Ladder hand and foot light';light.position.set(side*LADDER_LIGHT_LAYOUT.sourceX,y+LADDER_LIGHT_LAYOUT.sourceYOffset,LADDER_LIGHT_LAYOUT.sourceZ);
-      light.target.position.set(0,y-.08,z);lights.add(light,light.target);
     }
+    const light=new THREE.SpotLight(CABIN_LIGHT_COLOR,2.4,2.6,1.06,.72,2);
+    light.name='Ladder hand and foot light';light.position.set(side*LADDER_LIGHT_LAYOUT.sourceX,y+LADDER_LIGHT_LAYOUT.sourceYOffset,LADDER_LIGHT_LAYOUT.sourceZ);
+    light.target.position.set(0,y-1.2,z);lights.add(light,light.target);
   }
-  // Four shared, shadow-free sources light all the paired fixtures along the shaft.
+  // Four shared, shadow-free sources along the shaft, close behind whoever climbs: they stay weak.
   for(let i=0;i<4;i++){
-    const light=new THREE.PointLight(CABIN_LIGHT_COLOR,4,4.2,2);
-    light.name='Ladder shaft fill';light.position.set(0,1.66+i*3.36,z+.37);lights.add(light);
+    const light=new THREE.PointLight(CABIN_LIGHT_COLOR,1.4,4.2,2);
+    light.name='Ladder shaft fill';light.position.set(0,1.66+i*3.36,ACCESS_LADDER.wellEdge-.15);lights.add(light);
   }
   // Keep rung spacing continuous through the opening toward the rotation axis.
-  for(let i=0;i<=46;i++){
+  if(!baked)for(let i=0;i<=46;i++){
     const y=.12+i*.28;
     const rung=rod(root,m.metal,[-.36,y,z],[.36,y,z],.028);rung.name='Ladder rung';
   }
@@ -363,19 +371,24 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   // double up with the room walls, even when the pocket doors are open.
   const wallOpenings=RECESSED_OPENINGS.map(r=>({...r,left:r.left-.015,right:r.right+.015,bottom:r.bottom-.015,top:r.top+.015}));
   // Recess the dark hull behind the lining so their aperture walls cannot coincide.
-  gateWall(staticRoot,m.dark,{left:-13.4,right:13.4,bottom:-.405,top:10.285,z:-2.30,depth:.19,gates:REAR_ROOM_GATES,rectangles:wallOpenings});
+  // It ends either side of the ladder's shaft, which goes up behind it from the lowest floor through the roof.
+  const besideLadder=(material,{left,right,...wall})=>{
+    for(const [a,b]of [[left,-LADDER_SHAFT],[LADDER_SHAFT,right]])gateWall(staticRoot,material,{...wall,left:a,right:b,gates:REAR_ROOM_GATES.filter(g=>g.x>a&&g.x<b),rectangles:wallOpenings.filter(r=>r.left>a&&r.right<b)});
+  };
+  besideLadder(m.dark,{left:-13.4,right:13.4,bottom:-.405,top:10.285,z:-2.30,depth:.19});
+  box(staticRoot,m.dark,0,-.24,-2.205,2*LADDER_SHAFT,.33,.19,.01);
   // Interior faces sit in front of the hull's back surface; the viewing wall is removed.
-  if(!shell)gateWall(staticRoot,m.enamel,{left:-13.15,right:13.15,bottom:-.10,top:10.10,z:-2.09,depth:.22,gates:REAR_ROOM_GATES,rectangles:wallOpenings});
+  if(!shell)besideLadder(m.enamel,{left:-13.15,right:13.15,bottom:-.10,top:10.10,z:-2.09,depth:.22});
   // Carry the roof over the full forward aisle, matching the deck below.
   const roofFront=CABIN_AISLE.deckFront,roofBridgeBack=ACCESS_LADDER.wellEdge;
   for(const side of [-1,1]){
-    box(staticRoot,m.dark,side*7,10.31,(roofFront-1.92)/2,12.9,.26,roofFront+1.92,.05);
-    box(staticRoot,m.enamel,side*6.925,10.48,(roofFront-1.87)/2,12.75,.19,roofFront+1.87,.035);
+    box(staticRoot,m.dark,side*7.055,10.31,(roofFront-1.92)/2,12.79,.26,roofFront+1.92,.05);
+    box(staticRoot,m.enamel,side*6.98,10.48,(roofFront-1.87)/2,12.64,.19,roofFront+1.87,.035);
   }
   // Only the ladder shaft stays open; its forward landing has a continuous roof.
   const roofBridgeZ=(roofFront+roofBridgeBack)/2,roofBridgeDepth=roofFront-roofBridgeBack;
-  box(staticRoot,m.dark,0,10.31,roofBridgeZ,1.10,.26,roofBridgeDepth);
-  box(staticRoot,m.enamel,0,10.5075,roofBridgeZ,1.10,.135,roofBridgeDepth);
+  box(staticRoot,m.dark,0,10.31,roofBridgeZ,1.32,.26,roofBridgeDepth);
+  box(staticRoot,m.enamel,0,10.5075,roofBridgeZ,1.32,.135,roofBridgeDepth);
   for(const side of [-1,1]){
     // The operations deck ends at a recessed airlock instead of a solid side wall.
     const airlockBottom=FLOOR_Y[DECK.OPERATIONS],airlockTop=airlockBottom+3.242;
@@ -394,7 +407,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
     paintFloorLevel(floor,FLOORS[level].name,y);staticRoot.add(floor);
     for(let xx=-11.8;xx<12.5;xx+=1.52){
       const opening=RECESSED_OPENINGS.some(r=>r.floor===level&&xx+.74>r.left&&xx-.74<r.right);
-      if(!shell&&!opening&&!(xx> -3.0&&xx<-.8))panel(staticRoot,m,xx,y+1.44,-1.70,1.48,2.70,level===DECK.OPERATIONS?m.dark:m.enamel);
+      if(!shell&&!opening&&!(xx> -3.0&&xx<1.0))panel(staticRoot,m,xx,y+1.44,-1.70,1.48,2.70,level===DECK.OPERATIONS?m.dark:m.enamel);
       if(Math.abs(xx)<1.265||frame)continue;
       box(staticRoot,m.dark,xx,y+2.96,-.25,1.43,.17,3.14,.025);
     }
@@ -621,7 +634,7 @@ export function buildShip(sourceMaterials,options){
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
   // Without their files the towers and decks keep their plain shapes: the cabin works either way.
-  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadLadderBay(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

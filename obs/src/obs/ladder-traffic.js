@@ -5,11 +5,16 @@ import {FLOORS} from './layout.js';
 export const LADDER_BODY_CLEARANCE=2.10;
 const ladderHeight=y=>(870-y)*.016;
 
+// The climb a crew member is on or walking to (it may be two walks away: out along the aisle to where the way in begins, and in).
+export function climbAhead(actor){
+  const queue=actor?.queue??[],n=queue.findIndex(seg=>seg.type!=='walk');
+  return n>=0&&n<3&&queue[n].type==='climb'?queue[n]:null;
+}
+
 export function crewLadderPath(actor){
   const y=Number.isFinite(actor?.y)?actor.y:FLOORS[actor?.floor]?.y;
   if(!Number.isFinite(y))return null;
-  const first=actor.queue?.[0],climb=first?.type==='climb'?first:
-    first?.type==='walk'&&actor.queue[1]?.type==='climb'?actor.queue[1]:null;
+  const climb=climbAhead(actor);
   return {from:ladderHeight(y),to:climb?ladderHeight(climb.y):ladderHeight(y)};
 }
 

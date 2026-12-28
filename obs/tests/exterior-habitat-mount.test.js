@@ -92,7 +92,7 @@ test('straight radial supports share the actual habitat exterior centerline whil
         assert.deepEqual(pod.userData.windows,HABITAT_WINDOWS.map(window=>({...window,...cabinToHabitat(window)})));
         assert.equal(pod.userData.cabinScale,1);
         const ladder=cabinToHabitat({x:0,y:HABITAT_ENVELOPE.top,z:ACCESS_LADDER.depth});
-        assert.equal(ladder.z,1.08,'the interior ladder has not been shifted onto the exterior centerline');
+        assert.equal(ladder.z,2.616,'the interior ladder has not been shifted onto the exterior centerline');
       }
     }
   }finally{ship.dispose();}

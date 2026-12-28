@@ -9,7 +9,7 @@ import {useCabinPlate} from '../../../src/obs/cabin-plate.js';
 import {buildSurfaceFixture} from '../../../tests/helpers/cabin-surface-fixture.js';
 
 const assets=new URL('../../../public/assets/obs/',import.meta.url);
-for(const [name,file]of [['stairs','stairs/tower.bin'],['deck','deck/frame.bin'],['rooms','rooms/rooms.bin']])useCabinPlate(name,await unpackCraft(await readFile(new URL(file,assets))));
+for(const [name,file]of [['stairs','stairs/tower.bin'],['deck','deck/frame.bin'],['rooms','rooms/rooms.bin'],['ladder','ladder/bay.bin']])useCabinPlate(name,await unpackCraft(await readFile(new URL(file,assets))));
 useCabinPlate('shell',{nodes:{}});                         // the rooms without wall lining and deck plates
 const ship=buildSurfaceFixture({stairTower:true,floorBuilder:()=>new Group()}),size=new Vector3(),point=new Vector3(),out=[];
 let parts=0;

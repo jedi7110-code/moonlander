@@ -18,7 +18,7 @@ export function metalDeckPlan(level){
     // Keep the ladder landing and its floor lettering on solid service plates.
     tiles.push({x:side*(left+(i+.5)*width),z:(z0+z1)/2,w:width-.014,d:z1-z0-.014,grate:row===1&&i>0&&i%2===0});
   }
-  const bridgeBack=level===2?back:ACCESS_LADDER.wellEdge;
+  const bridgeBack=level===2?ACCESS_LADDER.rearPanelZ:ACCESS_LADDER.wellEdge;
   tiles.push({x:0,z:(bridgeBack+front)/2,w:1.12,d:front-bridgeBack-.014,grate:false});
   return tiles;
 }
@@ -57,9 +57,9 @@ export function createMetalDeckStyle({tone='brown'}={}){
     const plate=(name,material,x,z,w,d,top=0,thickness=.04)=>{
       const mesh=box(root,material,x,y+top-thickness/2,z,w,thickness,d);mesh.name=name;return mesh;
     };
-    for(const side of [-1,1])plate('Deck structure',m.dark,side*6.73,(back+front)/2,12.37,depth,-.09,.24);
-    const bridgeBack=level===2?back:ACCESS_LADDER.wellEdge;
-    plate('Bridge structure',m.dark,0,(front+bridgeBack)/2,1.12,front-bridgeBack,-.09,.24);
+    for(const side of [-1,1])plate('Deck structure',m.dark,side*6.7575,(back+front)/2,12.315,depth,-.09,.24);
+    const bridgeBack=level===2?ACCESS_LADDER.rearPanelZ:ACCESS_LADDER.wellEdge;
+    plate('Bridge structure',m.dark,0,(front+bridgeBack)/2,1.20,front-bridgeBack,-.09,.24);
     plate('Deck front fascia',m.dark,0,front-.01,26.22,.20,-.025,.305);
     // The baked plates bring their own gratings and joints; the plan below is what stands in for them.
     if(cabinShellReady()){root.add(createCabinFloor(level,footlights));return root;}

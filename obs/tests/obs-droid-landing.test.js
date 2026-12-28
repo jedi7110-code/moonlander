@@ -8,12 +8,12 @@ import {DROID_LADDER_LANDING,LADDER_ENTRY} from '../src/obs/pace.js';
 import {DroidRoutine,DROID_FLOORS} from '../src/obs/droid-routine.js';
 import {createDeckFloor} from '../src/obs/ship.js';
 import {Supplies} from '../src/obs/state.js';
-import {ACCESS_LADDER} from '../src/obs/layout.js';
+import {ACCESS_LADDER,ladderApproachDepth} from '../src/obs/layout.js';
 
 test('droid grips from the deck before transferring its feet, including upper-deck openings',()=>{
   const droid=createDroid({detail:'obs'});
   try{
-    for(const [start,end,depth]of [[0,3.392,-.77],[3.392,0,.23],[3.392,6.784,.23],[6.784,0,.23]])for(let i=0;i<150;i++){
+    for(const [start,end,depth]of [[0,3.392,ladderApproachDepth(2,true)],[3.392,0,ladderApproachDepth(1,true)],[3.392,6.784,ladderApproachDepth(1,true)],[6.784,0,ladderApproachDepth(1,true)]])for(let i=0;i<150;i++){
       const u=i/150,y=start+Math.sign(end-start)*LADDER_ENTRY.droidHeight*u;
       const pose=sampleDroidServicePose({y,z:depth,climb:{from:start,to:end,startDepth:depth},age:u*3,duration:20,rest:0});
       const actual=droid.update(u*3,'service',pose);
@@ -35,7 +35,7 @@ test('droid grips from the deck before transferring its feet, including upper-de
 test('droid steps backwards onto either deck while holding the ladder until both feet land',()=>{
   const droid=createDroid({detail:'obs'});
   try{
-    for(const [end,depth]of [[0,-.77],[3.392,.23]]){
+    for(const [end,depth]of [[0,ladderApproachDepth(2,true)],[3.392,ladderApproachDepth(1,true)]]){
     let planted;
     for(let i=0;i<=200;i++){
       const u=i/200,y=end+DROID_LADDER_LANDING.height*(1-u),z=ACCESS_LADDER.droidClimbZ+(depth-ACCESS_LADDER.droidClimbZ)*u;
@@ -90,7 +90,7 @@ test('upper-deck arrivals keep a real support until both soles reach the bridge 
         const soles=droid.legs.map(leg=>leg.foot.localToWorld(new Vector3(0,-.099,0)));
         const hands=droid.arms.map(arm=>arm.palm.ladderGrip.getWorldPosition(v()));
         assert.ok(hands.some(point=>onRung(point))||soles.some(point=>onRung(point,true)||onDeck(point)),
-          'every frame needs a rung grip, a rung under a sole, or an actual deck surface');
+          `every frame needs a rung grip, a rung under a sole, or an actual deck surface: ${p.mode} ${p.z.toFixed(3)} ${JSON.stringify(soles)} ${JSON.stringify(p.climb)}`);
         if(p.climb?.landingProgress!=null){
           landingFrames++;
           if(p.climb.landingProgress>=.61)assert.ok(soles.every(onDeck),'both feet finish on solid floor before releasing the hands');

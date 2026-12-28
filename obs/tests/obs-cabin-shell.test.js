@@ -13,7 +13,7 @@ import {buildSurfaceFixture,disposeSurfaceFixture} from './helpers/cabin-surface
 
 const asset=name=>new URL('../public/assets/obs/'+name,import.meta.url),file=await readFile(asset('shell/shell.bin'));
 const style=createMetalDeckStyle(),plain=buildSurfaceFixture({stairTower:true,floorBuilder:style.buildFloor});
-for(const [name,path]of [['stairs','stairs/tower.bin'],['deck','deck/frame.bin'],['rooms','rooms/rooms.bin']])useCabinPlate(name,await unpackCraft(await readFile(asset(path))));
+for(const [name,path]of [['stairs','stairs/tower.bin'],['deck','deck/frame.bin'],['rooms','rooms/rooms.bin'],['ladder','ladder/bay.bin']])useCabinPlate(name,await unpackCraft(await readFile(asset(path))));
 useCabinShell(await unpackCraft(file));
 const deckStyle=createMetalDeckStyle(),ship=buildSurfaceFixture({stairTower:true,floorBuilder:deckStyle.buildFloor});
 for(const {staticMesh}of [plain,ship])staticMesh.updateMatrixWorld(true);
@@ -21,7 +21,7 @@ test.after(()=>{disposeSurfaceFixture(ship);disposeSurfaceFixture(plain);});
 const parts=kind=>{const out=[];ship.staticMesh.traverse(mesh=>{if(mesh.isMesh&&mesh.name.startsWith(`Cabin plate / ${kind}`))out.push(mesh);});return out;};
 const walls=parts('wall'),floors=parts('floor'),points=function*(meshes){const p=new Vector3();for(const mesh of meshes){const {position}=mesh.geometry.attributes;for(let i=0;i<position.count;i++)yield p.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);}};
 const down=(meshes,x,y,z)=>new Raycaster(new Vector3(x,y+1,z),new Vector3(0,-1,0)).intersectObjects(meshes,false)[0];
-const LEVELS=[0,1,2];
+const LEVELS=[0,1,2],shaft=[];ship.staticMesh.getObjectByName('Interdeck access shaft').traverse(mesh=>{if(mesh.isMesh)shaft.push(mesh);});
 
 test('walls and floors load, stay light, and cast no shadow of their own',()=>{
   assert.ok(file.length<900e3,`${file.length} bytes to download`);
@@ -33,7 +33,7 @@ test('walls and floors load, stay light, and cast no shadow of their own',()=>{
 
 test('feet find the floor at the old height, everywhere on the walkers\' lanes',()=>{
   for(const level of LEVELS)for(const z of [CABIN_AISLE.crewZ,CABIN_AISLE.catZ,-.3])for(let x=-12.7;x<12.75;x+=.31){
-    const hit=down(floors,x,FLOOR_Y[level],z);if(z===-.3&&Math.abs(x)<.57&&level!==2)continue;
+    const hit=down(floors,x,FLOOR_Y[level],z);
     assert.ok(hit,`no floor at x=${x.toFixed(2)}, z=${z} on deck ${level}`);const depth=hit.point.y-FLOOR_Y[level];
     // (between the bars of a grating, or in the joint of two plates, the ray goes on down)
     assert.ok(depth<=.003&&depth>-.10,`${depth.toFixed(4)} m at x=${x.toFixed(2)}, z=${z}`);
@@ -42,8 +42,8 @@ test('feet find the floor at the old height, everywhere on the walkers\' lanes',
 });
 
 test('the ladder well stays open on the upper decks and closed on the lowest',()=>{
-  for(const level of [0,1])for(const x of [-.4,0,.4]){const hit=down(floors,x,FLOOR_Y[level],ACCESS_LADDER.depth);assert.ok(!hit||hit.point.y<FLOOR_Y[level]-2,`the well is covered at x=${x} on deck ${level}`);}
-  assert.ok(Math.abs(down(floors,.1,FLOOR_Y[2],ACCESS_LADDER.depth).point.y)<.003);
+  for(const level of [0,1])for(const x of [-.4,0,.4]){const hit=down([...floors,...shaft],x,FLOOR_Y[level],ACCESS_LADDER.depth+.12);assert.ok(!hit||hit.point.y<FLOOR_Y[level]-2,`the well is covered at x=${x} on deck ${level}`);}
+  assert.ok(Math.abs(down(shaft,.1,FLOOR_Y[2],ACCESS_LADDER.depth+.12).point.y)<.003);
 });
 
 test('the wall keeps its face: what hangs on it is neither buried nor left in the air',()=>{

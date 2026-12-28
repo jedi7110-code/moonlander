@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CurtisRoutine,CURTIS,CURTIS_LADDER_TRAFFIC} from '../src/obs/curtis-routine.js';
-import {CrewMotion,CatMotion,Supplies} from '../src/obs/state.js';
+import {CrewMotion,CatMotion,Supplies,advanceCabinTraffic} from '../src/obs/state.js';
 import {worldActor} from '../src/obs/curtis-traffic.js';
 import {DroidRoutine,DROID_FLOORS} from '../src/obs/droid-routine.js';
 import {PlantBed} from '../src/obs/plant-state.js';
@@ -58,6 +58,34 @@ test('middle-deck ladder traffic stays live across route directions and slower f
     const state=ladderTraffic({droidFrom,droidTo,curtisTo,crewTo,first,tickSeconds:.05});
     for(let frame=0;frame<180/.05&&!state.done;frame++)state.tick();
     assert.ok(state.done,JSON.stringify({droidFrom,droidTo,curtisTo,crewTo,first,curtis:state.curtis.trafficPosition,step:state.curtis.step?.kind}));
+  }
+});
+
+// Curtis waits beside the ladder for Milo, who is coming off it, and steps aside behind the droid's
+// back; the droid gives the ladder up, turns round and comes back along the lane he is stepping into.
+test('Curtis half aside lets a droid that has turned round go through, and nobody stays stuck',()=>{
+  for(const [deck,crewFrom,turnAt] of [[0,1,.9],[2,0,1.15]])for(const side of [-1,1])for(const milo of [0,.3,.6]){
+    const y=DROID_FLOORS[deck],actor=new CrewMotion({floor:crewFrom,x:700,planned:true}),curtis=new CurtisRoutine({firstDelay:Infinity,planned:true});
+    const droid=new DroidRoutine({care:new Supplies(),brain:{plants:new PlantBed(),actStation:null},actor,cat:{mode:'sleep'}});
+    curtis.active=true;curtis.position={x:side*3,y,z:.78};curtis.aisleTo(0,deck);curtis.climbTo(crewFrom);curtis.aisleTo(side*3,crewFrom);
+    let droidDone=false;droid.position={x:side*4.6,y,z:1.48,floor:deck,yaw:-side*Math.PI/2};droid.plan={...droid.position};droid.job='feed';droid.visitor=curtis;
+    droid.walk(side*turnAt,1.48);droid.walk(side*6,1.48);droid.add('done',.01,()=>{droidDone=true;droid.job=null;droid.restUntil=Infinity;});
+    const cat={motion:{hidden:true,blocksCrew:()=>false,visitor:curtis},update(){}};
+    actor.goTo({floor:deck,x:700+side*6/.022});actor.y+=(actor.queue[0].y-actor.y)*milo;
+    let turns=0,way=0,aside=0,shortest=Infinity;const done=()=>!actor.busy&&!curtis.active&&droidDone,step=1/30;
+    for(let time=0;time<100&&!done();time+=step){
+      const was=curtis.passOffset??0;
+      curtis.update(step,{actor,droid});actor.waitingForVisitor=curtis.blocksCrew(actor,step);actor.waitingForDroid=droid.blocksCrew(actor,step);
+      advanceCabinTraffic(actor,cat,step,droid);droid.update(step);
+      const moved=Math.sign((curtis.passOffset??0)-was);if(moved&&moved!==way){turns++;way=moved;}
+      if(curtis.sideStep)aside+=step;else if(aside){shortest=Math.min(shortest,aside);aside=0;}
+      const p=curtis.trafficPosition,m=worldActor(actor);
+      if(curtis.active&&!droidDone&&Math.abs(p.y-droid.position.y)<1.4)assert.ok(Math.hypot(p.x-droid.position.x,p.z-droid.position.z)>=.63);
+      if(curtis.active&&Math.abs(p.y-m.y)<1.4)assert.ok(Math.hypot(p.x-m.x,p.z-m.z)>=.71);
+    }
+    const state=JSON.stringify({deck,side,milo,turns,shortest,curtis:curtis.trafficPosition,droid:droid.position,actor:worldActor(actor)});
+    assert.ok(done(),state);assert.ok(turns<=5,'he does not shuffle in and out: '+state);
+    assert.ok(shortest>.2,'a step aside is a step, not a twitch: '+state);
   }
 });
 

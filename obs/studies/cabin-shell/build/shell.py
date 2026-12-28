@@ -20,7 +20,8 @@ shop.kit.NAMES[:] = list(shop.kit.FINISH)
 
 REACH = .9
 DECK, WALL, NICHE = 3.392, -1.606, -1.869
-BACK, WELL, FRONT = -1.80, -.17, 2.545                   # floor: under the wall, edge of the ladder well, edge of the deck
+BACK, WELL, FRONT = -1.80, -1.706, 2.545                 # floor: under the wall, edge of the ladder shaft, edge of the deck
+LADDER = .795                                            # from here to the other side the wall belongs to studies/ladder-bay
 TOP = {0: 3.045, 1: 3.045, 2: 3.380}                     # just under the ceiling of each storey, counted from below
 KICK, SPLIT = .155, 2.555                                # tops of the kick strip and of the main plates
 up = lambda y, z=WALL: frame((0, y, z), (1, 0, 0), (0, 0, 1))
@@ -197,14 +198,14 @@ def gate_notch(x, y1, x0, x1, g=.006):
     return [(x0 + g, .004), (a + cut - .02, .004), (a, lo + cut), (a, lo + h - cut), (a + cut, lo + h), (c - cut, lo + h), (c, lo + h - cut), (c, lo + cut), (c - cut + .02, .004), (x1 - g, .004), (x1 - g, y1), (x0 + g, y1)]
 
 
-GATE = (-3.43, -.40)
+GATE = (-3.43, -LADDER)
 
 
 def around_gate(b, y, finish, top):
     x = -1.88
     panel(b, up(y), gate_notch(x, top, *GATE), 0, -.041, finish, corner=.0, edge=.006, cell=.24, wear=.02, rim=.24)
     grab(b, -3.27, y + 1.18)
-    rivets(b, up(y), [(px, py) for px, py in [(-3.36, .35), (-3.36, 2.35), (-3.02, 2.92), (-.72, 2.92), (-.46, 2.35)]], .009)
+    rivets(b, up(y), [(px, py) for px, py in [(-3.36, .35), (-3.36, 2.35), (-3.02, 2.92)]], .009)
 
 
 def casing(b, x0, x1, y):
@@ -226,6 +227,7 @@ def backing(b, x0, x1, y, top, gaps):
 
 
 GAP = (-2.90, -.86, 0, 2.60)
+SHAFT = (-LADDER, LADDER, 0, 4.)
 END = 12.63
 CHASE = (7.20, 7.985)                                    # LEVEL 3: the coolant risers beside the supply hatch stand in a recess
 OPEN = (8.02, 10.02, 2.21)                               # the supply hatch itself
@@ -238,11 +240,11 @@ def rooms3(b):
     """LEVEL 3: life support, galley, gym, cargo. The green kick paint of the stairs runs on through."""
     y, top, d = 0., TOP[0], tower.DADO
     m = up(y)
-    backing(b, -END, END, y, top, [GAP, (*CHASE, 0, top), (OPEN[0], OPEN[1], 0, OPEN[2])])
+    backing(b, -END, END, y, top, [GAP, SHAFT, (*CHASE, 0, top), (OPEN[0], OPEN[1], 0, OPEN[2])])
     for x0, x1 in ((-END, -8.40), (-8.40, -5.02), (-5.02, GATE[0])):
         main(b, x0, x1, y, 'wall', dado=d)
     around_gate(b, y, 'wall', SPLIT)
-    for x0, x1 in ((GATE[1], 1.34), (1.34, 3.62), (3.62, CHASE[0]), (OPEN[1] + .17, END)):
+    for x0, x1 in ((LADDER, 1.34), (1.34, 3.62), (3.62, CHASE[0]), (OPEN[1] + .17, END)):
         main(b, x0, x1, y, 'wall', dado=d)
     # Over and beside the supply hatch.
     panel(b, m, [(CHASE[1] + .006, .004), (OPEN[0], .004), (OPEN[0], OPEN[2]), (OPEN[1], OPEN[2]), (OPEN[1], .004), (OPEN[1] + .164, .004), (OPEN[1] + .164, SPLIT), (CHASE[1] + .006, SPLIT)], 0, -.041, 'wall', corner=0, edge=.006, cell=.24, rim=.3)
@@ -251,8 +253,8 @@ def rooms3(b):
     for x, s in ((CHASE[0], 1), (CHASE[1], -1)):
         q = frame((x, y, (WALL + NICHE) / 2), (0, 0, -s), (s, 0, 0))
         panel(b, q, span_of(-.143, .143, 0, top), .004, -.012, 'frame', corner=0, edge=.003, cell=.30, wear=.1, rim=.4)
-    kick(b, [(-END, GATE[0]), (GATE[1], CHASE[0]), (OPEN[1] + .17, END)], y)
-    upper(b, [(-END, -9.6), (-9.6, -6.1), (-6.1, GATE[0]), (GATE[1], 2.2), (2.2, 4.9), (4.9, CHASE[0]), (CHASE[1], 10.4), (10.4, END)], y, top)
+    kick(b, [(-END, GATE[0]), (LADDER, CHASE[0]), (OPEN[1] + .17, END)], y)
+    upper(b, [(-END, -9.6), (-9.6, -6.1), (-6.1, GATE[0]), (LADDER, 2.2), (2.2, 4.9), (4.9, CHASE[0]), (CHASE[1], 10.4), (10.4, END)], y, top)
     panel(b, m, span_of(GATE[0] + .006, GATE[1] - .006, SPLIT + .1, top), 0, -.041, 'band', corner=.02, edge=.006, cell=.42, rim=.22)
     duct(b, 1.36, CHASE[0] - .1, y)
     duct(b, CHASE[1] + .06, END - .1, y)
@@ -275,17 +277,17 @@ def rooms2(b):
     """LEVEL 2: cream throughout. Shower and toilet doors, between them a recess for switchboard and case, the bunk in its own."""
     y, top = DECK, TOP[1]
     m = up(y)
-    backing(b, -END, END, y, top, [GAP, *[(x0, x1, 0, SPLIT - .02) for x0, x1 in BATHS], KIT, BUNK])
+    backing(b, -END, END, y, top, [GAP, SHAFT, *[(x0, x1, 0, SPLIT - .02) for x0, x1 in BATHS], KIT, BUNK])
     main(b, -END, BATHS[0][0], y, 'wall')
     q = niche(b, *KIT, y, 'opsdark')
     main(b, BATHS[0][1], BATHS[1][0], y, 'wall', holes=[q])
     q = niche(b, *BUNK, y, 'wall')
     main(b, BATHS[1][1], GATE[0], y, 'wall', holes=[[(max(px, BATHS[1][1] + .012), py) for px, py in q]])
     around_gate(b, y, 'wall', SPLIT)
-    for x0, x1 in ((GATE[1], 1.30), (1.30, 3.12), (3.12, 5.24), (5.24, 7.14), (7.14, 9.24), (9.24, END)):
+    for x0, x1 in ((LADDER, 1.30), (1.30, 3.12), (3.12, 5.24), (5.24, 7.14), (7.14, 9.24), (9.24, END)):
         main(b, x0, x1, y, 'wall')
-    kick(b, [(-END, BATHS[0][0]), (BATHS[0][1], BATHS[1][0]), (BATHS[1][1], GATE[0]), (GATE[1], END)], y)
-    upper(b, [(-END, -10.1), (-10.1, -7.05), (-7.05, GATE[0]), (GATE[1], 2.9), (2.9, 6.3), (6.3, 9.9), (9.9, END)], y, top)
+    kick(b, [(-END, BATHS[0][0]), (BATHS[0][1], BATHS[1][0]), (BATHS[1][1], GATE[0]), (LADDER, END)], y)
+    upper(b, [(-END, -10.1), (-10.1, -7.05), (-7.05, GATE[0]), (LADDER, 2.9), (2.9, 6.3), (6.3, 9.9), (9.9, END)], y, top)
     panel(b, m, span_of(GATE[0] + .006, GATE[1] - .006, SPLIT + .1, top), 0, -.041, 'band', corner=.02, edge=.006, cell=.42, rim=.22)
     duct(b, -END + .15, GATE[0] - .02, y)
     duct(b, 1.36, END - .1, y)
@@ -310,14 +312,14 @@ def rooms1(b):
     """LEVEL 1: the bridge, the sick bay, the suits. Dark plates, so that the screens lead."""
     y, top = 2 * DECK, TOP[2]
     m = up(y)
-    backing(b, -END, 12.96, y, top, [GAP])
+    backing(b, -END, 12.96, y, top, [GAP, SHAFT])
     for x0, x1 in ((-END, -10.98), (-10.98, -7.62), (-7.62, -5.40), (-5.40, GATE[0])):
         main(b, x0, x1, y, 'ops')
     around_gate(b, y, 'ops', SPLIT)
-    for x0, x1 in ((GATE[1], 1.56), (1.56, 4.30), (4.30, 7.13), (7.13, 9.20), (9.20, 12.96)):
+    for x0, x1 in ((LADDER, 1.56), (1.56, 4.30), (4.30, 7.13), (7.13, 9.20), (9.20, 12.96)):
         main(b, x0, x1, y, 'ops')
-    kick(b, [(-END, GATE[0]), (GATE[1], 12.96)], y)
-    upper(b, [(-END, -9.2), (-9.2, -6.0), (-6.0, GATE[0]), (GATE[1], 2.6), (2.6, 5.2), (5.2, 7.13), (7.13, 10.6), (10.6, 12.96)], y, top, 'ops')
+    kick(b, [(-END, GATE[0]), (LADDER, 12.96)], y)
+    upper(b, [(-END, -9.2), (-9.2, -6.0), (-6.0, GATE[0]), (LADDER, 2.6), (2.6, 5.2), (5.2, 7.13), (7.13, 10.6), (10.6, 12.96)], y, top, 'ops')
     panel(b, m, span_of(GATE[0] + .006, GATE[1] - .006, SPLIT + .1, top), 0, -.041, 'ops', corner=.02, edge=.006, cell=.42, rim=.22)
     duct(b, -END + .15, GATE[0] - .02, y)
     duct(b, 1.36, 7.0, y)
@@ -356,7 +358,7 @@ def grating(b, x, z, w, d, y, across=True):
     return rect(w + .004, d + .004, .012, (x, -z))
 
 
-def deck(b, y, rows, gratings, grips=(), lifts=(), solid=False):
+def deck(b, y, rows, gratings, grips=(), lifts=()):
     """Plates over the slab, the joints of one row never in line with the next. rows: (z0, z1, stops, finish)."""
     m, g = flat(y), .005
     pits = [(x, z, grating(b, x, z, w, d, y, *more)) for x, z, w, d, *more in gratings]
@@ -376,21 +378,20 @@ def deck(b, y, rows, gratings, grips=(), lifts=(), solid=False):
             strip(b, frame((x + (i - (n - 1) / 2) * .105, y, z), (0, 0, 1), (0, 1, 0)), run, .062, .0024, 'grip', 'tread', 8, lambda t: .10 + .4 * math.exp(-((t - .5) / .25) ** 2), dirt=.08)
 
 
-def under(b, y, solid):
-    """Dark sheet under the joints, open where the ladder comes through."""
+def under(b, y):
+    """Dark sheet under the joints, as far as the ladder's shaft."""
     m = flat(y)
     for s in (-1, 1):
         b.add(box(12.32, FRONT - BACK, .006, .001), 'pit', m @ move(s * 6.73, -(FRONT + BACK) / 2, -.034 - .055))
         b.add(box(12.32, .02, .058, .001), 'pit', m @ move(s * 6.73, -FRONT + .012, -.087))
-    z0 = BACK if solid else WELL
-    b.add(box(1.14, FRONT - z0, .006, .001), 'pit', m @ move(0, -(FRONT + z0) / 2, -.089))
+    b.add(box(1.14, FRONT - WELL, .006, .001), 'pit', m @ move(0, -(FRONT + WELL) / 2, -.089))
 
 
 def boots(p):
     """Bare metal along the lane the crew walk, and in front of the ladder and the gate."""
     x, z = p[:, 0], p[:, 2]
     lane = .17 * np.exp(-((z - .80 - .10 * np.sin(x * 1.3)) / .34) ** 2) * (.72 + .28 * np.sin(x * 2.1 + 1.7) * np.sin(x * .63))
-    door = .15 * np.exp(-((x + 1.88) / .62) ** 2 - ((z + .35) / .62) ** 2) + .16 * np.exp(-(x / .75) ** 2 - ((z - .20) / .42) ** 2)
+    door = .15 * np.exp(-((x + 1.88) / .62) ** 2 - ((z + .35) / .62) ** 2) + .16 * np.exp(-(x / .60) ** 2 - ((z + 1.05) / .50) ** 2)
     return np.maximum(lane + door - .02, 0)
 
 
@@ -401,23 +402,25 @@ def grime(p):
 
 ENDX = 12.875
 MIDDLE = 2.42                                            # the painted LEVEL sign stays on one plate either side
+# Straight before the ladder, plate by plate up to its shaft.
+LANDING = [(a, c, [-.565, .565], 'floor') for a, c in ((WELL, -1.02), (-1.02, -.17), (-.17, FRONT))]
 FLOORS = {
     'floor3': (0, [
-        (BACK, .372, [-ENDX, -11.76, -8.20, -5.04, -2.92, -.565, .565, 2.74, 4.42, 7.02, 10.24, ENDX], 'floor'),
+        (BACK, .372, [-ENDX, -11.76, -8.20, -5.04, -2.92, -.565], 'floor'), (BACK, .372, [.565, 2.74, 4.42, 7.02, 10.24, ENDX], 'floor'),
         (.372, 1.660, [-ENDX, -10.30, -7.10, -4.30, -MIDDLE], 'floor'), (1.660, FRONT, [-ENDX, -11.10, -9.20, -5.60, -MIDDLE], 'floor'),
-        (.372, FRONT, [-MIDDLE, -.565, .565, MIDDLE], 'floor'), (BACK, FRONT, [-.565, .565], 'floor'),
+        (.372, FRONT, [-MIDDLE, -.565], 'floor'), *LANDING, (.372, FRONT, [.565, MIDDLE], 'floor'),
         (.372, 1.660, [MIDDLE, 4.72, 6.96, 10.30, ENDX], 'floor'), (1.660, FRONT, [MIDDLE, 3.70, 7.90, 11.05, ENDX], 'floor')],
         [(-10.05, .10, 2.30, .17), (-6.62, .10, 1.70, .17), (5.70, 1.02, 1.50, .66, False), (9.05, 2.10, 1.50, .46)], [(-12.56, 1.60, 4, 1.24), (12.56, 1.60, 4, 1.24)], [(-3.40, 1.02), (11.60, 1.02), (-7.9, 2.10)]),
     'floor2': (1, [
         (BACK, .372, [-ENDX, -11.12, -8.96, -5.90, -3.20, -.565], 'floor'), (BACK, .372, [.565, 3.02, 5.10, 8.60, ENDX], 'floor'),
         (.372, 1.660, [-ENDX, -9.50, -6.70, -4.62, -MIDDLE], 'floor'), (1.660, FRONT, [-ENDX, -10.90, -7.40, -MIDDLE], 'floor'),
-        (.372, FRONT, [-MIDDLE, -.565], 'floor'), (WELL, FRONT, [-.565, .565], 'floor'), (.372, FRONT, [.565, MIDDLE], 'floor'),
+        (.372, FRONT, [-MIDDLE, -.565], 'floor'), *LANDING, (.372, FRONT, [.565, MIDDLE], 'floor'),
         (.372, 1.660, [MIDDLE, 5.60, 9.20, ENDX], 'floor'), (1.660, FRONT, [MIDDLE, 4.40, 7.70, 10.70, ENDX], 'floor')],
         [(-10.12, -1.05, 1.30, .15), (-7.04, -1.05, 1.30, .15), (-8.90, 2.10, 1.50, .46), (11.0, .10, 1.50, .15)], [(-12.56, 1.60, 4, 1.24), (12.56, 1.60, 4, 1.24)], [(-5.65, 1.02), (7.4, 1.02), (6.0, 2.10)]),
     'floor1': (2, [
         (BACK, .372, [-ENDX, -10.86, -7.55, -5.44, -3.05, -.565], 'floor'), (BACK, .372, [.565, 2.30, 5.30, 7.14, 10.30, ENDX], 'floor'),
         (.372, 1.660, [-ENDX, -11.20, -7.90, -4.90, -MIDDLE], 'floor'), (1.660, FRONT, [-ENDX, -9.70, -6.10, -MIDDLE], 'floor'),
-        (.372, FRONT, [-MIDDLE, -.565], 'floor'), (WELL, FRONT, [-.565, .565], 'floor'), (.372, FRONT, [.565, MIDDLE], 'floor'),
+        (.372, FRONT, [-MIDDLE, -.565], 'floor'), *LANDING, (.372, FRONT, [.565, MIDDLE], 'floor'),
         (.372, 1.660, [MIDDLE, 4.10, 7.14, 9.00, ENDX], 'floor'), (1.660, FRONT, [MIDDLE, 5.50, 7.14, 11.30, ENDX], 'floor')],
         [(-4.40, -.62, 1.20, .26), (-7.90 + .02 - .9, 2.10, 1.50, .46), (10.85, .98, 1.90, .70, False)], [(-12.56, 1.60, 4, 1.24)], [(-6.4, 1.02), (5.4, 1.02), (3.6, 2.10)]),
 }
@@ -437,7 +440,7 @@ def bodies():
         b = Body(name, FINE, 81 + len(out))
         y = storey * DECK
         deck(b, y, rows, gratings, grips, lifts)
-        under(b, y, storey == 0)
+        under(b, y)
         mark(b, 0, boots, grime)
         out.append(b)
     return out

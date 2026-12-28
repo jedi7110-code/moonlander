@@ -12,9 +12,16 @@ export const ASHTRAY={x:-11.89,y:1.13,z:-.99,standZ:-.50,standOffsetX:.14};
 const SMOKING={id:'smoking',floor:DECK.HABITATION,x:700+(ASHTRAY.x+ASHTRAY.standOffsetX)/.022,need:null,dur:38200};
 export const MEDICAL={id:'medical',floor:DECK.OPERATIONS,x:912,need:null,dur:14000};
 export const CABIN_AISLE={crewZ:.78,catZ:2.20,deckBack:-1.81,deckFront:2.55,crossingClearance:48};
-// The rear panel stays in place; keep 25 cm behind the backs of the rungs.
-export const ACCESS_LADDER=Object.freeze({depth:-1.08,rearPanelZ:-1.46,wellEdge:-.17,offset:-1.11,droidClimbZ:-.77});
-export const ladderApproachDepth=(floor,droid=false)=>floor===2?(droid?-.77:-.33):.23;
+// The ladder stands in a shaft behind the rear wall, with a doorway to it on each deck
+// (studies/ladder-bay/build, cabin-ladder-bay.js). wellEdge: where the floor ends, level with the inside of the
+// shaft's front wall. From there to the rungs (depth) it is .91 m, room for a climber's back, and
+// every offset of the climb is measured from the same place, so the three move together.
+export const ACCESS_LADDER=Object.freeze({depth:-2.616,rearPanelZ:-2.976,wellEdge:-1.706,offset:-2.646,droidClimbZ:-2.306});
+// Where one stands to get on: before the doorway on the upper two decks, inside it on the lowest, whose floor goes on to the rungs.
+export const ladderApproachDepth=(floor,droid=false)=>floor===2?(droid?ACCESS_LADDER.droidClimbZ:ACCESS_LADDER.depth+.75):ACCESS_LADDER.depth+1.31;
+// The way from the aisle line to that place and back: it leaves the aisle `outer` metres beside the
+// ladder and comes in ever more steeply, nearly straight through the doorway. Whoever only walks past stays in the aisle.
+export const LADDER_WAY=Object.freeze({outer:1.84,power:2.3,straight:1.84/3.04}); // outer: short of the grooming place (1.88); straight: its share of the aisle against this line's length
 export const HYDRO_TRAY={depth:.40,z:-.40,cupZ:-.28,standZ:.10};
 // open: the wall passages between the decks are in use (closed and not shown for now: Lucy
 // changes decks by the stair towers only).

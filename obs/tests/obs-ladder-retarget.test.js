@@ -5,9 +5,9 @@ import {MeshStandardMaterial,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {applyCabinLadder,updateCabinClimb,CABIN_LADDER} from '../src/obs/cabin-ladder.js';
-import {crewWalkway} from '../src/obs/cabin-walkway.js';
+import {actorWalkway} from '../src/obs/cabin-walkway.js';
 import {CrewMotion} from '../src/obs/state.js';
-import {FLOORS,LADDER_X} from '../src/obs/layout.js';
+import {FLOORS,LADDER_X,ladderApproachDepth} from '../src/obs/layout.js';
 import {positionY} from '../src/obs/ship.js';
 import {LADDER} from '../src/obs/ladder-pose.js';
 
@@ -16,10 +16,10 @@ function scene(floor){
   const actor=new CrewMotion({floor,x:LADDER_X}),root=createMilo(new Proxy({},{get:()=>new MeshStandardMaterial()}));
   let route=null;
   function render(){
-    const height=positionY(actor.y),walkway=crewWalkway(0,actor.floor,actor.facing),segment=actor.climbing?actor.queue[0]:null;
+    const height=positionY(actor.y),walkway=actorWalkway(actor),segment=actor.climbing?actor.queue[0]:null;
     root.position.set(0,height,walkway.z);
     route=updateCabinClimb(route,segment?{height,startHeight:positionY(FLOORS[actor.floor].y),startYaw:root.rotation.y,startDepth:walkway.z,
-      endHeight:positionY(segment.y),endYaw:(Math.sign(actor.queue[1]?.x-actor.x)||actor.facing)*Math.PI/2,endDepth:crewWalkway(0,segment.floor).z}:null);
+      endHeight:positionY(segment.y),endYaw:Math.PI,endDepth:ladderApproachDepth(segment.floor)}:null);
     animateMilo(root,{time:0,moving:actor.busy&&!actor.climbing,dt:0});
     const sample=route?applyCabinLadder(root,route):null;
     root.updateMatrixWorld(true);

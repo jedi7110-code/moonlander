@@ -329,8 +329,10 @@ export function stairSeconds(trip,fromX,toX,speed){
   for(let s=0;s<trip.length;s+=step)t+=Math.min(step,trip.length-s)/(speed*Math.max(.2,trip.pace(s+step/2,speed)));
   return t+(Math.abs(fromX-trip.from.x)+Math.abs(trip.to.x-toX))/speed;
 }
+// m the walk in to the ladder and out to the aisle again is longer than the way along the aisle (cabin-walkway.js), both ends together
+export const LADDER_DETOUR=2.2;
 export function ladderSeconds(trip,fromX,toX,{speed,climb,transfer}){
-  return (Math.abs(fromX)+Math.abs(toX))/speed+Math.abs(trip.to.y-trip.from.y)/climb+transfer;
+  return (Math.abs(fromX)+Math.abs(toX)+LADDER_DETOUR)/speed+Math.abs(trip.to.y-trip.from.y)/climb+transfer;
 }
 export const ladderQuicker=(trip,fromX,toX,walker)=>ladderSeconds(trip,fromX,toX,walker)<stairSeconds(trip,fromX,toX,walker.speed);
 // The stretch of the ladder that the same change of decks would use (heights, m).

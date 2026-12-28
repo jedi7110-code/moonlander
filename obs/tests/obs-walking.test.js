@@ -103,10 +103,11 @@ test('gait follows distance, not elapsed time, and action poses reset it',()=>{
 });
 
 test('travel distance counts only actual horizontal travel, including slower walking and retargeting',()=>{
-  const actor=new CrewMotion({floor:1,x:700});actor.goTo({floor:1,x:760});actor.update(1);assert.equal(actor.walkDistance,54);
+  // (on the straight aisle, left of the way in to the ladder)
+  const actor=new CrewMotion({floor:1,x:500});actor.goTo({floor:1,x:560});actor.update(1);assert.equal(actor.walkDistance,54);
   actor.update(1);assert.equal(actor.walkDistance,60);actor.update(5);assert.equal(actor.walkDistance,60);
-  actor.walkSpeed=27;actor.goTo({floor:1,x:700});actor.update(1);assert.equal(actor.walkDistance,87);
+  actor.walkSpeed=27;actor.goTo({floor:1,x:500});actor.update(1);assert.equal(actor.walkDistance,87);
   actor.update(0);assert.equal(actor.walkDistance,87);
   actor.update(2);assert.equal(actor.walkDistance,120);
-  actor.goTo({floor:0,x:700});actor.update(1);assert.notEqual(actor.y,FLOORS[1].y);assert.equal(actor.walkDistance,120);
+  const climber=new CrewMotion({floor:1,x:700});climber.goTo({floor:0,x:700});climber.update(1);assert.notEqual(climber.y,FLOORS[1].y);assert.equal(climber.walkDistance,0);
 });

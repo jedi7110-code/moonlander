@@ -96,6 +96,7 @@ def deckedge(b, y, left, right, kinds, lines):
 
 # -------------------------------------------------------------------- ceilings
 BAYS = [x for x in (-11.8 + 1.52 * k for k in range(16)) if x < 12.5 and abs(x) >= 1.265]
+BEFORE_LADDER = (-1.16, .36)                             # the two plates over the way to the ladder
 LAMPS = [-10.3, -7.35, -4.4, -1.65, 1.75, 4.3, 7.6, 10.9]
 
 
@@ -166,8 +167,8 @@ def services(b, y, slab, seed):
 
 def ceiling(b, y, slab, beams, seed):
     top = y + 2.876
-    for i, x in enumerate(BAYS):
-        vent = (i + seed) % 5 == 2
+    for i, x in [*enumerate(BAYS), (20, BEFORE_LADDER[0]), (21, BEFORE_LADDER[1])]:
+        vent = i < 20 and (i + seed) % 5 == 2
         hole = [rect(.70, .34, .03, (0, 1.10))] if vent else []
         m = under(x, top, -.25)
         panel(b, m, rect(1.43, 3.12), .0, -.028, 'ceil', hole, corner=.0, edge=.008, cell=.72, wear=.05, rim=.35, dirt=.04, tint=1 + .04 * math.sin(i * 2.3 + seed))
@@ -176,7 +177,7 @@ def ceiling(b, y, slab, beams, seed):
                 b.add(lathe([(-.002, .021), (.005, .019), (.007, .012), (.010, 0)], 8), 'steel', m @ move(sx * .655, sz * 1.48, 0) @ UP)
         if vent:
             louvre(b, m @ move(0, 1.10, -.002), .68, .32, 8)
-    for x0, x1 in ((BAYS[0] - .73, BAYS[7 if len(BAYS) > 14 else 6] + .73), (BAYS[7] - .73, BAYS[-1] + .73)):
+    for x0, x1 in ((BAYS[0] - .73, BAYS[6] + .73), (BAYS[6] + .73, BAYS[7] - .73), (BAYS[7] - .73, BAYS[-1] + .73)):
         # Behind the plates, and the angle that closes their front edge up to the slab.
         deep = 3.066 - 2.906 if slab < 3.2 else .14
         b.add(box(x1 - x0, deep, 3.12, .002, base=True), 'pit', move((x0 + x1) / 2, top + .030 + deep / 2, -.25))
@@ -187,7 +188,7 @@ def ceiling(b, y, slab, beams, seed):
     for x in beams:
         span(b, (x, top - .034, -.95), (x, top - .034, 1.33), [(-.045, -.034), (.045, -.034), (.045, -.024), (.006, -.024), (.006, .036), (-.006, .036), (-.006, -.024), (-.045, -.024)], 'girder', step=.45, wear=.14)
     # Underside of the slab in front of the plates.
-    for x0, x1, n in ((-13.0, -.62, 5), (.62, 13.0, 5)):
+    for x0, x1, n in ((-13.0, -.62, 5), (-.62, .62, 1), (.62, 13.0, 5)):
         w = (x1 - x0) / n
         for k in range(n):
             panel(b, under(x0 + (k + .5) * w, y + slab - .004, 1.94), rect(w - .02, 1.20), .0, -.010, 'hull2', corner=.0, edge=.005, cell=.80, wear=.04)
@@ -197,13 +198,13 @@ def ceiling(b, y, slab, beams, seed):
 
 
 def rearlines(b, y, galley=False):
-    """Red return and steel supply along the rear wall, behind the ladder, on brackets from the ceiling."""
-    for r, finish, z, rear, low in ((.055, 'signal', -1.25, -1.92, -1.54), (.075, 'vessel', -.94, -1.72, -1.24)):
+    """Red return and steel supply along the rear wall, on brackets from the ceiling."""
+    for r, finish, z, low in ((.055, 'signal', -1.25, -1.54), (.075, 'vessel', -.94, -1.24)):
         yy = y + 2.6
         path = [(-12.80, yy, z)]
         if galley:
             path += [(-12.2, yy, z), (-11.95, yy, low), (-8.15, yy, low), (-7.9, yy, z)]
-        path += [(-.95, yy, z), (-.78, yy, rear), (.78, yy, rear), (.95, yy, z), (12.80, yy, z)]
+        path += [(-.8, yy, z), (.8, yy, z), (12.80, yy, z)]
         b.add(tube(path, r, 12, 'paint' if finish == 'signal' else 'metal', radius=.12, steps=4, caps=False), finish, wear=.07, dirt=.05)
     for x in np.arange(-12.0, 12.1, 2.4):
         if abs(x) < .8:

@@ -240,9 +240,11 @@ test('always-on spill remains outside the ceiling mask, respects surface texture
   assert.match(shader.fragmentShader,/growFloor \*= max\(0.0, surfaceNormal.y\)/,'grow light reaches the aisle floor without lighting its underside');
   assert.match(shader.fragmentShader,/vec3\(0.85, 0.58, 0.25\) \* emergency/,'emergency illumination is a softer yellow amber, not red-orange');
   assert.match(shader.fragmentShader,/vec3\(0.90, 0.80, 0.63\) \* cabinLadderSpill\(p, surfaceNormal\)/,'steady local ladder pools survive ceiling-off and VR light culling');
-  assert.ok(shader.fragmentShader.includes(`floor((p.y - ${LADDER_LIGHT_LAYOUT.firstY.toFixed(2)}) / ${LADDER_LIGHT_LAYOUT.spacing.toFixed(2)} + 0.5)`),'pools repeat at the fixture pitch');
+  assert.ok(shader.fragmentShader.includes(`floor((p.y - ${LADDER_LIGHT_LAYOUT.firstY.toFixed(2)}) / ${LADDER_LIGHT_LAYOUT.spacing.toFixed(3)} + 0.5 + 0.28)`),'pools repeat at the fixture pitch');
   assert.ok(shader.fragmentShader.includes(`0.0, ${(LADDER_LIGHT_LAYOUT.count-1).toFixed(1)})`),'no imaginary fixtures beyond the top or bottom');
-  assert.match(shader.fragmentShader,/cabinSoftPool\(left \/ vec3\(0.82, 0.62, 0.80\)\) \* leftFacing/,'soft bounded falloff, not a uniform emissive ladder');
+  assert.match(shader.fragmentShader,/cabinSoftPool\(left \/ reach\) \* leftFacing/,'soft bounded falloff, not a uniform emissive ladder');
+  const [,above,below]=shader.fragmentShader.match(/vec3 reach = vec3\(1.05, p\.y > lightY \? ([\d.]+) : ([\d.]+), 1.35\)/).map(Number),{spacing,sourceYOffset}=LADDER_LIGHT_LAYOUT,change=(1-.78)*spacing;
+  assert.ok(above<=change-sourceYOffset&&below<=spacing-change+sourceYOffset+1e-9,'no step where the next pair takes over: both have run out there');
   assert.match(shader.fragmentShader,/dot\(surfaceNormal, right \/ max\(length\(right\), 0.001\)\)/,'opposite-facing rung surfaces stay dim and zero-length vectors stay finite');
   effect.restart();effect.update(1);assert.ok(effect.roomLevels.value.every(p=>p===0));
   effect.dispose();geometry.dispose();material.dispose();
@@ -367,7 +369,7 @@ test('short-range fills marked for shaders light lit materials in range with the
   assert.equal(on.value,1);assert.equal(positions.value.length,1,'only marked lights move into the shaders');
   assert.deepEqual(positions.value[0].toArray(),[1,3.66,3.4],'world position');
   assert.deepEqual(colors.value[0].toArray(),fill.color.clone().multiplyScalar(4).toArray(),'colour times intensity, like PointLight');
-  assert.deepEqual(falloff.value[0].toArray(),[4.2,2]);
+  assert.deepEqual(falloff.value[0].toArray(),[4.2,2,0],'range, decay, and whether it hangs in the ladder shaft');
   const compile=(material,source)=>{const shader={uniforms:{},vertexShader:source.vertexShader,fragmentShader:source.fragmentShader};material.onBeforeCompile(shader);return shader;};
   const standard=compile(lit,ShaderLib.standard);
   assert.equal(standard.uniforms.cabinShaderLightPositions,positions,'shared uniforms, no per-material copies');

@@ -1,6 +1,5 @@
 import {CanvasTexture,SRGBColorSpace} from 'three';
 import {SIGN_FONT} from './cabin-signage.js';
-import {ACCESS_LADDER} from './layout.js';
 
 // Paint the actual deck surfaces, including their seams and recessed grilles.
 // No floating sign plane: the existing floor geometry receives the stencil.
@@ -81,26 +80,13 @@ export function paintFloorLevel(root,text,floorY){
           vec4 floorLevelPaint = texture2D(floorLevelMap, floorLevelUV);
           float floorLevelCoverage = floorLevelPaint.a * floorLevelMask;
           diffuseColor.rgb = mix(diffuseColor.rgb, floorLevelPaint.rgb, floorLevelCoverage);
-          // A flush U-shaped warning stencil: left, right and front of the
-          // well, open at the rear wall. It paints only the existing top faces.
-          vec2 wellPaintPoint = vFloorLevelWorld.xz;
-          float wellPaintSide = (1.0 - smoothstep(0.067, 0.075, abs(abs(wellPaintPoint.x) - 0.64)))
-            * step(${ACCESS_LADDER.rearPanelZ.toFixed(3)}, wellPaintPoint.y)
-            * step(wellPaintPoint.y, ${(ACCESS_LADDER.wellEdge+.155).toFixed(3)});
-          float wellPaintFront = (1.0 - smoothstep(0.067, 0.075, abs(wellPaintPoint.y - ${(ACCESS_LADDER.wellEdge+.08).toFixed(3)})))
-            * (1.0 - smoothstep(0.707, 0.715, abs(wellPaintPoint.x)));
-          float wellPaintMask = max(wellPaintSide, wellPaintFront) * floorSurfaceMask;
-          float wellPaintStripe = step(0.5, fract((wellPaintPoint.x + wellPaintPoint.y) / 0.26));
-          vec3 wellPaintColor = mix(vec3(0.012, 0.016, 0.012), vec3(0.75, 0.58, 0.04), wellPaintStripe);
-          diffuseColor.rgb = mix(diffuseColor.rgb, wellPaintColor, wellPaintMask);
-          floorLevelCoverage = max(floorLevelCoverage, wellPaintMask);
         `);
         shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, 0.95, floorLevelCoverage);`)
           .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
           metalnessFactor = mix(metalnessFactor, 0.02, floorLevelCoverage);`);
       };
-      material.customProgramCacheKey=()=>key+'-floor-level-v5';
+      material.customProgramCacheKey=()=>key+'-floor-level-v6';
       painted.set(source,material);return material;
     };
     mesh.material=Array.isArray(mesh.material)?mesh.material.map(paint):paint(mesh.material);

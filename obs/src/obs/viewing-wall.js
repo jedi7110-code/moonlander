@@ -209,13 +209,13 @@ export function createViewingWall(m,{mergeStatic=true,stairTower=false,rightTowe
       const right=side>0&&rightTower&&(readyRoom||top<=operations+1e-6),rx=right?RIGHT_TOWER.right-.08:x,rf=right?2.30:from;
       solid('Side wall return',m.enamel,rx,(bottom+top)/2,(rf+outside)/2,.40,top-bottom,outside-rf);
     }
-    const inner=.55,outer=tower?.2-leftEdge:side>0&&readyRoom?RIGHT_TOWER.right+.2:13.45;
+    const inner=.66,outer=tower?.2-leftEdge:side>0&&readyRoom?RIGHT_TOWER.right+.2:13.45;
     solid('Roof return',m.dark,side*(inner+outer)/2,10.31,(front-.03+outside+.014)/2,outer-inner,.26,outside+.014-front+.03);
   }
   // The right tower ends under the operations deck: close its top at the front.
   if(rightTower&&!readyRoom)solid('Right tower roof return',m.dark,(13.07+RIGHT_TOWER.right+.2)/2,operations-.17,(front-.03+PROFILE.faceZ+.24)/2,RIGHT_TOWER.right+.2-13.07,.33,PROFILE.faceZ+.24-front+.03);
   const roofOutside=PROFILE.faceZ+.24;
-  solid('Central roof return',m.dark,0,10.31,(front+roofOutside)/2,1.10,.26,roofOutside-front);
+  solid('Central roof return',m.dark,0,10.31,(front+roofOutside)/2,1.32,.26,roofOutside-front);
   pressureReturns(root,m,operations);
   addViewingWallDressing(root,m.fixtures,FLOOR_Y,{cast});
   addViewingWallDetails(root,m,FLOOR_Y,overhead,{cast});
