@@ -33,6 +33,7 @@ import {sampleWalk,applyMocapSample,miloWalkData} from './mocap-walk.js';
 import {updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {smooth,headingEase} from './heading.js';
+import {bendWalk} from './lane-walk.js';
 
 export const MILO_GAIT=Object.freeze({
   // step length = the cycle's step x (speed / the cycle's speed)^stepPower
@@ -313,7 +314,9 @@ function stateAt(plan,u,rate,walk=walkWeight(plan,u)){
     const placed=leavesFloor?{y:plan.footfalls[2]*Math.pow(Math.min(1,Math.max(0,ground-plan.firstFrom)/way),1.5),slope:lerp(plan.footfalls[2]/way,landing,progress)}:warp(ground);
     const roll=Math.min(1,Math.max(gait.leastRoll,placed.slope));
     feet[foot]={x:lerp(lateral(from),lateral(to),progress)+swingAside,z:placed.y-x,lift,pitch:Math.min(lift,level)*roll*(leavesFloor?1:Math.max(walk,walked,comesDown)),
-      turnout:walked,stride:placed.slope,world:placed.y,from,to,rest:0};
+      turnout:walked,stride:placed.slope,world:placed.y,from,to,rest:0,
+      // where on its way it is held (m): its footfall for as long as it stands, and from there over to the next
+      hold:lerp(plan.footfalls[from],plan.footfalls[to],progress)};
   }
   // forward speed without the sway of the hips inside each step (m/s)
   const pace=rate*cycle.C*hips.slope;
@@ -347,8 +350,9 @@ export function poseMiloWalk(root,plan,t,options){
 }
 
 // Pose `root` from a walk state (of a plan or of a MiloWalker). `breath`: the standing
-// figure's rise and fall (m), kept for as far as it stands.
+// figure's rise and fall (m), kept for as far as it stands. A state with a `lane` is laid along it (lane-walk.js).
 export function poseMiloGait(root,state,{swing=true,breath=0,data=miloWalkData,gait=MILO_GAIT}={}){
+  if(state.lane)state=bendWalk(root,state);
   const cycle=analyse(data),{head,body}=root.userData,idleHead=head.quaternion.clone();
   const pace=Math.min(1.15,Math.max(0,state.pace/gait.naturalSpeed)),short=Math.min(1,Math.max(0,state.stride)),plain=state.plain??0;
   // (where the walk is the plain measured cycle, nothing is scaled)
@@ -385,6 +389,13 @@ const MILO_WALKER=Object.freeze({
   late:.08,          // cycles before the feet close after which the plan is no longer changed
   plainSteps:2.2,    // steps on both sides of the place where the plain cycle takes over that are the cycle's own
   surge:.1,          // m/s the hips may speed up by where a step under way is made longer
+});
+// A walk that is cut short `clean`ly (the cabin's Milo): the foot under way comes down no nearer than where it has got
+// to, instead of being drawn back over the floor, and the body does not lunge after it.
+const CLEAN_STOP=Object.freeze({
+  slows:.03,         // s over which that foot loses its speed
+  carry:.04,         // s it goes on for at that speed
+  hurry:1.27,        // the hips go no faster than this times the walk's speed (as they do inside each step of any walk)
 });
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 
@@ -440,28 +451,29 @@ function extend(base,j,steps,toStanding,anchor=null){
 }
 
 export class MiloWalker{
-  constructor(plan,{u,clock=0,speed,factor=1,target,open=false,aim}){
+  constructor(plan,{u,clock=0,speed,factor=1,target,open=false,aim,clean=false}){
+    this.clean=clean;this.cut=false;
     this.plan=plan;this.u=u;this.clock=clock;this.speed=speed;this.factor=factor;this.target=target;this.open=open;this.aim=aim;
     this.rate=0;this.ending=0;this.done=false;this.halting=false;this.offsets=null;this.walk=walkWeight(plan,u);this.pace=plan.pace;
     this.x=-Infinity;this.pose=null;this.refresh(0);
   }
   // From standing with the feet together to `distance` metres ahead. open: do not stop there
-  // but walk on, in the plain measured cycle (a stair trip takes over).
-  static start(distance,speed,{first='Left',open=false,vary=1,data=miloWalkData,gait=MILO_GAIT}={}){
+  // but walk on, in the plain measured cycle (a stair trip takes over). clean: see CLEAN_STOP.
+  static start(distance,speed,{first='Left',open=false,vary=1,clean=false,data=miloWalkData,gait=MILO_GAIT}={}){
     if(!open){
       const plan=planMiloWalk(distance,speed,{first,vary,data,gait});
-      return new MiloWalker(plan,{u:plan.u0,clock:-gait.rest,speed,factor:gait.startRate,target:distance,aim:plan.steady});
+      return new MiloWalker(plan,{u:plan.u0,clock:-gait.rest,speed,factor:gait.startRate,target:distance,aim:plan.steady,clean});
     }
     const cycle=analyse(data),C=cycle.C,second=other(first),k1=cycle.feet[second].landing,aim=naturalStepLength(speed,gait);
     const k0=k1-C+((cycle.feet[first].landing-k1)%C+C)%C,scale=aim/(C/2);
     const stub={data,gait,cycle,pace:speed,accelerate:gait.accelerate,decelerate:gait.decelerate,fromStanding:true,
       knots:[k0,k1],footfalls:[0,0],owners:[first,second],nominal:[scale,scale],plain:[0,0]};
     const plan=extend(stub,1,openSteps(distance,aim,C/2,1,0,Infinity,[gait.firstStep,gait.secondStep]),false);
-    return new MiloWalker(plan,{u:plan.u0,clock:-gait.rest,speed,factor:gait.startRate,target:distance,open:true,aim});
+    return new MiloWalker(plan,{u:plan.u0,clock:-gait.rest,speed,factor:gait.startRate,target:distance,open:true,aim,clean});
   }
   // Out of the plain measured cycle at phase u (cycles; its step scale `stride`), to
   // `distance` metres ahead.
-  static resume(u,distance,speed,{stride=1,open=false,data=miloWalkData,gait=MILO_GAIT}={}){
+  static resume(u,distance,speed,{stride=1,open=false,clean=false,data=miloWalkData,gait=MILO_GAIT}={}){
     const cycle=analyse(data),C=cycle.C;
     // the cycle's last landings up to u: the planted foot's, the other foot's before it, and one more
     const at=foot=>{const turns=Math.floor(u-cycle.feet[foot].landed+1e-9);return {foot,u:cycle.feet[foot].landed+turns,g:cycle.feet[foot].landing+turns*C};};
@@ -470,7 +482,7 @@ export class MiloWalker{
     const knots=[planted.g-C,older.g,planted.g,older.g+C];
     const plan=finishPlan({data,gait,cycle,pace:speed,accelerate:gait.accelerate,decelerate:gait.decelerate,fromStanding:false,toStanding:false,
       knots,footfalls:knots.map(g=>stride*(g-C*u)),owners:[planted.foot,older.foot,planted.foot,older.foot],nominal:knots.map(()=>stride),plain:knots.map(()=>1)});
-    const walker=new MiloWalker(plan,{u,speed,target:Infinity,open:true,aim:naturalStepLength(speed,gait)});
+    const walker=new MiloWalker(plan,{u,speed,target:Infinity,open:true,aim:naturalStepLength(speed,gait),clean});
     walker.retarget(distance,{open,force:true});
     return walker;
   }
@@ -498,7 +510,11 @@ export class MiloWalker{
   soonest(){
     const P=this.plan,W=MILO_WALKER,j=this.knot(),F=P.footfalls[j];
     const progress=clamp((this.u-P.lands[j])/(P.lands[j+1]-P.lands[j]),0,1),swing=clamp((progress-W.doubleSupport)/(1-W.doubleSupport),0,1);
-    const old=P.footfalls[j+1]-F,room=this.aim*(1-swing),lo=Math.max(0,old-room);
+    const old=P.footfalls[j+1]-F,room=this.aim*(1-swing);
+    // (it lands no nearer than where it has got to by now, and a little further on at the speed it has: it would
+    // be drawn back over the floor)
+    const under=P.owners[j+1],passed=this.clean&&progress>W.doubleSupport?this.pose.feet[under].world-F+CLEAN_STOP.carry*Math.max(0,this.velocity?.[under]??0):0;
+    const lo=Math.max(0,old-room,Math.min(old,passed));
     // (a step under way is made shorter freely, but hardly longer: reaching further in mid-step
     // pulls the hips forward with a surge, the more so the sooner the foot lands. A foot that
     // was only closing may still step out.)
@@ -564,15 +580,16 @@ export class MiloWalker{
       target=F+steps.reduce((sum,step)=>sum+step.length,0);
     }
     if(!force&&open===this.open&&Math.abs(target-this.target)<.02)return true;
-    this.adopt(extend({...P,pace},j,steps,!open,this.anchor()));this.target=target;this.open=open;
+    this.adopt(extend({...P,pace},j,steps,!open,this.anchor()));this.target=target;this.open=open;this.cut=!open;
     return true;
   }
   // Where the hips are in the plan now: the next plan's warp goes through this point.
-  anchor(){
-    const P=this.plan,p=P.cycle.sample(this.u),setOff=P.fromStanding?smooth((this.u-P.u0)/(P.firstLands-P.u0)):1;
-    const g=P.cycle.ground(p,'Hips',this.u)+P.behind*(1-setOff),at=P.warp(g);
+  anchor(u=this.u){
+    const P=this.plan,p=P.cycle.sample(u),setOff=P.fromStanding?smooth((u-P.u0)/(P.firstLands-P.u0)):1;
+    const g=P.cycle.ground(p,'Hips',u)+P.behind*(1-setOff),at=P.warp(g);
     return {g,y:at.y,slope:at.slope};
   }
+  hipsAt(u){return this.anchor(u).y;}
   // Go on in another plan. The hips go on from where they are (the plan's anchor); what the
   // plan changes for the feet at this moment, and in their speed, is taken up gradually.
   adopt(plan){
@@ -582,7 +599,7 @@ export class MiloWalker{
     const offsets={age:0,aside:shown.aside-now.aside,plain:shown.plain-now.plain};
     for(const foot of ['Left','Right']){
       const a=shown.feet[foot],b=now.feet[foot],speed=before?clamp(before[foot]-(next.feet[foot].world-b.world)/h,-3,3):0;
-      offsets[foot]={world:a.world-b.world,worldSpeed:speed,x:a.x-b.x,lift:a.lift-b.lift,pitch:a.pitch-b.pitch,turnout:a.turnout-b.turnout,stride:a.stride-b.stride};
+      offsets[foot]={world:a.world-b.world,worldSpeed:speed,hold:a.hold-b.hold,x:a.x-b.x,lift:a.lift-b.lift,pitch:a.pitch-b.pitch,turnout:a.turnout-b.turnout,stride:a.stride-b.stride};
     }
     this.offsets=offsets;this.pose=this.compose();
   }
@@ -595,8 +612,8 @@ export class MiloWalker{
     const still=Math.max(P.fromStanding?1-smooth((this.clock+g.rest)/g.rest):0,P.toStanding?smooth(this.ending/g.rest):0);
     const feet={};
     for(const foot of ['Left','Right']){
-      const f=raw.feet[foot],d=o?.[foot],add=key=>f[key]+(d?d[key]*w:0),world=add('world')+(d?d.worldSpeed*o.age*w:0);
-      feet[foot]={x:add('x')+plain*P.cycle.centre,world,z:world-x,lift:clamp(add('lift'),0,1),pitch:clamp(add('pitch'),0,1),
+      const f=raw.feet[foot],d=o?.[foot],add=key=>f[key]+(d?d[key]*w:0),world=add('world')+(d?d.worldSpeed*(this.clean?CLEAN_STOP.slows*(1-Math.exp(-o.age/CLEAN_STOP.slows)):o.age)*w:0);
+      feet[foot]={x:add('x')+plain*P.cycle.centre,world,z:world-x,hold:add('hold'),lift:clamp(add('lift'),0,1),pitch:clamp(add('pitch'),0,1),
         turnout:clamp(add('turnout'),0,1),stride:add('stride'),rest:still,ahead:.30*(1-plain)};
     }
     return {x,u:this.u,walk:this.walk,feet,sample:raw.sample,pace:raw.pace,aside:raw.aside+(o?o.aside*w:0),plain,forward,stride:this.at(P.nominal)};
@@ -627,6 +644,8 @@ export class MiloWalker{
       // (the walk's speed follows its plan's at 1.5 m/s per second)
       this.pace+=clamp(P.pace-this.pace,-1.5*dt,1.5*dt);
       this.rate=this.cruiseRate()*this.factor;
+      // (cut short, the last step may have more way left than time: he takes it slower, feet and all, and does not lunge)
+      if(this.clean&&this.cut){const fast=(this.hipsAt(this.u+this.rate*dt)-this.hipsAt(this.u))/dt,most=CLEAN_STOP.hurry*this.pace;if(fast>most)this.rate*=most/fast;}
       this.u=Math.min(P.u1,this.u+this.rate*dt);this.clock+=dt;
     }
     this.refresh(dt);

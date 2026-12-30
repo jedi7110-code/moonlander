@@ -1,5 +1,5 @@
 import {BufferAttribute,BufferGeometry,Color,Group,Mesh,MeshStandardMaterial,NoColorSpace,Quaternion,SRGBColorSpace,TextureLoader,Vector2,Vector3,MathUtils} from 'three';
-import {fleshLight} from './crew-skin.js';
+import {fleshLight,SHEEN} from './crew-skin.js';
 import {HEAD_AT,necklineGLSL} from './figure-size.js';
 import {createCrewEye} from './crew-eyes.js';
 import {createCrewHair} from './crew-hair.js';
@@ -10,7 +10,7 @@ import {lensOpening,lipDrop,insideMouth,teethDrop} from './crew-mouth.js';
 export const HEAD_SCALE=.055;
 // The scan is a larger man, and lies a little to one side: where a place on it went on the crew's heads
 // (settle in studies/crew-figures/scan.py). The creature's skull is made from the same scan.
-const SETTLED={size:.955,about:[-.11,-.95,.2]};
+const SETTLED={size:.955,about:[-.11,-.95,.2],to:[0,-.95,.2]}; // (Curtis's file says where it lies on him: curtis_head.py)
 const TYPES={u8:Uint8Array,u16:Uint16Array,u32:Uint32Array,i8:Int8Array,i16:Int16Array};
 export function parseCrewHead(buffer){
   const view=new DataView(buffer);if(view.getUint32(0,true)!==0x57455243)throw new Error('Not a crew head');
@@ -65,13 +65,14 @@ function skinMaterial(who,{colour=null,normal=null,orm=null,nape=null}){
       #endif`:''}
       ${nape?NAPE_TATTOO_GLSL:''}
       // The wet rims of the lids
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${who==='milo'?'.36,.21,.165':'.15,.065,.050'}),vWet*.7);
+      // (up to a half: the pink of the lids' edge; beyond it the white of the eye, in the shade of the corners)
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(${who==='milo'?'vec3(.33,.185,.148)':'vec3(.165,.075,.058)'},vec3(.255,.205,.165),smoothstep(.55,.95,vWet)),smoothstep(0.,.5,vWet)*.85);
       // Behind the lips: wet flesh, soon lost in the dark
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.20,.055,.045),vec3(.040,.012,.011),smoothstep(.35,1.,vInside)),smoothstep(0.,.45,vInside));`)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.22,vWet),.95,smoothstep(.3,.9,vInside));');
-    fleshLight(shader,who==='milo'?'vec3(.23,.13,.10)':'vec3(.18,.10,.07)');
+    fleshLight(shader,who==='milo'?'vec3(.23,.13,.10)':'vec3(.18,.10,.07)',{dry:true,pores:'vHeadPosition*55.',sheen:who==='milo'?1:SHEEN});
   };
-  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v10`;
+  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v23`;
   return material;
 }
 
@@ -133,7 +134,8 @@ export function createCrewHead(data,textures={}){
   const state={blink:0,jaw:0,hair:0,beard:0},turn=new Quaternion(),x=new Vector3(1,0,0),y=new Vector3(0,1,0);
   const user=group.userData;
   user.who=who;user.faceForward=forward*HEAD_SCALE;user.mouth=new Vector3(...mouth).multiplyScalar(HEAD_SCALE);
-  user.scanSize=SETTLED.size;user.fromScan=p=>{const [x,y,z]=SETTLED.about;return p.set((p.x-x)*SETTLED.size,y+(p.y-y)*SETTLED.size,z+(p.z-z)*SETTLED.size+forward);};user.face=face;user.eyes=balls;
+  const {size,about,to}=data.scan??SETTLED;
+  user.scanSize=size;user.fromScan=p=>p.set(to[0]+(p.x-about[0])*size,to[1]+(p.y-about[1])*size,to[2]+(p.z-about[2])*size+forward);user.face=face;user.eyes=balls;
   // round: 1 lips drawn together, -1 broad
   user.setMouthMotion=(open,chew,round=0)=>{if(face.morphTargetInfluences.length>2)face.morphTargetInfluences[2]=round;const jaw=state.jaw=Math.min(1,open+chew*.28);face.morphTargetInfluences[1]=jaw;teeth.morphTargetInfluences[0]=jaw;if(beard.morphTargetInfluences?.length>1)beard.morphTargetInfluences[1]=jaw;teeth.visible=jaw>.02;};
   // 0 open, 1 shut; a shut lid stays shut under a blink.

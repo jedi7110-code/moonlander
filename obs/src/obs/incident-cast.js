@@ -2,7 +2,7 @@ import {feedingRig} from './incident-feeding.js';
 import * as THREE from 'three';
 import {createCurtis} from './curtis-model.js?v=print12';
 import {animateMilo} from './characters.js';
-import {MiloPoseBlend} from './milo-pose-blend.js';
+import {MiloPoseBlend,quickness} from './milo-pose-blend.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {posePursuitStairs} from './incident-stairs.js';
@@ -14,11 +14,15 @@ import {updateMiloBandage} from './milo-bandage.js';
 import {CONTROL_AT,DECK_Y,ease,CREATURE,GUARD} from './curtis-incident.js';
 import {loadCreature} from './creature-model.js';
 import {CreatureActor} from './creature-motion.js';
-import {createCurtisChange} from './creature-change.js';
+import {CHANGED_AT,createCurtisChangeSteps} from './creature-change.js';
 import {createMiloToonSteps} from './milo-toon.js';
 import {runPreparationSteps} from './background-preparation.js';
 import {pursuitGait} from './incident-gait.js';
-import {fallShift} from './incident-path.js';
+import {CONCERN,concernAt} from './incident-concern.js';
+import {panicAt} from './incident-panic.js';
+import {giveWorry} from './crew-expression.js';
+import {armPose,contactArm,moveArm} from './arm-ik.js';
+import {fallPlace} from './incident-path.js';
 
 const vec=(...v)=>new THREE.Vector3(...v);
 // The feet stay planted as the knees buckle, then the pelvis and shoulders
@@ -70,7 +74,7 @@ export async function createIncidentCast(view){
   const [root,creature]=await Promise.all([createCurtis(),loadCreature({anisotropy:Math.min(8,view.renderer.capabilities.getMaxAnisotropy())})]);
   const carrier=new THREE.Group(),actor=new CreatureActor(creature);
   carrier.name='Curtis / infection';carrier.add(root,actor.group);
-  const change=createCurtisChange(root,actor);view.closePictures?.add(root.userData.head.userData.closeUp);
+  const change=await runPreparationSteps(createCurtisChangeSteps(root,actor));view.closePictures?.add(root.userData.head.userData.closeUp);
   // The same light and outline as the visitor he takes over from (curtis-view.js).
   const toon=await runPreparationSteps(createMiloToonSteps(root));
   // Keep the same floor anchors through growth and every combat pose.
@@ -114,14 +118,15 @@ export async function createIncidentCast(view){
     carrier.updateMatrixWorld(true);
     // Every action reads the clock the fight already keeps.
     // The cabin is watched from the open side.
-    const toward=Math.sin(carrier.rotation.y)<0?1:-1,shift=down?fallShift(lane):0;
+    const toward=Math.sin(carrier.rotation.y)<0?1:-1,{shift,recoil,narrow,lift}=down?fallPlace(fight.floor,fight.curtisX,fight.side,lane,fight.gap):{shift:0,recoil:0};
+    if(recoil){carrier.position.x+=fight.side*recoil*ease(.04,.46,fight.fall);carrier.updateMatrixWorld(true);}
     const film=t<13.8?.57*ease(12.95,13.8,t):.57+.31*(t-13.8)/.68;
     const acts={
       swipe:fight?(fight.pounce>0?.88-fight.pounce:null):(t>12.95&&film<.88?film:null),
       smash:fight?.smash||null,
       table:fight?.tableStrike?{age:fight.tableStrike,side:fight.tableSide}:null,
       stun:fight?.stun>0&&!down?.92-fight.stun:null,
-      spray:fight?.pushed>0&&!down,feed:fight?.feeding??null,fall:down?fight.fall:null,toward,aside:-toward*shift
+      spray:fight?.pushed>0&&!down,feed:fight?.feeding??null,fall:down?fight.fall:null,toward,aside:-toward*shift,narrow,lift
     };
     const patrol=fight&&fight.life!==0&&fight.age!==undefined;
     const near=fight?(patrol?0:1-ease(2.4,4.2,fight.gap)):ease(11.7,12.6,t);
@@ -130,7 +135,9 @@ export async function createIncidentCast(view){
       .addScaledVector(vec(0,0,1),1.6*Math.sin(t*.23));
     else milo.userData.head.getWorldPosition(milosHead);
     const look=actor.toLocal(milosHead);
-    if(frame.phase<2)change.render(frame,t,{gait,acts,look,menace:near});
+    if(t<CHANGED_AT){
+      change.render(frame,t,{gait,acts,look,menace:near});
+    }
     else{
       change.finish();
       if(fight?.feeding)feed??=feedingRig(milo);
@@ -143,17 +150,43 @@ export async function createIncidentCast(view){
     castShadow.scale.set(.95+2.25*growth,.74+1.38*growth,1);
     view.curtis.root.visible=false;
   }
-  const blend=new MiloPoseBlend(milo);let shownAt=null;
+  const worry=giveWorry(milo.userData.head);
+  // Milo's hand comes up behind Curtis's shoulder and waits there (concernAt): it follows its own way through the air,
+  // not Curtis, who throws himself about in front of it.
+  function handToHisBack(act){
+    milo.updateMatrixWorld(true);
+    const wrist=milo.userData.body.worldToLocal(vec(...act.hand).add(carrier.position));
+    // Fingers forward and a little up, the palm slantwise to the deck: as one lays a hand on a back.
+    const rise=.62,way=vec(.50*Math.cos(rise),Math.sin(rise),.866*Math.cos(rise)),palm=vec(0,-1,0).addScaledVector(way,Math.sin(rise)).normalize();
+    const y=way.clone().negate(),z=palm.negate(),turned=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z),y,z));
+    turned.premultiply(milo.userData.body.getWorldQuaternion(new THREE.Quaternion()).invert());
+    moveArm(left,armPose(left),contactArm(left,wrist,turned,vec(.55,-1,-.5),milo.userData.chest),act.reach);
+    // (an open hand)
+    for(const finger of left.fingers)for(const link of finger.userData.links)link.rotation.x*=1-.5*act.reach;
+  }
+  // Both hands up before him, the palms to what he backs away from, the fingers spread.
+  function handsUp({wrist,hands,push}){
+    const facing=milo.userData.body.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(milo.quaternion);
+    for(const rig of milo.userData.arms){
+      const {side}=rig,at=milo.userData.body.worldToLocal(milo.localToWorld(vec(...wrist(side))));
+      const way=vec(side*.16,1,.16-.30*push).normalize(),palm=vec(-side*.14,0,1).addScaledVector(way,-vec(-side*.14,0,1).dot(way)).normalize();
+      const y=way.clone().negate(),z=palm.clone().negate(),turned=facing.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z),y,z)));
+      moveArm(rig,armPose(rig),contactArm(rig,at,turned,vec(side*.75,-1,-.35),milo.userData.chest),hands);
+      for(const finger of rig.fingers)for(const link of finger.userData.links)link.rotation.x*=1-.75*hands;
+    }
+  }
+  const blend=new MiloPoseBlend(milo);let shownAt=null,walked=0,stepped=false;
   function player(frame,t,fight){
+    const clock=frame.clock+(fight?t-CONTROL_AT:0),act=fight?null:concernAt(clock),panic=fight?null:panicAt(clock);
     const stairs=fight?.stairs,level=fight?.y??DECK_Y;
     const speed=fight?.velocity??0;
     const stepping=fight?Math.abs(speed)>.01:(t>9.5&&t<12.7)||(t>12.85&&t<14.86)||(t>15.68&&t<17.8);
     const distance=frame.walk+(fight?.travel??0);
     const fallen=fight?.life===0;
     const dodge=fight?.dodge??0;
-    const yaw=fight?fight.facing*Math.PI/2+fight.dodgeYaw*(1-fight.aim):frame.yaw;
+    const yaw=fight?fight.facing*Math.PI/2+fight.dodgeYaw*(1-fight.aim):frame.yaw+(act?.turn??0);
     milo.rotation.set(0,fallen?THREE.MathUtils.lerp(yaw,fight.side*Math.PI/2,ease(0,.34,fight.fall)):yaw,0);
-    milo.position.set(fight?.miloX??frame.miloX,level,fight?.miloZ??frame.miloZ);
+    milo.position.set(fight?.miloX??frame.miloX+(act?.x??0),level,fight?.miloZ??frame.miloZ+(act?.z??0));
     if(stairs){
       posePursuitStairs(milo,stairs,t,stepping,view.incident.brain.health);
       const lane=stairs.trip.frame(stairs.at);
@@ -161,12 +194,17 @@ export async function createIncidentCast(view){
       const avoid=(distance>0?-1:1)*Math.min(.30,Math.max(0,.88-Math.abs(distance)))*dodge;
       milo.position.x+=lane.dz*avoid;milo.position.z-=lane.dx*avoid;
     }
-    else animateMilo(milo,{moving:stepping,gait:fight?undefined:pickupGait(t),climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
-      facing:fight?.facing??1,time:t,dt:0,health:view.incident.brain.health});
+    else animateMilo(milo,{moving:stepping||Boolean(act?.gait),gait:fight?undefined:act?.gait??pickupGait(t),climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
+      facing:fight?.facing??1,time:clock,dt:0,health:view.incident.brain.health});
     // Setting off, stopping and turning about are taken up over a moment, as in the cabin (the film may be cut, or
     // shown again from an earlier moment). What his arms do besides comes on top of that.
-    const since=t-(shownAt??t),cut=since<0||since>.25;shownAt=t;if(cut)blend.reset();
-    blend.blend(cut?0:since,{detect:!stairs});
+    // (by the clock of the screen: the film may all but stand still meanwhile)
+    const since=clock-(shownAt??clock),cut=since<0||since>.25;shownAt=clock;if(cut)blend.reset();
+    // He runs at twice the pace of his walk: what counts as a jump goes by how fast he is under way.
+    const net={detect:!stairs,quick:cut||!since?1:quickness((distance-walked)/since)};
+    if(fight&&stepping!==stepped&&!stairs)blend.begin();
+    walked=distance;stepped=stepping;
+    blend.blend(cut?0:since,net);
     const alarm=ease(2.2,3.5,t)*(1-ease(12.5,14.6,t));
     // (thrown back within a few frames, not from one to the next)
     const hurt=ease(.16,.52,fight?.hurt??0)*(1-ease(.54,.61,fight?.hurt??0));
@@ -174,17 +212,38 @@ export async function createIncidentCast(view){
     const settle=ease(.34,.59,fight?.swing??0),hit=drop-settle;
     const cock=lift-drop;
     const brace=ease(15.2,16.54,t);
-    if(!stairs)applyLoungeSpine(milo,.10*alarm+.20*hit-.20*hurt-.09*cock,.04*brace,.16*alarm+.13*dodge);
+    if(!stairs)applyLoungeSpine(milo,.10*alarm+.20*hit-.20*hurt-.09*cock+(act?.17*act.lean-.10*act.start:0)+(panic?.lean??0),.04*brace+(act?.10*act.lean:0),.16*alarm+.13*dodge+(act?.06*act.lean:0));
     updateMiloSpine(milo);
     milo.userData.head.rotation.y=-.16*alarm;
-    left.arm.rotation.x-=alarm*.65+.38*brace;left.elbow.rotation.x-=.56*alarm+.65*brace;
+    if(act){
+      // He looks him in the face, his own a little to one side.
+      // (at where his face is, not after every jerk of it)
+      const {head}=milo.userData,eyes=root.userData.head.getWorldPosition(vec()).lerp(vec(-.04,1.60,.12).add(carrier.position),.75).lerp(change.joint('elbow'),act.arm).sub(head.getWorldPosition(vec())),aside=Math.atan2(eyes.x,eyes.z)-milo.rotation.y;
+      head.rotation.y+=(THREE.MathUtils.clamp(Math.atan2(Math.sin(aside),Math.cos(aside)),-.75,.75)-head.rotation.y)*act.look;
+      head.rotation.z+=.11*act.look*(1-act.start)*(1-act.arm);head.rotation.x+=.30*act.arm-.10*act.start;
+    }
+    if(panic)milo.userData.head.rotation.x+=panic.duck;
+    // He calls to him over his shoulder, if need be: as far as a head turns, and by the open side.
+    if(frame.call&&!stairs&&!fallen){
+      const {head}=milo.userData,back=fight.side*Math.PI/2-yaw;let turn=Math.atan2(Math.sin(back),Math.cos(back));
+      if(Math.abs(turn)>2)turn=-Math.sign(yaw)*Math.abs(turn);
+      head.rotation.y+=(THREE.MathUtils.clamp(turn,-1.1,1.1)-head.rotation.y)*frame.call;
+    }
+    worry(Math.max(act?.worry??0,panic?.fear??0,.8*(frame.call??0)));
+    // Eyes narrowed at him; wide for a moment as he starts.
+    if(act)milo.userData.head.userData.setBlink?.(Math.max(milo.userData.head.userData.growth?.blink??0,.20*act.worry*(1-act.start)*(1-(panic?.fear??0))));
+    // (his arm stays down until he has something to do with it)
+    const guard=alarm*(act?.12+.88*ease(CONCERN.back+.5,CONCERN.back+1.7,clock):1);
+    left.arm.rotation.x-=guard*.65+.38*brace;left.elbow.rotation.x-=.56*guard+.65*brace;
+    if(act?.reach)handToHisBack(act);
+    if(panic?.hands){milo.updateMatrixWorld(true);handsUp(panic);}
     if(frame.grab>0)holdExtinguisher(milo,bottle,{
       t,home,grab:frame.grab,held:frame.held,cock,hit,aim:fight?.aim??0,swing:fight?.swing??Infinity
     });
     if(!frame.held){bottle.position.copy(home);bottle.quaternion.identity();}
     if(fallen)fallMilo(milo,bottle,fight.fall,level,fight.side);
     milo.userData.updateWristTwists?.();
-    blend.elbows.apply(cut?0:since,{detect:!stairs});
+    blend.elbows.apply(cut?0:since,net);
     updateMiloNeck(milo,{attached:true});
     milo.updateMatrixWorld(true);updateMiloBandage(milo);
     bottle.updateMatrixWorld(true);spray(fight);
@@ -199,7 +258,7 @@ export async function createIncidentCast(view){
   await view.uploadTextures(creature.textures);
   carrier.visible=false;view.scene.add(carrier);
   const homeRotation=bottle.quaternion.clone();
-  return {carrier,bottle,actor,
+  return {carrier,bottle,actor,curtis:root,
     // World position of a joint, on whichever body is showing there.
     joint:name=>change.joint(name),
     hideCurtis(){carrier.visible=castShadow.visible=view.curtis.root.visible=false;},

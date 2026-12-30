@@ -24,23 +24,18 @@ def normals(p,t):
     return unit(out)
 
 class Garment:
-    def fall_straight(self,x):
-        """From the knee the cloth falls to the boot in a line. The cloth as it was draped clings to the shin on
-        the way and comes out again over the instep, which makes the leg look bent halfway down. Round the
-        middle of each leg it is let out to the line between its girth under the knee and at the hem."""
-        x=x.copy();top,low=.500,.185;y=self.bind[:,1]
-        for side in(-1,1):
-            own=np.flatnonzero((self.bind[:,0]*side>0)&(y<top+.02));near=lambda h,w=.018:own[abs(y[own]-h)<w]
-            mid=lambda i:(x[i][:,[0,2]].min(0)+x[i][:,[0,2]].max(0))/2
-            c0,c1=mid(near(top)),mid(near(low));t=np.clip((top-y[own])/(top-low),0,1);c=c0+(c1-c0)*t[:,None]
-            d=x[own][:,[0,2]]-c;r=np.linalg.norm(d,axis=1);angle=np.arctan2(d[:,1],d[:,0])
-            def girth(h):
-                i=near(h);e=x[i][:,[0,2]]-mid(i);at,ra=np.arctan2(e[:,1],e[:,0]),np.linalg.norm(e,axis=1)
-                w=np.exp(-((angle[:,None]-at+np.pi)%(2*np.pi)-np.pi)**2/(2*.16**2));return (w*ra).sum(1)/w.sum(1)
-            line=girth(top)*(1-t)+girth(low)*t;out=np.maximum(0,line-r)
-            ease=np.clip((top-y[own])/.06,0,1)*np.clip((y[own]-low+.03)/.05,0,1);ease=ease*ease*(3-2*ease)
-            x[np.ix_(own,[0,2])]+=d/np.maximum(r,1e-6)[:,None]*(out*ease)[:,None]
-        return x
+    def lie_flat(self,turns=34):
+        """Under a pocket the cloth is three layers thick and does not fold: evened out there, or the pocket's edge breaks in every fold it crosses."""
+        x,y,z=self.bind[:,0],self.bind[:,1],self.bind[:,2];ramp=lambda v:(lambda c:c*c*(3-2*c))(np.clip(v,0,1))
+        side=ramp((np.abs(x)-.150)/.030)*ramp((y-.610)/.035)*ramp((.880-y)/.030)*ramp((.115-z)/.03)*ramp((z+.105)/.03)
+        seat=ramp((-z-.03)/.03)*ramp((y-.865)/.03)*ramp((1.045-y)/.02)*ramp((.170-np.abs(x))/.03);here=np.maximum(side,seat)[:,None]
+        for k,p in self.shape.items():
+            q=p.copy()
+            for _ in range(turns):q+=(np.array([q[l].mean(0) if l else q[i] for i,l in enumerate(self.link)])-q)*.5*here
+            # (evening a round leg out draws it in: let it out again)
+            n=normals(q,self.tris);back=((p-q)*n).sum(1)
+            for _ in range(turns):back=back+(np.array([back[l].mean() if l else back[i] for i,l in enumerate(self.link)])-back)*.5
+            self.shape[k]=q+n*(back[:,None]*here)
     def ease_fold(self,most=.018):
         """Sitting, the cloth gathers behind the knee. Just under it that must stay a fold: where it stands off the shin's
         own shape by more than `most`, only a third of the rest is kept, or the leg looks bent below its knee.
@@ -70,7 +65,7 @@ class Garment:
                 own=(self.bind[:,0]*side>0)&(y<.75);held=w[:,[leg,knee,boot]].sum(1)
                 for bone,share in((leg,1-shin),(knee,shin),(boot,0*y)):w[own,bone]=(held*share)[own]
         self.weights=w
-        if name=='trousers':self.shape={k:self.fall_straight(p) for k,p in self.shape.items()};self.ease_fold() # (sitting, the shins stand upright too)
+        if name=='trousers':self.ease_fold();self.lie_flat()
         if name!='trousers':
             for k,p in self.shape.items():
                 q=p.copy()

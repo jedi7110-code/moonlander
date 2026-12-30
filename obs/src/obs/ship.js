@@ -37,6 +37,7 @@ import {displayFrame} from './display-frame.js';
 import {createVanity} from './grooming.js';
 import {createLoungeTitanium,createMachinedMetals} from './machined-metals.js';
 import {createCargoStowage} from './cargo-bay.js';
+import {deliveryLoad,loadCargo} from './cargo.js';
 import {createLoungeCoffee,createTableLeisureProps} from './lounge-table-props.js';
 import {createConsoleMaterials,addConsoleControls} from './console-controls.js';
 import {ConsoleScreens} from './console-screens.js';
@@ -541,7 +542,9 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const cargo=[],catFoodPackage=m.catFoodPackage??createCatFoodMaterial();
   ['food','water','catfood'].forEach((key,i)=>{
     const group=new THREE.Group();group.name='Delivery '+key;group.position.set(positionX(1110)+(i-1)*.70,.675,.32);group.visible=false;animated.add(group);
-    if(key==='water'){
+    const load=key==='catfood'?null:deliveryLoad(key,m);
+    if(load)group.add(load);
+    else if(key==='water'){
       box(group,m.teal,0,.31,0,.53,.61,.40,.04);
       for(const side of [-1,1])box(group,m.metal,side*.22,.31,.211,.025,.5,.02);
       box(group,m.black,0,.63,0,.24,.085,.12,.022);label(group,'H2O',0,.30,.211,.38,.18,{size:60});
@@ -584,6 +587,9 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   const washerDoor=staticRoot.getObjectByName('Washer service door'),washerClothes=staticRoot.getObjectByName('Washer rotating clothes');
   const coffeeMug=staticRoot.getObjectByName('Coffee / TARAIRON mug');
   if(coffeeMug)animated.attach(coffeeMug);
+  const consoleChair=staticRoot.getObjectByName('Console chair 2');
+  // (moving it over writes half turns about the other axes into its angles)
+  if(consoleChair){const {y}=consoleChair.rotation;animated.attach(consoleChair);consoleChair.rotation.set(0,y,0);}
   for(const part of [washerDoor,washerClothes])if(part)animated.attach(part);
   yield;
   if(stairTower){
@@ -631,7 +637,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   staticMesh.userData.viewingWallFixtures={...dressing.userData.viewingWallFixtures,pipes};
   // The character view's window wall continues across the stair tower.
   staticMesh.userData.stairTower=stairTower;staticMesh.userData.rightStairTower=stairTower;staticMesh.userData.readyRoom=stairTower;
-  return {staticMesh,animated,rescueBottle,loungeTable,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,gym,medical,innerDoor,innerSignal,transferDoor,outerSignal,spaceDoor,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
+  return {staticMesh,animated,consoleChair,rescueBottle,loungeTable,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,gym,medical,innerDoor,innerSignal,transferDoor,outerSignal,spaceDoor,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
 }
 
 // Synchronous studies/tests and the paced startup share the exact same builder.
@@ -641,7 +647,7 @@ export function buildShip(sourceMaterials,options){
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
   // Without their files the towers and decks keep their plain shapes: the cabin works either way.
-  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadLadderBay(),loadWashrooms(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadLadderBay(),loadWashrooms(),loadCargo(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

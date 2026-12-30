@@ -27,6 +27,8 @@ test('shared HQ and social callbacks arrive at the relocated console, not the ol
     if(social){brain.want={kind:'social'};brain._summon();}else assert.equal(brain.requestCommand(),true);
     for(let i=0;i<1800&&actor.busy;i++)actor.update(1/60);
     assert.equal(actor.floor,DECK.OPERATIONS);assert.equal(actor.x,getStation('console').x);
+    // (a message is read sitting: he sits down for it first)
+    if(!social)for(let i=0;i<600&&!brain.consoleVisit.atDesk;i++)brain.consoleVisit.update(1/60);
     assert.equal(brain.state,social?'knocking':'reading');
   }
 });

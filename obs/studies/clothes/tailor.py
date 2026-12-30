@@ -125,20 +125,20 @@ def through(*points, n=24):
     return np.concatenate(out)
 
 
-BAND, LENGTH = (.952, .038), .915      # the waistband: once round, and its height; from there to the hem
-
+BAND, LENGTH = (.952, .038), .912      # the waistband: once round, and its height; from there to the hem, which ends above the ankle
 TURNUP = .046                          # the hem is turned up twice: how high the turn-up stands
 
 
 def trousers():
-    """Work trousers, .54 m round at the knee and .49 at the hem: two fronts, two seats and a waistband. x is 0 on the middle seam, the
+    """Work trousers with room in them, as the user's five pictures show them (2026-12-29): .61 m round at the knee, .51 at the
+    hem, the fork 2 cm lower than it need be; turned up above the ankle, so no cloth is left over to lie in folds on the boot; two fronts, two seats and a waistband. x is 0 on the middle seam, the
     wearer's left has x > 0. The seat is cut wider, higher at the back and deeper in the fork."""
     def half(top, rise, fork, inner, outer):
         side = through(*outer)
         inseam = through(fork, *inner)
         return dict(hem=straight(inseam[-1], side[0]), side=side, top=straight(side[-1], top), rise=np.concatenate([straight(top, rise), curve(rise, P(rise[0] * .4, fork[1] * .92), P(fork[0] * .45, fork[1]), fork)[1:]]), inseam=inseam)
-    front = half(P(0, 0), P(0, -.080), P(-.046, -.152), [P(-.030, -.27), P(-.015, -.505), P(-.001, -LENGTH)], [P(.218, -LENGTH), P(.231, -.505), P(.263, -.215), P(.261, -.110), P(.233, 0)])
-    seat = half(P(.040, .040), P(.008, -.085), P(-.120, -.166), [P(-.069, -.275), P(-.025, -.505), P(-.008, -LENGTH)], [P(.263, -LENGTH), P(.269, -.505), P(.310, -.215), P(.311, -.110), P(.294, 0)])
+    front = half(P(0, 0), P(0, -.084), P(-.056, -.172), [P(-.042, -.28), P(-.026, -.505), P(-.005, -LENGTH)], [P(.220, -LENGTH), P(.256, -.505), P(.278, -.225), P(.270, -.115), P(.233, 0)])
+    seat = half(P(.040, .040), P(.008, -.088), P(-.132, -.188), [P(-.084, -.29), P(-.040, -.505), P(-.015, -LENGTH)], [P(.270, -LENGTH), P(.292, -.505), P(.325, -.225), P(.320, -.115), P(.294, 0)])
     other = lambda k: {e: mirror(k[e]) for e in ('hem', 'inseam', 'rise', 'top', 'side')}
     w, h = BAND[0] / 2, BAND[1]
     f = w * size(front['top']) / (size(front['top']) + size(seat['top']))

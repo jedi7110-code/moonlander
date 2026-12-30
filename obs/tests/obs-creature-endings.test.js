@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {Group,MeshStandardMaterial,Vector3} from 'three';
 import {loadActor,surface} from './creature-rig.js';
+import {depths} from './support/creature-depths.js';
 import {createMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {separateCurtis,CUTS} from '../src/obs/incident-cut.js';
 import {feedingFrame,feedingRig,BITES} from '../src/obs/incident-feeding.js';
 import {pursuitGait} from '../src/obs/incident-gait.js';
-import {CabinFight,incidentFrame,CONTROL_AT,DECK_Y,FALL_SECONDS} from '../src/obs/curtis-incident.js';
-import {fallShift} from '../src/obs/incident-path.js';
+import {CabinFight,incidentFrame,CONTROL_AT,DECK_Y,FALL_SECONDS,MAX_HP} from '../src/obs/curtis-incident.js';
+import {FALLEN,WRECK,fallPlace,shoved} from '../src/obs/incident-path.js';
+import {LOUNGE_TABLE,GYM} from '../src/obs/layout.js';
 import {CABIN_AISLE} from '../src/obs/layout.js';
 
 const frame=incidentFrame(CONTROL_AT),gait=()=>pursuitGait(frame,CONTROL_AT);
@@ -64,20 +66,45 @@ test('only the swallowed part of Milo is hidden, and he gets his own materials b
   }
 });
 
-test('wherever he is beaten, he ends up on the deck with his left arm out ahead, clear of the open edge',async()=>{
+test('beaten, he falls together where he stands: elbows by his ribs, hands beside his face, no part of him in another or in the deck',async()=>{
   const actor=await loadActor();
-  let narrowest=9;
-  for(const floor of [0,1,2])for(const side of [-1,1])for(let x=-11.5;x<=11.5;x+=1.15){
-    const f=new CabinFight();Object.assign(f,{floor,side,curtisX:x,miloX:x-side*2.4});
-    const lane=Math.min(2,f.curtisZ),room=CABIN_AISLE.deckFront-lane;
-    if(room>narrowest-.01&&x>-11.5)continue;
-    narrowest=Math.min(room,narrowest);actor.last=1e9;
-    actor.pose(CONTROL_AT+1,{gait:pursuitGait(frame,CONTROL_AT+1,f),acts:{fall:FALL_SECONDS,toward:side,aside:-side*fallShift(lane)}});
-    const points=surface(actor,{step:2}),front=points.reduce((z,p)=>Math.max(z,side*p.x),-9);
-    assert.ok(front<room,'he hangs '+(100*(front-room)).toFixed(0)+' cm over the edge on deck '+floor+' at '+x.toFixed(1));
-    const {R_wrist,L_wrist,head}=actor.creature.P;
-    assert.ok(L_wrist.z>head.z+.6&&L_wrist.y<.15,'the left arm is not out ahead');
-    assert.ok(R_wrist.z<head.z&&R_wrist.y<.2);
+  for(const narrow of [0,.5,1])for(const toward of [-1,1]){
+    actor.last=1e9;for(let t=0;t<=FALL_SECONDS+.05;t+=1/30){
+      actor.pose(CONTROL_AT+t,{gait:pursuitGait(frame,CONTROL_AT+t),acts:{fall:Math.min(FALL_SECONDS,t),toward,narrow}});
+      // on the way down as well
+      if(narrow!==.5&&Math.round(t*30)%4===0){const low=Math.min(...surface(actor,{step:3}).map(p=>p.y));assert.ok(low>-.035,`${(low*100).toFixed(1)} cm in the deck at ${t.toFixed(2)} s`);}
+    }
+    const {deep,points}=depths(actor),{R_wrist,L_wrist,L_elbow,head}=actor.creature.P,xs=points.map(p=>p.x),zs=points.map(p=>p.z);
+    for(const [where,d]of Object.entries(deep))assert.ok(d<.012,`${where} by ${(d*1000).toFixed()} mm (narrow ${narrow}, toward ${toward})`);
+    assert.ok(Math.min(...points.map(p=>p.y))>-.025);
+    for(const wrist of [R_wrist,L_wrist])assert.ok(wrist.z<head.z+.32&&wrist.y<.2,'a hand is flung out ahead');
+    assert.ok(L_elbow.y<.60,'an elbow props him up');
+    // as far as incident-path.js takes him to reach
+    const k=Math.round(narrow*10);assert.ok(Math.max(...xs)<=FALLEN.left[k]+.005&&-Math.min(...xs)<=FALLEN.right[k]+.005,`${Math.max(...xs).toFixed(2)} ${Math.min(...xs).toFixed(2)}`);
+    assert.ok(Math.max(...zs)<=FALLEN.ahead&&-Math.min(...zs)<=FALLEN.behind,`${Math.max(...zs).toFixed(2)} ${Math.min(...zs).toFixed(2)}`);
   }
-  assert.ok(narrowest<.6,'the narrow passages were not tried');
+});
+test('wherever he is beaten he lies clear of the open edge and of all that stands at the back; the lounge table goes down under him',()=>{
+  const world=x=>(x-700)*.022,stands=[[],[[-5.54,-2.83,.49],[5.24,9.57,.30]],[[world(GYM.x)-.66,world(GYM.x)+1.22,.78],[7.885,10.155,.74]]];let tables=0;
+  for(const floor of [1,2])for(const side of [-1,1])for(let x=-11.5;x<=11.5;x+=.115){
+    const f=new CabinFight();Object.assign(f,{floor,side,curtisX:x,miloX:x-side*2.4});
+    const lane=Math.min(2,f.curtisZ),place=fallPlace(floor,x,side,lane),z=lane-place.shift;
+    assert.ok(place.front<=CABIN_AISLE.deckFront&&Math.abs(place.front-place.back-FALLEN.right[Math.round(place.narrow*10)]-FALLEN.left[Math.round(place.narrow*10)])<1e-9);
+    assert.ok(place.back<z&&z<place.front&&Math.abs(place.shift)<.65,`moved by ${place.shift.toFixed(2)} m`);
+    for(const [l,r,front]of stands[floor])if(place.from<r&&place.to>l)assert.ok(place.back>=front,`in what stands on deck ${floor} at ${x.toFixed(1)}`);
+    if(place.onTable){tables++;assert.equal(floor,1);}
+  }
+  assert.ok(tables>10);
+  // Never into Milo: struck from close by he is thrown back.
+  for(const gap of [1.96,2.2,2.46,2.66,4]){const {recoil}=fallPlace(1,0,1,1.52,gap);assert.ok(gap+recoil>=FALLEN.ahead+.28&&recoil<=.75);assert.ok(gap<2.5||recoil<1e-9);}
+  // he falls: the table breaks, once, with its sound
+  const f=new CabinFight(),heard=[];Object.assign(f,{floor:1,side:1,curtisX:LOUNGE_TABLE.x+.3,miloX:LOUNGE_TABLE.x-2.1,hits:MAX_HP.curtis,result:'defeated'});assert.ok(f.down);
+  for(let i=0;i<120;i++)f.update(1/60,{},id=>heard.push(id));assert.deepEqual(heard.filter(id=>id==='table'),['table']);assert.ok(f.tableAge>.5&&f.finished);
+  const free=new CabinFight();Object.assign(free,{floor:1,side:1,curtisX:1,miloX:-1.4,hits:MAX_HP.curtis,result:'defeated'});for(let i=0;i<120;i++)free.update(1/60,{},()=>{});assert.equal(free.tableBrokenAt,Infinity);
+  assert.ok(WRECK.front<LOUNGE_TABLE.z+LOUNGE_TABLE.depth/2);
+});
+test('the wrecked robot goes skidding out from under him, and not into Milo',()=>{
+  const place=fallPlace(1,0,1,1.52);
+  for(let x=-2.6;x<=2.6;x+=.1){const way=shoved(place,x,1.13,.62,-2.4),at=x+way;assert.ok(at+.62<=place.from+1e-9||at-.62>=place.to-1e-9,`still under him from ${x.toFixed(1)}`);assert.ok(!way||Math.abs(at+2.4)>.9);}
+  assert.equal(shoved(place,9,1.13,.62,-2.4),0);assert.equal(shoved(place,0,-1.5,.62,-2.4),0);
 });

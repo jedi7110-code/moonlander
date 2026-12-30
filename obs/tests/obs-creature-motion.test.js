@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
 import {loadActor,surface,SCALE} from './creature-rig.js';
+import {depths} from './support/creature-depths.js';
 import {pursuitGait} from '../src/obs/incident-gait.js';
 import {CabinFight,incidentFrame,CONTROL_AT,FALL_SECONDS,CREATURE,GUARD} from '../src/obs/curtis-incident.js';
 import {feedingFrame,FEED_END} from '../src/obs/incident-feeding.js';
@@ -208,5 +209,14 @@ test('both palms hold the tube on the way up',()=>{
       }
     }
     assert.ok(held.every(n=>n>=20));
+  }
+});
+
+test('in none of his blows, nor shielding his face, does an arm go into him, and no elbow folds up flat',()=>{
+  const angle=s=>{const [a,b,d]=['shoulder','elbow','wrist'].map(n=>c.P[s+'_'+n]);return a.clone().sub(b).angleTo(d.clone().sub(b))*180/Math.PI;};
+  for(const [name,times,acts]of [['smash',[.22,.33,.42],t=>({smash:t})],['swipe',[.2,.45,.62],t=>({swipe:t})],['right on the table',[.32],t=>({table:{age:t,side:1}})],['left on the table',[.32],t=>({table:{age:t,side:-1}})],['shield',[1.2],()=>({spray:true})]]){
+    fresh();let k=0;for(let t=0;k<times.length;t+=1/60){actor.pose(t,{gait:walk(0,t,0),acts:acts(t),look,menace:.6});if(t<times[k])continue;k++;
+      for(const s of ['R','L'])assert.ok(angle(s)>33,`${name}: an elbow at ${angle(s).toFixed()} degrees`);
+      for(const [where,d]of Object.entries(depths(actor,29).deep))assert.ok(d<.015,`${name} at ${t.toFixed(2)} s: ${where} by ${(d*1000).toFixed()} mm`);}
   }
 });

@@ -239,7 +239,7 @@ def hem(p, f, uv, part):
     return p, f, uv, rims
 
 
-def topology():
+def topology(fine=False):
     """The scan with finer triangles on the face, and which points belong to which lid and lip."""
     p, f, uv = load()
     keep = (p[f][:, :, 1] > -2.35).all(1)
@@ -257,9 +257,12 @@ def topology():
         s[q[:, 1] < -.9] = 9
         s[(q[:, 2] > .9) & (q[:, 1] > -.7) & (q[:, 1] < 2.4) & (side(q) < 1.45)] = .11
         s[(side(q) > 1.30) & (q[:, 1] > .55) & (q[:, 1] < 2.05) & (np.abs(q[:, 2] - .1) < .6)] = .10
+        if fine:                                         # a fold a millimetre deep over the eye needs points for it
+            s[ball(q, .61, 1.68, 1.9, (.40, .25, .30))] = .021
+            return np.where(s < .022, s, np.where(ball(q, .61, 1.68, 1.9, (.52, .34, .30)) | ball(q, 0, .43, 2.2, (.56, .26, .35)) | ball(q, .2, 1.0, 2.35, (.36, .26, .4)), .055, s))
         s[ball(q, .61, 1.68, 1.9, (.46, .30, .25)) | ball(q, 0, .43, 2.2, (.56, .26, .35)) | ball(q, .2, 1.0, 2.35, (.36, .26, .4))] = .06
         return s
-    p, f, uv = refine(p, f, uv, size, 3)
+    p, f, uv = refine(p, f, uv, size, 5 if fine else 3)
     part = {k: halves(p, f, SLITS[k], np.array(SLITS[k]).mean(0), (.62, .34, 1.2)) for k in 'RL'}
     p, f, uv, rims = hem(p, f, uv, part)
     part['mouth'] = halves(p, f, SLITS['mouth'], (MID, .44), (.62, .42, 1.2))

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {neckline} from './figure-size.js';
 import {crewBootsReady} from './crew-boots.js';
+import {createBends,creaseColour,creaseHead,creaseNormal,creasePicture,creaseUniforms,loadTrouserCreases,mirrored,poseCreases} from './trouser-creases.js';
 
 // The clothes as shells of their own over the bare body (milo-body.js): a T-shirt
 // tucked into cargo trousers with a belt, and Curtis' open shirt. They were cut and
@@ -9,7 +10,7 @@ import {crewBootsReady} from './crew-boots.js';
 const {clamp,smoothstep}=THREE.MathUtils;
 // part: 0 the cloth, 1 its inside, 2 ribbing, 3 pocket, 4 flap or loop, 5 belt, 6 buckle, 7 the hem turned up twice
 const MASKS={ // the poses, each cut into its two sides: how far the pose is taken, by limb
-  tee:['forward','half','aside','up','upAside','upBack'],jacket:['forward','half','aside'],trousers:['hip','knee']};
+  tee:['level','up','upAside','upBack'],jacket:['level','up','upAside','upBack'],trousers:['hip','knee']};
 let wardrobe=null;
 
 export function parseClothes(buffer){
@@ -47,7 +48,7 @@ export function useMiloClothes(buffer){return wardrobe=buffer&&parseClothes(buff
 export async function loadMiloClothes(url=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/milo/clothes.bin`){
   if(wardrobe)return wardrobe;
   try{
-    const response=await fetch(url);if(!response.ok)throw Object.assign(new Error('The clothes could not be loaded'),{status:response.status});
+    const [response]=await Promise.all([fetch(url),loadTrouserCreases()]);if(!response.ok)throw Object.assign(new Error('The clothes could not be loaded'),{status:response.status});
     return wardrobe=parseClothes(await response.arrayBuffer());
   }catch(error){throw Object.assign(error,{assetName:'clothes.bin'});} // (also a file cut short, or a page in its place)
 }
@@ -77,7 +78,11 @@ const shade=`
   diffuseColor.rgb=cloth;
 `;
 // under: worn below another layer; drawn as if this much (metres, in GLSL) further off, so that it never shows through
-function clothMaterial(name,{color,map,key,body,uniforms={},under=null}){
+// In the armpit of a raised arm the cloth is drawn out to a multiple of its length, and the direction it brought along from the
+// hanging sleeve is far off (it shone white there). Where the two differ by more than a fold can, the surface as it lies counts.
+const FACING=`{vec3 lies=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));if(dot(lies,vViewPosition)<0.)lies=-lies;
+  normal=normalize(mix(lies,normal,smoothstep(.30,.72,dot(normal,lies))));}`;
+function clothMaterial(name,{color,map,key,body,uniforms={},under=null,head='',relief='',drawn=false}){
   const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96,metalness:0,side:THREE.DoubleSide});material.shadowSide=THREE.BackSide;material.name=name;
   material.userData.clothColor=new THREE.Color(color);
   material.clothPrint=uniforms.backPrint?.value??uniforms.print?.value??null; // found here by view.js, which uploads it ahead
@@ -86,7 +91,9 @@ function clothMaterial(name,{color,map,key,body,uniforms={},under=null}){
     shader.vertexShader=clothVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPattern=pattern;vRim=rim;vPart=part;vRegion=region;vCut=cut;vSeam=seam;')
       .replace('#include <project_vertex>',under?`#include <project_vertex>
       {vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-(${under}),1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`:'#include <project_vertex>');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+clothFragment).replace('#include <color_fragment>',`#include <color_fragment>\n{${body}${shade}}`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+clothFragment+head).replace('#include <color_fragment>',`#include <color_fragment>\n{${body}${shade}}`);
+    if(drawn)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n'+FACING);
+    if(relief)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+relief);
   };
   material.customProgramCacheKey=()=>'cabin-clothes-'+key+(under?'-under':'')+'-v3';return material;
 }
@@ -109,8 +116,8 @@ const TEE=`
 const TROUSERS=`
   float weave=threadsOf(vec2(18.,24.));vec3 cloth=clothColor*mix(.90,1.08,smoothstep(.08,.42,weave));
   float shell=isPart(0.),u=abs(vCut.x),front=shell*step(.5,u)*step(u,.95);vec2 at=vec2(u-.6,vCut.y);
-  // wear on the knees; flat-felled seams with their two rows of stitches; the hems
-  cloth*=1.+.05*front*exp(-pow((at.y+.505)/.12,2.));
+  // the light on the folds and the worn knees (trouser-creases.js); flat-felled seams with their two rows of stitches; the hems
+  ${creaseColour}
   float felled=shell*max(seamLine(vSeam,.0010),.5*max(seamLine(vSeam-.0040,.0006),seamLine(vSeam-.0095,.0006)));
   float hem=shell*seamLine(vRim-.0245,.0008)*(1.-smoothstep(.25,.30,vPattern.y));
   // the fly on his left front, and the slanted pockets from the waistband to the side seam
@@ -146,17 +153,20 @@ const JACKET=`
 const q=new THREE.Quaternion(),way=new THREE.Vector3();
 // How far an arm is raised above the shoulder, 0 a little below level and 1 at 140 degrees from hanging, in three shares:
 // raised ahead of him, raised out at his side, and out and back.
-const RAISED={up:'ahead',upAside:'out',upBack:'back'};
+// `level`: an arm held out ahead, most of all level, where the front of the shoulder is pressed together.
+const RAISED={level:'level',up:'ahead',upAside:'out',upBack:'back'};
 export function raisedArm(chest,arm,side){
   way.set(0,-1,0).applyQuaternion(q.copy(chest.quaternion).invert().multiply(arm.quaternion));
   const lift=Math.acos(clamp(-way.y,-1,1))-1.30,up=clamp(lift/1.15,0,1.1),round=Math.atan2(way.x*side,way.z),out=smoothstep(round,.35,1.40),back=smoothstep(round,1.65,2.40);
-  return {ahead:up*(1-out),out:up*(out-back),back:clamp(lift/.70,0,1)*back}; // (turned back, the sleeve is twisted most of the way at once)
+  const bent=lift+1.30;
+  return {level:smoothstep(bent,.35,1.70)*(1-smoothstep(bent,1.80,3.14))*(1-out),ahead:up*(1-out),out:up*(out-back),back:clamp(lift/.70,0,1)*back}; // (turned back, the sleeve is twisted most of the way at once)
 }
 // The arm turns about its own length inside a T-shirt's sleeve. Hung on the arm's bone, the sleeve was wrung like a wet cloth
 // (washing his hair he turns it by up to 180 degrees). So the sleeve has two bones of its own: one points where the arm
 // points and takes over little of its turn, the other, for the top of the shoulder, goes half of the way there.
-// (both turn about the middle of the arm's flesh, which lies 5.5 cm behind the joint)
-const TURN=.4,FLESH={x:.212,y:1.5,z:-.055,joint:.207},DOWN=new THREE.Vector3(0,-1,0),swing=new THREE.Quaternion(),turn=new THREE.Quaternion(),still=new THREE.Quaternion(),flesh=new THREE.Vector3(),middle=new THREE.Vector3();
+// (both turn about the middle of the arm's flesh, which lies 5.5 cm behind the joint; how each point of a shirt hangs on them, and
+// on the end of the collarbone, is worked out from the skin next to it by studies/clothes/lay.mjs)
+const TURN=.4,FLESH={x:.212,y:1.5,z:-.055,joint:.207},DOWN=new THREE.Vector3(0,-1,0),swing=new THREE.Quaternion(),turn=new THREE.Quaternion();
 function sleeveBones(root){
   const {skeleton}=root.userData.bodySkin,{bones,boneInverses}=skeleton,rigs=[];
   for(const rig of root.userData.arms){
@@ -166,21 +176,35 @@ function sleeveBones(root){
   }
   skeleton.init();root.userData.sleeves=rigs;
 }
-function poseSleeves({chest,sleeves}){
-  for(const {rig:{arm,side},pair:[sleeve,cap]}of sleeves){
+// How far the sleeve turns with an arm that is turned about its own length by `angle` (positive: the way it turns when he
+// reaches for the back of his head; his right arm seen in the mirror). Little of it, TURN*sin, as far as PAST. What a raised
+// arm turns beyond that, the sleeve turns with it: his left arm behind his head goes on to 213 degrees, and the flesh turned
+// away under cloth that is shaped for 170 (the hem stood in the arm and off it, 2026-12-29). Only a raised arm: hanging,
+// an arm turned inwards by a little more than a quarter reads as the same angles (lift: how far from hanging, radians).
+// By 270 degrees, where the angle wraps, it is back at TURN*sin.
+const PAST=3.04,EASE=.14,WRAPS=[3.93,4.71],LIFTED=[1.40,1.83];
+// (which rule the sleeve's bones are posed by: written into what studies/clothes/export-raised.mjs gives to raised.py)
+export const SLEEVES=2;
+export function sleeveTurn(angle,lift){
+  const t=angle-2*Math.PI*Math.floor((angle+Math.PI/2)/(2*Math.PI)),little=TURN*Math.sin(t);if(t<=PAST)return little;
+  const beyond=t-PAST,slope=TURN*Math.cos(PAST),along=TURN*Math.sin(PAST)+slope*beyond+(1-slope)*(beyond<EASE?beyond*beyond/(2*EASE):beyond-EASE/2);
+  return little+(along-little)*(1-smoothstep(t,WRAPS[0],WRAPS[1]))*smoothstep(lift,LIFTED[0],LIFTED[1]);
+}
+function poseSleeves({chest,sleeves,shoulders}){
+  shoulders.pose();
+  sleeves.forEach(({rig:{arm,side},pair:[sleeve,cap]},i)=>{
+    // Round the same line as the flesh (milo-shoulder.js), from the middle of the shoulder to the elbow.
+    const {line,half}=shoulders.rigs[i];
     q.copy(chest.quaternion).invert().multiply(arm.quaternion);swing.setFromUnitVectors(DOWN,way.copy(DOWN).applyQuaternion(q));
-    turn.copy(swing).invert().multiply(q);const angle=2*Math.atan2(turn.y,turn.w);
-    swing.multiply(turn.set(0,Math.sin(TURN*Math.sin(angle)/2),0,Math.cos(TURN*Math.sin(angle)/2)));if(swing.w<0)swing.set(-swing.x,-swing.y,-swing.z,-swing.w);
-    sleeve.quaternion.copy(chest.quaternion).multiply(swing);cap.quaternion.copy(chest.quaternion).multiply(q.slerpQuaternions(still,swing,.5));
-    flesh.set(side*(FLESH.x-FLESH.joint),0,FLESH.z).multiply(arm.scale).applyQuaternion(arm.quaternion).add(arm.position);
-    middle.set(side*FLESH.x,FLESH.y,FLESH.z).multiply(chest.scale).applyQuaternion(chest.quaternion).add(chest.position).lerp(flesh,.5);
-    for(const [bone,at]of [[sleeve,flesh],[cap,middle]]){
+    turn.copy(swing).invert().multiply(q);const own=side*sleeveTurn(side*2*Math.atan2(turn.y,turn.w),line.lift);
+    sleeve.quaternion.copy(line.swing).multiply(turn.set(0,Math.sin(own/2),0,Math.cos(own/2)));cap.quaternion.copy(half.bone.quaternion);
+    for(const [bone,at]of [[sleeve,line.from],[cap,half.bone.position]]){
       bone.scale.copy(arm.scale);bone.position.set(side*(FLESH.joint-FLESH.x),0,-FLESH.z).multiply(arm.scale).applyQuaternion(bone.quaternion).add(at);bone.updateMatrixWorld(true);
     }
-  }
+  });
 }
 function poseCloth(mesh,{chest,arms,legs}){
-  const influence=mesh.morphTargetInfluences;
+  const influence=mesh.morphTargetInfluences,{bends}=mesh.userData;
   mesh.userData.share.forEach(({kind,side},i)=>{
     if(kind==='hip'||kind==='knee'){
       const rig=legs.find(l=>l.side===side);
@@ -190,13 +214,9 @@ function poseCloth(mesh,{chest,arms,legs}){
       return;
     }
     const rig=arms.find(a=>a.side===side);
-    if(RAISED[kind]){influence[i]=raisedArm(chest,rig.arm,side)[RAISED[kind]];return;}
-    way.set(0,-1,0).applyQuaternion(q.copy(chest.quaternion).invert().multiply(rig.arm.quaternion));
-    const lift=Math.acos(clamp(-way.y,-1,1)),flat=Math.hypot(way.x,way.z)||1,ahead=Math.max(0,kind==='aside'?way.x*side:way.z)/flat,part=mesh.userData.crosses&&kind!=='aside'&&way.x*side<0?Math.min(1,ahead*1.8):ahead; // (reaching across his chest is reaching forward)
-    influence[i]=Math.min(1,lift/1.5)*part*part;
-    // On the way there the sleeve needs a form of its own, most of all half way; some of it is left at the end (snug.py counts with that).
-    if(kind==='half'){const u=Math.min(1,lift/1.5);influence[i]=(u<.5?4*u*(1-u)*smoothstep(u,0,.25):1-.55*(2*u-1)**2)*part*part;}
+    influence[i]=raisedArm(chest,rig.arm,side)[RAISED[kind]];
   });
+  if(bends)poseCreases(bends,influence);
 }
 // What lies wholly under another layer is left out, so that it can never show through:
 // the skin but for what a sliding sleeve may bare, and under an open shirt the
@@ -256,22 +276,23 @@ function underOpenShirt({pattern,part,region},name){
 export function dressMilo(root,{map,trousers,shirt=0xabaeac,backPrint=null,openShirt=null}){
   const skin=root.userData.bodySkin;if(!wardrobe||!skin)return;
   if(wardrobe.tee?.bones.some(name=>name.endsWith('_sleeve')))sleeveBones(root);
-  const {bones}=skin.skeleton,clothes=root.userData.clothes={};
+  const {bones}=skin.skeleton,clothes=root.userData.clothes={},bends=createBends();
   const materials={
     // (the turned-in hem lies a finger's breadth further off than it is: in the folds of a raised arm it came through the sleeve)
-    tee:()=>clothMaterial('T-shirt',{color:shirt,map,key:openShirt?'tee':'tee-alone',body:'\n#define FOLDS\n'+TEE,under:openShirt?'.022':'.009*step(.5,part)*step(part,1.5)',uniforms:{backPrint:{value:backPrint},backPrintStrength:{value:backPrint?1:0}}}),
-    trousers:()=>clothMaterial('Cargo trousers',{color:trousers,map,key:'trousers',body:TROUSERS,
+    tee:()=>clothMaterial('T-shirt',{drawn:true,color:shirt,map,key:openShirt?'tee':'tee-alone',body:'\n#define FOLDS\n'+TEE,under:openShirt?'.022':'.009*step(.5,part)*step(part,1.5)',uniforms:{backPrint:{value:backPrint},backPrintStrength:{value:backPrint?1:0}}}),
+    trousers:()=>clothMaterial('Cargo trousers',{color:trousers,map,key:'trousers-creased',body:TROUSERS,head:creaseHead,relief:creaseNormal,uniforms:creaseUniforms(bends,openShirt?{rubbed:.8,swap:true}:{rubbed:.55}),
       under:openShirt&&'.022*smoothstep(.80,.90,pattern.y)+.024*(1.-smoothstep(-.05,.0,pattern.z))*smoothstep(.84,.92,pattern.y)'}),
-    jacket:openShirt&&(()=>clothMaterial('Open shirt',{color:0xffffff,map,key:'open-shirt',body:JACKET,under:'.009*step(.5,part)*step(part,1.5)',uniforms:{print:{value:openShirt}}}))};
-  for(const [name,{geometry,joints,bones:names,share}]of Object.entries(wardrobe)){
+    jacket:openShirt&&(()=>clothMaterial('Open shirt',{drawn:true,color:0xffffff,map,key:'open-shirt',body:JACKET,under:'.009*step(.5,part)*step(part,1.5)',uniforms:{print:{value:openShirt}}}))};
+  for(const [name,garment]of Object.entries(wardrobe)){
     if(!materials[name])continue;
+    const {geometry,joints,bones:names,share}=name==='trousers'&&openShirt?wardrobe.trousers.mirrored??=mirrored(garment):garment;
     const own=new THREE.BufferGeometry();Object.assign(own.attributes,geometry.attributes);own.index=geometry.index;own.morphAttributes=geometry.morphAttributes;own.morphTargetsRelative=true;own.boundingBox=geometry.boundingBox;own.boundingSphere=geometry.boundingSphere;
     const place=names.map(n=>bones.findIndex(b=>b.name===n));own.setAttribute('skinIndex',new THREE.BufferAttribute(Uint16Array.from(joints,j=>place[j]),4));
     let index=geometry.index.array;const {pattern}=geometry.attributes;
     if(openShirt&&name!=='jacket')index=without(index,underOpenShirt(geometry.attributes,name));
     own.setIndex([...index]);
     const mesh=new THREE.SkinnedMesh(own,materials[name]());mesh.name={tee:'Worn T-shirt',trousers:'Worn cargo trousers',jacket:'Worn open shirt'}[name];
-    mesh.bind(skin.skeleton,skin.bindMatrix);mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.userData.share=share;mesh.userData.crosses=share.some(({kind})=>kind==='half');mesh.raycast=()=>{};
+    mesh.bind(skin.skeleton,skin.bindMatrix);mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.userData.share=share;if(name==='trousers'){mesh.userData.bends=bends;mesh.material.clothPrint??=creasePicture();}mesh.raycast=()=>{};
     // The folds follow the joints whenever the figure's matrices are brought up to date.
     mesh.updateMatrixWorld=function(force){if(name==='tee'&&root.userData.sleeves){poseSleeves(root.userData);openSleeves(root.userData);}poseCloth(this,root.userData);THREE.SkinnedMesh.prototype.updateMatrixWorld.call(this,force);};
     skin.parent.add(mesh);clothes[name]=mesh;

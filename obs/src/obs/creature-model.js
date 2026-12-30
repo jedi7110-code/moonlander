@@ -2,6 +2,7 @@
 // The model is built by studies/curtis-creature/build.py from his own face scan.
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {parseMatch} from './creature-match.js';
 
 export const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 export const quat=()=>new THREE.Quaternion();
@@ -77,11 +78,13 @@ export const creatureDetail=()=>matchMedia('(pointer: coarse)').matches?'-2k':''
 
 export async function loadCreature({base=publicBase(),detail=creatureDetail(),anisotropy=8}={}){
   const textures=new THREE.TextureLoader();
-  const [gltf,colour,normal,orf]=await Promise.all([new GLTFLoader().loadAsync(base+'creature.glb'),
+  const [gltf,match,colour,normal,orf]=await Promise.all([new GLTFLoader().loadAsync(base+'creature.glb'),
+    // which place of Curtis each point of its skin was
+    fetch(base+'from-curtis.bin').then(async response=>{if(!response.ok)throw Object.assign(new Error('The change could not be loaded'),{assetName:'from-curtis.bin',status:response.status});return parseMatch(await response.arrayBuffer());}),
     ...[`colour${detail}`,`normal${detail}`,'orf-2k'].map(name=>textures.loadAsync(`${base}creature-${name}.webp`))]);
   for(const t of [colour,normal,orf]){t.flipY=false;t.anisotropy=anisotropy;}
   colour.colorSpace=THREE.SRGBColorSpace;
-  return Object.assign(dressCreature(gltf.scene,{colour,normal,orf}),{textures:[colour,normal,orf]});
+  return Object.assign(dressCreature(gltf.scene,{colour,normal,orf}),{textures:[colour,normal,orf],data:{match}});
 }
 
 // Tests build the same figure from the geometry alone, without the images.
@@ -114,7 +117,7 @@ export const LIMBS={
   RF:{upper:'R_shoulder',lower:'R_elbow',end:'R_wrist'},LF:{upper:'L_shoulder',lower:'L_elbow',end:'L_wrist'},
   RH:{upper:'R_hip',lower:'R_knee',end:'R_ankle'},LH:{upper:'L_hip',lower:'L_knee',end:'L_ankle'},
 };
-const FINGERS=['f0','f1','f2','f3'];
+const FINGERS=['f0','f1','f2','f3'],ELBOW={alive:THREE.MathUtils.degToRad(34),limp:THREE.MathUtils.degToRad(20)};
 // How far each finger joint closes in a full fist, from the open sculpt.
 const FIST=[.85,1.70,.95],THUMB=[.25,.45,.50];
 
@@ -237,7 +240,9 @@ export class Creature{
     const {upper,lower,end}=LIMBS[limb],R=this.rest;
     this.place(upper);const S=this.P[upper];
     const a=R[lower].distanceTo(R[upper]),b=R[end].distanceTo(R[lower]),line=goal.clone().sub(S);
-    const d=clamp(line.length(),Math.abs(a-b)+.01,(a+b)*.997);line.normalize();
+    // (an elbow shuts until the forearm lies against the upper arm, and no further; under his own dead weight a little more)
+    const shut=limb[1]==='F'?Math.sqrt(a*a+b*b-2*a*b*Math.cos(this.limp?ELBOW.limp:ELBOW.alive)):Math.abs(a-b)+.01;
+    const d=clamp(line.length(),shut,(a+b)*.997);line.normalize();
     const restLine=R[end].clone().sub(R[upper]).normalize(),bend=R[lower].clone().sub(R[upper]);
     const trunk=this.D[this.parent[upper]];
     bend.addScaledVector(restLine,-bend.dot(restLine)).normalize().applyQuaternion(trunk)

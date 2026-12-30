@@ -125,7 +125,7 @@ export class CharacterCamera {
       camera.position.copy(this.eye);camera.quaternion.copy(this.orientation).multiply(cameraForward);
       if(this.selected==='milo')this.comfort.update(camera,{eye:this.eye,yaw:this.look.yaw,pitch:this.look.pitch,dt,climbing:actor.climbing,recline:this.rest.recline,
         attachedOrientation:brain.bunkVisit||this.rest.medical?this.orientation:null,
-        standing:actor.busy||(!brain.grooming&&!brain.bunkVisit&&brain.state!=='performing'&&!brain.loungeEntry&&!brain.loungeStow&&!brain.loungeExit&&!brain.reclineExit)});
+        standing:actor.busy||(!brain.grooming&&!brain.bunkVisit&&brain.state!=='performing'&&!brain.loungeEntry&&!brain.loungeStow&&!brain.loungeExit&&!brain.consoleVisit&&!brain.reclineExit)});
     }else if(this.angle!=='front'||this.transition){
       let yaw,pitch,fov;camera.near=.1;
       if(this.angle==='front'){

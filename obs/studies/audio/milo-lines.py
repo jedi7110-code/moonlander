@@ -2,6 +2,9 @@
 
   PYTHONPATH=<onnxruntime> python3.11 studies/audio/milo-lines.py <folder with kokoro-v1.0.onnx, voices-v1.0.bin> <out>
 
+Since 2026-12-28 the cabin has the lines the user made in Google AI Studio instead (gemini-lines.py), in English only.
+This one stays for the way they were made before, and for reference-en.*; run, it would put the old voice back.
+
 Files: github.com/thewh1teagle/kokoro-onnx, release model-files-v1.1. Phonemes are written by hand, so that no
 reading of kanji or English spelling can go wrong. The model also tells how long every sound lasts: from that Milo's
 mouth is moved. Writes <out>/lines.wav, puts it behind the cries in incident-voices.mp3 and the times into

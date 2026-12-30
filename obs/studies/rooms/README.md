@@ -28,6 +28,10 @@
 
 - 真ん中の椅子は、マイロが配送を注文するときに座る。以前は椅子の中心から23 cm横に座り、座面に約10 cm沈んでいた。注文に行く場所（`layout.js` の `CONSOLE_SEAT`）を椅子の中心に合わせ、座面の高さを体の高さにした。椅子は彼が座る向きに回してある。
 - 左の椅子には上着、右の椅子にはヘッドセットが掛かっている。
+- 真ん中の椅子の座面は回る（2026-12-28、ユーザーの指摘「座る時に足が椅子に貫通する、座面を回転させてから座る立つで」）。土台 `seatBase` は動かさない。
+  - マイロが通路で背を向ける間に座面が通路側へ回り、小さく4歩下がって腰を下ろし、座ったまま机へ回る。立つときは逆。流れは `src/obs/console-visit.js`、姿勢は `src/obs/console-pose.js`。途中でやめても、来た道を戻る。
+  - 立つ位置は椅子の中心から33 cm。座った姿勢の足の位置と同じなので、足は床で滑らない。座る高さや足の位置を変えたら `CONSOLE_SEATING.stand` も合わせる。
+  - LEVEL 1 の通路は3脚の後ろへふくらむ（`cabin-walkway.js` の `CONSOLE_PASSAGE`）。以前は椅子の真上を通っていた。ここはロボの通り道と重なるので、マイロが通る間と座る・立つ間はロボが外で待つ。座って机を向いている間は通れる。
 - 自転車のサドル・ペダル・握りの位置は `gym-pose.js` が決める。脚が車輪をまたぐので、サドルと前の柱の間には何も置かない。
 - 以前はペダルが車輪の覆いに食い込み、マットに足が沈んでいた。車輪を薄くし、マットを5 mmにした。
 
@@ -86,7 +90,7 @@
 B=/Applications/Blender.app/Contents/MacOS/Blender; W=作業用フォルダー
 $B -b --factory-startup --python studies/rooms/build/build.py -- $W --check          # --from=seats を足すと、そのファイルの分だけ検査
 $B -b --factory-startup --python studies/rooms/build/build.py -- $W --shade
-node --test tests/obs-furniture.test.js tests/obs-room-plates.test.js tests/obs-console-screens.test.js tests/obs-gym.test.js tests/obs-gym-transfer.test.js
+node --test tests/obs-furniture.test.js tests/obs-console-visit.test.js tests/obs-room-plates.test.js tests/obs-console-screens.test.js tests/obs-gym.test.js tests/obs-gym-transfer.test.js
 ```
 
 気をつけること：

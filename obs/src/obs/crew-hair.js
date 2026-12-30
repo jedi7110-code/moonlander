@@ -1,9 +1,9 @@
-import {MODELLING} from './crew-skin.js';
+import {MODELLING,SKIN_GRAIN} from './crew-skin.js';
 import {BufferAttribute,BufferGeometry,Color,DoubleSide,MathUtils,Mesh,MeshStandardMaterial,Vector2,Vector3} from 'three';
 
 // Ribbons of strands from studies/crew-figures/hair.py. Each carries two shapes, fresh from the
 // clippers and fifteen days on; `grow` sets how far it has got between them.
-const TONE={milo:{root:0x211810,strand:0x54412e,tip:0xbd9f74},curtis:{root:0x050403,strand:0x120d0a,tip:0x2a201a}};
+const TONE={milo:{root:0x17100b,strand:0x35261b,tip:0x684e39},curtis:{root:0x050403,strand:0x120d0a,tip:0x2a201a}};
 function hairMaterial(who,sheet,{tiles,cut=.32}){
   const tone=TONE[who],curly=tiles===4,material=new MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:0,envMapIntensity:.3,side:DoubleSide,alphaMap:sheet??null,alphaTest:cut,alphaToCoverage:true});
   const colours=Object.fromEntries(Object.entries(tone).map(([k,v])=>[k,{value:new Color(v)}]));
@@ -37,15 +37,15 @@ function hairMaterial(who,sheet,{tiles,cut=.32}){
       // The shading normal is the head's own, softened lock by lock: it has no back.
       .replace('#include <normal_fragment_begin>','vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;float faceDirection=1.;')
       .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-      reflectedLight.directSpecular*=.18;reflectedLight.indirectSpecular*=.35;
+      reflectedLight.directSpecular*=${curly?'.07':'.18'};reflectedLight.indirectSpecular*=.35;
       // The band of light that runs across combed hair.
       vec3 T=normalize(vStrand);
       #if NUM_DIR_LIGHTS>0
       { vec3 H=normalize(directionalLights[0].direction+geometryViewDir);float along=dot(T,H),sheen=pow(max(0.,sqrt(max(0.,1.-along*along))),46.);
-        reflectedLight.directSpecular+=directionalLights[0].color*sheen*smoothstep(-.2,.5,dot(normal,directionalLights[0].direction))*(.012+.10*tone)*(.4+.9*drawn.r); }
+        reflectedLight.directSpecular+=directionalLights[0].color*sheen*smoothstep(-.2,.5,dot(normal,directionalLights[0].direction))*(.012+.10*tone)*(.4+.9*drawn.r)${curly?'*.22':''}; }
       #endif${MODELLING(.6)}`);
   };
-  material.customProgramCacheKey=()=>`crew-hair-${who}-${tiles}-${sheet?1:0}-v7`;
+  material.customProgramCacheKey=()=>`crew-hair-${who}-${tiles}-${sheet?1:0}-v10`;
   return material;
 }
 const {smoothstep,lerp}=MathUtils;
@@ -95,7 +95,7 @@ export function ribbonGeometry({path,grown,facing,normal,width,shade,tile,jaw},{
   g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
 // Seen small, a third of the locks fill the same outline. They lie in the file in random order.
-const at=new Vector3(),FULL=230,LEAST=.34;
+const at=new Vector3(),FULL=250,LEAST=.27;
 function thinByDistance(mesh){
   const whole=mesh.geometry.index.count;
   mesh.onBeforeRender=(renderer,scene,camera)=>{
@@ -117,9 +117,22 @@ export function createCrewHair(who,parts,sheets){
     // It ends along the hairline itself, not along the triangles there.
     material.onBeforeCompile=shader=>{
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float edge;varying float vEdge;').replace('#include <begin_vertex>','#include <begin_vertex>\nvEdge=edge;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vEdge;').replace('#include <color_fragment>','#include <color_fragment>\nif(vEdge<.12)discard;');
+      // Seen between the curls it is more of them, deeper in: tufts and their gaps, not a smooth cap.
+      shader.uniforms.hairStrand={value:new Color(TONE[who].strand)};
+      shader.vertexShader=shader.vertexShader.replace('varying float vEdge;','varying float vEdge;varying vec3 vTuft;').replace('vEdge=edge;','vEdge=edge;vTuft=position;');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+        varying float vEdge;varying vec3 vTuft;uniform vec3 hairStrand;uniform mat3 normalMatrix;${SKIN_GRAIN}
+        float tufts(vec3 p){p+=.55*vec3(skinNoise(p*1.7),skinNoise(p*1.7+9.),skinNoise(p*1.7+21.));float a=1.-abs(2.*skinNoise(p)-1.),b=1.-abs(2.*skinNoise(p*2.3+5.)-1.);return a*a*.65+b*b*.35;}`)
+        .replace('#include <color_fragment>',`#include <color_fragment>
+        // (far off, where a tuft is smaller than a pixel, all of this evens out: or it would sparkle)
+        float tuftPixel=max(length(dFdx(vTuft)),length(dFdy(vTuft))),tuftShows=1.-smoothstep(.012,.035,tuftPixel),tuft=mix(.55,tufts(vTuft*17.),tuftShows);if(vEdge<.12+.22*(1.-tuft))discard;
+        diffuseColor.rgb=mix(diffuseColor.rgb*.45,hairStrand*1.25,smoothstep(.25,.95,tuft));`)
+        .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        if(tuftShows>.01){ const vec2 e=vec2(.012,0.);vec3 g=vec3(tufts((vTuft+e.xyy)*17.),tufts((vTuft+e.yxy)*17.),tufts((vTuft+e.yyx)*17.))-tuft;
+          vec3 gv=normalMatrix*g/e.x*.030*tuftShows;gv-=normal*dot(gv,normal);gv/=max(1.,length(gv)/.9);normal=normalize(normal-gv); }`)
+        .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directSpecular*=.12;reflectedLight.indirectSpecular*=.25;');
     };
-    material.customProgramCacheKey=()=>'crew-hair-mass-v1';out.core=add('Crew hair mass',g,material);
+    material.customProgramCacheKey=()=>'crew-hair-mass-v3';out.core=add('Crew hair mass',g,material);
   }
   out.hair=add('Crew hair',ribbonGeometry(parts.hair,{tiles,taper:curly?1:.5,clipped:who==='milo'}),hairMaterial(who,curly?sheets.curly:sheets.straight,{tiles,cut:curly?.42:.36}));
   out.beard=add('Crew beard',ribbonGeometry(parts.beard,{tiles:8,taper:.5,clipped:who==='milo'}),hairMaterial(who,sheets.straight,{tiles:8,cut:.34}));

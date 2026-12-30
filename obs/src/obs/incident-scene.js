@@ -1,17 +1,17 @@
-import {lines} from './incident-lines.js';
+import {lines,voiceOf} from './incident-lines.js';
 import * as THREE from 'three';
 import {createIncidentCast} from './incident-cast.js';
-import {CabinFight,CONTROL_AT,DECK_Y,incidentFrame,ease,MAX_HP,VOICE_CHANGE_AT} from './curtis-incident.js';
+import {CabinFight,CONTROL_AT,DECK_Y,incidentFrame,ease,MAX_HP,screenTime,VOICE_CHANGE_AT} from './curtis-incident.js';
 import {incidentAudio} from './incident-audio.js';
 import {IncidentEnding,resumeCabin} from './incident-ending.js';
 import {disposalScene,followPatrol,endingCamera} from './incident-disposal.js';
 import {LUCY_REFUGE} from './curtis-cat-encounter.js';
 import {FLOORS} from './layout.js';
-import {speakLine} from './crew-speech.js';
-import {MILO_VOICE} from './milo-voice.js';
+import {shoutAt,speakLine} from './crew-speech.js';
+import {BattleCalls} from './incident-battle.js';
 import './incident.css';
 
-const v=(x,y,z)=>new THREE.Vector3(x,y,z);
+const v=(x,y,z)=>new THREE.Vector3(x,y,z),CRY=screenTime(VOICE_CHANGE_AT);
 function cameraCut(view,cast,frame,t,fight){
   const point=object=>object.getWorldPosition(new THREE.Vector3());
   const fixed=(x,y,z)=>v(x,DECK_Y+y,z);
@@ -43,8 +43,23 @@ function cameraCut(view,cast,frame,t,fight){
   switch(frame.shot){
     case 'gather':return shot(fixed(3.56,.97,1.42),v(-.65,.42,4.2),2.75,2.96);
     case 'pain':return shot(fixed(4.02,1.42,1.81),v(-.99,.24,2.16),1.48-.17*ease(1.32,3.32,t),1.14);
-    case 'concern':return shot(point(view.milo.userData.head).add(v(.16,-.12,.02)),v(1.25,.04,1.54),1.04,1.08);
-    case 'cat':return shot(point(view.cat).add(v(-.12,.27,0)),v(-1.12,.21,2.13),1.13,1.65);
+    case 'answer':case 'cat':{
+      // One take from one place, above them by the open side: close on Curtis, slowly closer as he screams, then down to
+      // Lucy at his feet as she cries out, and after her as she bolts. Only the head of the camera turns, a little behind
+      // her. It never shakes: he does.
+      const s=frame.clock,near=ease(6.42,11.2,s),down=ease(10.95,11.85,s);
+      const eye=fixed(2.3,1.85,3.6),him=fixed(3.99,1.46,1.79).sub(eye);
+      const her=point(view.cat).add(v(.10*(view.incident.cat.curtisEncounter?.speed??0),.15,-.2)).sub(eye);
+      const far=THREE.MathUtils.lerp(him.length(),her.length(),down),way=him.normalize().lerp(her.normalize(),down).setLength(far);
+      const lens=(his,hers)=>2*far*Math.tan(THREE.MathUtils.lerp(his,hers,down)*Math.PI/360);
+      return shot(eye.clone().add(way),way.clone().negate(),lens(22-4*near,27),lens(19-3.2*near,22));
+    }
+    case 'concern':{
+      // Both of them, from the open side: Milo comes in from the left, Curtis bent over his arm. It closes in on them
+      // as the hand goes out to his back.
+      const near=ease(4.3,6.3,frame.clock),eye=fixed(3.86,1.52,3.75),aim=fixed(3.45+.24*near,1.43+.06*near,1.10);
+      return shot(aim,eye.sub(aim),1.22-.34*near,1.56-.42*near);
+    }
     case 'arm':return shot(cast.joint('elbow').lerp(cast.joint('hand'),.34),v(-1.12,.32,1.57),1.18,1.04);
     case 'spread':{
       const rise=ease(9.4,11.72,t);
@@ -57,12 +72,12 @@ function cameraCut(view,cast,frame,t,fight){
   }
 }
 export async function createIncidentScene({view,incident,audio,words,study=false,setPause,isPaused}){
-  const sound=incidentAudio(audio),cast=await createIncidentCast(view);
+  const sound=incidentAudio(audio),calls=new BattleCalls(),cast=await createIncidentCast(view);
   const layout=document.getElementById('observation'),layer=document.createElement('div');
   layer.className='incident';layer.hidden=true;
   layer.innerHTML=`
     <div class="incident-fade" hidden style="position:absolute;inset:0;background:black"></div>
-    <div class="incident-sub" role="status" aria-live="polite"><b></b><span></span></div>
+    <div class="incident-sub" role="status" aria-live="polite"><span></span></div>
     <div class="incident-hud" hidden>
       <div class="incident-vitals">
         <div class="incident-life milo"><b>MILO</b><span></span><div role="meter"></div></div>
@@ -129,13 +144,14 @@ export async function createIncidentScene({view,incident,audio,words,study=false
     if(!study)return;
     incident.fight=new CabinFight(incident.guard);resetInput();view.canvas.focus({preventScroll:true});
   };
-  // Milo's voice and mouth go with the words on the screen, in the language they are shown in.
-  const loud={lucy:1,stop:1,curtis:.7,dead:.65,sorry:.65};
+  // Voice and mouth go with the words on the screen. They speak English; the words are in the visitor's language.
+  const loud={arm:1,swelling:1,wait:1,stop:1,curtis:.7,dead:.65,sorry:.65};
   function speak(line,t){
-    const said=line&&MILO_VOICE[line[5]]?.[words('ja','en')],since=said?t-line[0]-(line[6]??0):0;
-    sound.syncSpeech(said??null,since);
-    speakLine(view.milo,said?.mouth??null,since,loud[line?.[5]]);
+    const said=voiceOf(line),since=said?t-line[0]-(line[6]??0):0;
+    sound.syncSpeech(said,since);
+    for(const [who,root]of [['MILO',view.milo],['CURTIS',cast.curtis]])speakLine(root,line?.[2]===who?said?.mouth??null:null,since,loud[line?.[5]]);
   }
+  const lineAt=t=>lines.find(([from,to])=>t>=from&&t<to);
   function display(t,fight,film){
     const playing=Boolean(fight)&&!ending;
     const mode=playing?'play':'film';
@@ -143,10 +159,10 @@ export async function createIncidentScene({view,incident,audio,words,study=false
     const label=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
     fade.hidden=!film?.black;
     if(!fade.hidden)fade.style.opacity=film.black;
-    const line=ending?film?.line:lines.find(([from,to])=>t>=from&&t<to);
-    sub.hidden=!line;speak(line,ending?film?.at:t);
+    const call=playing?calls.now(fight):null,line=ending?film?.line:call??lineAt(t);
+    sub.hidden=!line;speak(call&&calls.cut?null:line,ending?film?.at:call?fight.time:t);
     if(line){
-      label(sub.firstElementChild,line[2]);label(sub.lastElementChild,words(line[3],line[4]));
+      label(sub.firstElementChild,words(line[3],line[4]));
     }
     pause.hidden=!isPaused();label(pause,words('一時停止','PAUSED'));
     hud.hidden=!playing;end.hidden=!study||!fight?.finished;
@@ -192,7 +208,9 @@ export async function createIncidentScene({view,incident,audio,words,study=false
     },
     step(dt){
       const f=incident.fight,previous=f?.stride,route=f?.curtisStairs;
-      incident.tick(dt,input,sound.play);input.attack=false;
+      const line=calls.cut?null:calls.now(f);
+      incident.tick(dt,input,(kind,options)=>{sound.play(kind,options);calls.hear(kind,incident.fight);});input.attack=false;
+      if(line&&(calls.cut||calls.now(incident.fight)!==line)&&incident.fight.time<line[1])sound.hush();
       if(f&&!ending)sound.syncPursuit(f,previous,route);
       if(!study&&f?.finished){
         if(!ending){
@@ -208,7 +226,7 @@ export async function createIncidentScene({view,incident,audio,words,study=false
         }
       }
       sound.syncSpray(incident.fight?.jet);
-      if(!incident.fight)sound.syncChange(incident.time-VOICE_CHANGE_AT);
+      if(!incident.fight)sound.syncChange(screenTime(incident.time)-CRY); // (what is heard runs on by the clock of the screen)
     },
     render(){
       if(layer.hidden){
@@ -223,11 +241,15 @@ export async function createIncidentScene({view,incident,audio,words,study=false
         followPatrol(view,cast,fight,patrol);
       }else if(ending)film=disposal.render(frame,fight,ending.age);
       else{
+        // (his body starts into a scream a moment before it is heard, and comes out of it a moment after)
+        const line=fight?null:lines.find(l=>l[2]==='CURTIS'&&voiceOf(l)&&frame.clock>l[0]-.15&&frame.clock<l[1]+.25);
+        frame.shout=line?shoutAt(voiceOf(line).mouth,frame.clock-line[0]):0;
+        const call=calls.now(fight);frame.call=call&&!calls.cut?ease(call[0]-.02,call[0]+.28,fight.time)*(1-ease(call[1]-.35,call[1],fight.time)):0;
         cast.render(frame,t,fight);
         cameraCut(view,cast,frame,t,fight);
       }
-      display(time,fight,film);
+      display(fight?Infinity:frame.clock,fight,film);
     },
-    dispose(){speakLine(view.milo,null);listeners.abort();sound.stop();layer.remove();delete layout.dataset.incident;}
+    dispose(){speakLine(view.milo,null);speakLine(cast.curtis,null);listeners.abort();sound.stop();layer.remove();delete layout.dataset.incident;}
   };
 }

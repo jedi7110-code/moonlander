@@ -39,10 +39,15 @@ export function mouthAt(keys,t){
 }
 
 const tracks=new Map();
+const trackOf=mouth=>{if(!tracks.has(mouth))tracks.set(mouth,speechTrack(mouth));return tracks.get(mouth);};
+// How hard he is shouting around this moment, 0 to 1: the mouth, without its single sounds. For the body behind it.
+export function shoutAt(mouth,t){
+  const keys=trackOf(mouth);let sum=0;for(let k=-6;k<=3;k++)sum+=mouthAt(keys,t+k*.035).open;
+  return Math.min(1,sum/10*1.6);
+}
 // mouth: the sounds of what he is saying, t seconds into it; null: he is silent. loud: how wide he opens it.
 export function speakLine(root,mouth,t=0,loud=.8){
   const user=root?.userData.head?.userData;if(!user?.setMouthMotion)return;
-  if(mouth&&!tracks.has(mouth))tracks.set(mouth,speechTrack(mouth));
-  const {open,round}=mouth?mouthAt(tracks.get(mouth),t):{open:0,round:0};
+  const {open,round}=mouth?mouthAt(trackOf(mouth),t):{open:0,round:0};
   user.setMouthMotion(open*loud,0,round);
 }

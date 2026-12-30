@@ -479,6 +479,7 @@ export class ObservationView {
     animateGym(this.ship.gym,brain.gymVisit?.pedalTime??brain.gymPedalTime??0);
     animateBunk(this.ship.bunk,brain.bunkVisit?.pose);
     if(brain.plants)animatePlants(this.ship.plants,brain.plants,time);
+    if(this.ship.consoleChair&&brain.consoleChair)this.ship.consoleChair.rotation.set(0,brain.consoleChair.yaw,0);
     const walkway=actorWalkway(actor);
     this.milo.position.set(positionX(actor.x),positionY(actor.y),walkway.z);
     const stairTrip=actor.onStairs;
@@ -500,13 +501,17 @@ export class ObservationView {
     if(action==='gym')this.milo.position.z=brain.gymVisit?.pose.depth??BIKE.depth;
     if(brain.gymVisit)brain.gymVisit.startYaw??=this.milo.rotation.y;
     if(brain.bunkVisit)brain.bunkVisit.startYaw??=this.milo.rotation.y;
+    if(brain.consoleVisit){
+      brain.consoleVisit.startYaw??=this.milo.rotation.y;
+      const {x,z}=brain.consoleVisit.pose;this.milo.position.x=x;this.milo.position.z=z;
+    }
     if(action==='lounge'&&!actor.busy){
       if(brain.loungeEntry)brain.loungeEntry.startYaw??=this.milo.rotation.y;
       const pose=loungeWorldPose(brain);
       this.milo.position.x=pose.x;this.milo.position.z=pose.z;
     }
-    const miloPose={stationStep:step,gait:actor.planned?actor.walkPose:undefined,moving:actor.busy&&!actor.climbing,waiting:actor.waitingForVisitor||actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForStairs||Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:positionX(actor.walkDistance)-positionX(0),action,time,shipHour:brain.hour,dt:paused?0:dt,actionTime:step?step.time:actionTime,actionDuration:step?step.duration:brain.curDurSec,callingTime:brain.state==='knocking'?brain.knockT:null,health:brain.health,bathroom,diningDocks:this.ship.diningDocks[action],conversation:brain.isSeatedInLounge()&&brain.leisure==='conversation'?brain.loungeCompanion:null,leisure:brain.loungeStow?.leisure??brain.loungeExit?.leisure??(brain.state==='performing'||brain.loungeEntry?brain.leisure:null),catReady:catRoutine.mode==='play',loungeDocks:this.ship.loungeProps,loungeStow:brain.loungeStow,loungeExit:brain.loungeExit,gymVisit:brain.gymVisit,loungeEntry:brain.loungeEntry,reclineExit:brain.reclineExit,bunkVisit:brain.bunkVisit,smokingVisit:brain.smokingVisit,hatchRepair:brain.hatchRepair,
-      standing:!action&&!step&&!stairTrip&&!this.cabinClimb&&!bathroom&&!['loungeStow','loungeExit','loungeEntry','gymVisit','reclineExit','bunkVisit','smokingVisit','hatchRepair'].some(visit=>brain[visit])};
+    const miloPose={stationStep:step,gait:actor.planned?actor.walkPose:undefined,moving:actor.busy&&!actor.climbing,waiting:actor.waitingForVisitor||actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForStairs||Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:positionX(actor.walkDistance)-positionX(0),action,time,shipHour:brain.hour,dt:paused?0:dt,actionTime:step?step.time:actionTime,actionDuration:step?step.duration:brain.curDurSec,callingTime:brain.state==='knocking'?brain.knockT:null,health:brain.health,bathroom,diningDocks:this.ship.diningDocks[action],conversation:brain.isSeatedInLounge()&&brain.leisure==='conversation'?brain.loungeCompanion:null,leisure:brain.loungeStow?.leisure??brain.loungeExit?.leisure??(brain.state==='performing'||brain.loungeEntry?brain.leisure:null),catReady:catRoutine.mode==='play',loungeDocks:this.ship.loungeProps,loungeStow:brain.loungeStow,loungeExit:brain.loungeExit,gymVisit:brain.gymVisit,loungeEntry:brain.loungeEntry,reclineExit:brain.reclineExit,bunkVisit:brain.bunkVisit,consoleVisit:brain.consoleVisit,smokingVisit:brain.smokingVisit,hatchRepair:brain.hatchRepair,
+      standing:!action&&!step&&!stairTrip&&!this.cabinClimb&&!bathroom&&!['loungeStow','loungeExit','loungeEntry','gymVisit','reclineExit','bunkVisit','smokingVisit','consoleVisit','hatchRepair'].some(visit=>brain[visit])};
     if(this.incident?.gathering&&this.incident.walking&&!actor.busy){
       miloPose.gait=this.incident.retreatGait;
       miloPose.walkYaw=Math.PI/2;

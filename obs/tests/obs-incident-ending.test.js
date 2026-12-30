@@ -50,7 +50,7 @@ test('Curtis lifts Milo before the first bite and draws him in head first in fou
 test('Curtis always uses the recorded reel, even when playback is unavailable',()=>{
   const calls=[];
   const sound=incidentAudio({audible:true,loadDeferred(){},play:(id,options)=>{calls.push({id,...options});}});
-  for(const kind of ['pain','change','snarl','flinch','fall','growl'])sound.play(kind);
+  for(const kind of ['lunge','change','snarl','flinch','fall','growl'])sound.play(kind);
   assert.equal(calls.length,6);
   assert.ok(calls.every(c=>c.id==='incidentVoices'));
   assert.equal(calls.at(-1).offset,7.85);

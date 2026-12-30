@@ -44,7 +44,7 @@ def animated(name,verts,tris,frames,thickness=.004):
     c=ob.modifiers.new('solid','COLLISION');s=ob.collision;s.thickness_outer=thickness;s.thickness_inner=.03;s.cloth_friction=12;s.use_culling=True;s.use_normal=False
     return ob
 HOLD_ON=float(os.environ.get('SLEEVE_HOLD','.8'))
-def cloth(ob,pins,*,ease,mass=.22,bend=.6,stretch=18,friction=8,distance=.003,own=True,start=None,stiff=None,quality=7):
+def cloth(ob,pins,*,ease,mass=.22,bend=.6,stretch=18,friction=8,distance=.003,own=True,start=None,stiff=None,stiffest=14,quality=7):
     if start is not None:
         # it is sewn to one shape and put on in another
         ob.shape_key_add(name='sewn');on=ob.shape_key_add(name='put on');on.data.foreach_set('co',start.astype(np.float32).ravel());on.value=1
@@ -53,10 +53,10 @@ def cloth(ob,pins,*,ease,mass=.22,bend=.6,stretch=18,friction=8,distance=.003,ow
     m=ob.modifiers.new('cloth','CLOTH');s=m.settings;s.quality=quality;s.mass=mass;s.air_damping=1.6
     s.tension_stiffness=s.compression_stiffness=stretch;s.shear_stiffness=stretch*.35;s.bending_stiffness=bend
     if stiff:
-        # the turned-up hem holds its line
+        # 1 where the cloth is stiffest: a turned-up hem holds its line
         g=ob.vertex_groups.new(name='stiff')
         for i,w in stiff.items():g.add([int(i)],float(min(1,max(0,w))),'REPLACE')
-        s.vertex_group_bending='stiff';s.bending_stiffness_max=14
+        s.vertex_group_bending='stiff';s.bending_stiffness_max=stiffest
     s.tension_damping=s.compression_damping=8;s.shear_damping=8;s.bending_damping=.6
     s.rest_shape_key=ob.data.shape_keys.key_blocks['sewn'] if start is not None else None;s.vertex_group_mass='pin';s.pin_stiffness=1;s.shrink_min=-ease
     c=m.collision_settings;c.use_collision=True;c.collision_quality=3;c.distance_min=distance;c.friction=friction
@@ -208,7 +208,7 @@ class Sewn:
     def dress(self,name,frames,keep,obstacle,pins,places,**kind):
         """Let it move with him through the frames. places: a body pose -> where the pinned points are then."""
         setup();me=bpy.data.meshes.new(name);me.from_pydata(self.true.tolist(),[],self.tris.tolist());ob=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(ob)
-        animated('body',obstacle[0][0],obstacle[1],obstacle[0]).collision.cloth_friction=2 # (cotton slides on skin)
+        animated('body',obstacle[0][0],obstacle[1],obstacle[0]).collision.cloth_friction=kind.pop('skin',2) # (cotton slides on skin)
         memo={}
         for m in frames:
             if id(m) not in memo:memo[id(m)]=places(m)
@@ -284,10 +284,53 @@ def step_in(cut):
         c=np.stack([np.full(len(x),.1015),height,(heel+toe)/2],1);wider=(height<.215)&(np.linalg.norm(boot-c,axis=1)>np.linalg.norm(leg-c,axis=1));leg[wider]=boot[wider]
         # round the hips: fronts meet in the middle in front, seats behind
         F=fo;B_=bo-np.clip(bi,0,None);beta=np.pi*F/(F+B_);turn=x/F*beta if not behind else np.pi-(x-np.clip(bi,0,None))/B_*(np.pi-beta);hips=np.stack([.205*np.sin(turn),height,-.006+.152*np.cos(turn)],1)
-        m=smooth_(y,-.165,-.070)[:,None];q=leg*(1-m)+hips*m;p[k]=q*[s,1,1]
+        m=smooth_(y,-.187,-.085)[:,None];q=leg*(1-m)+hips*m;p[k]=q*[s,1,1]
     return p
+# The folds the trousers have kept from being worn (the user, 2026-12-30: the slack hangs at even distances, it wants chance in it). Left to itself the simulated cloth
+# lies in soft waves of one breadth from hip to hem, the same on both legs. Real ones are flat, with a few folds of any length and slant, and no leg like the other. So the
+# cloth remembers these, and is stiff enough not to wave in between: piece, from here to there on the pattern (out from the middle seam, down from the waistband),
+# breadth, height, how far it bows. Steep on one side, gentle on the other. All are low, and all lie above the knee, where fork and seat draw the cloth. From there down it
+# hangs smooth, all round (KNEE, below): on a straight leg the cloth's own weight draws it flat, and nothing holds a fold up, neither at the knee ("standing upright there are
+# no creases at the knee", the user, the same day, of folds that stood out there) nor above a hem that ends over the ankle. What the knee gathers, it gathers bent: that is
+# in the shape of him sitting.
+FOLDS=[
+    ('frontL',.01,-.19,.16,-.31,.016,.0095,.012),('frontL',.03,-.27,.10,-.36,.012,.0047,0),('frontR',.02,-.215,.13,-.375,.0176,.0076,.012),
+    ('seatL',.0,-.265,.18,-.225,.017,.009,.010),('seatL',.03,-.345,.16,-.375,.015,.004,.006),('seatR',.05,-.345,.24,-.215,.018,.009,-.012)]
+KNEE=(-.37,-.43)               # from the first height on the pattern to the second the cloth goes over into smooth
+def remembered(one):
+    cut=one.cut;high=np.zeros(len(cut.flat))
+    for piece,u0,y0,u1,y1,wide,deep,bow in FOLDS:
+        k=cut.of(piece);p=np.stack([np.abs(cut.flat[k,0])*np.sign(cut.flat[k,0]*(1 if piece.endswith('L') else -1)),cut.flat[k,1]],1);a,b=np.array([u0,y0]),np.array([u1,y1]);d=b-a;long=np.hypot(*d);d/=long;t=((p-a)@d)/long;off=(p-a)@np.array([-d[1],d[0]])-bow*4*t*(1-t)
+        # (its breadth and height go up and down along it, and it runs out at both ends)
+        w=wide*(.75+.5*t);end=smooth_(t,-.12,.30)*smooth_(t,1.15,.62);q=off/w;high[k]+=deep*end*np.where(q>0,np.exp(-(q/.75)**2),np.exp(-(q/1.7)**2)-.35*np.exp(-((q+2.6)/1.1)**2))
+    return np.bincount(one.to,high)/one.count
+def calmed(one,x,keep,turns=12,back=.6):
+    """The cloth without its small ripples (under about 5 cm from one to the next: they come as far apart as the points are): the folds themselves and all larger shape stay.
+    (back: how far each turn lets out again what it drew in. With .6 it takes few turns, but many of them blow the leg up; .52 can go on for long.)"""
+    a=np.r_[one.pairs[:,0],one.pairs[:,1]];b=np.r_[one.pairs[:,1],one.pairs[:,0]];n=len(x);deg=np.bincount(a,minlength=n)[:,None];q=x.copy()
+    for _ in range(turns):
+        for step in (.5,-back):q=q+(np.stack([np.bincount(a,q[b,k],n) for k in range(3)],1)/deg-q)*step
+    # (in and out only: moved along itself, the cloth would draw its seams into waves)
+    m=vertex_normals(q,one.tris);return x+m*(((q-x)*m).sum(1)*(1-keep))[:,None]
+def lying(x,here,body,air):
+    """The cloth let down on the skin under it: what stands off by more than `air` comes four fifths of the rest nearer."""
+    tree=BVHTree.FromPolygons(body[0][0].tolist(),body[1].tolist());x=x.copy();far=[]
+    for i in np.flatnonzero(here>0):
+        at,m,_,d=tree.find_nearest(Vector(x[i]));out=(Vector(x[i])-at).dot(m);far.append((d if out>0 else 0,here[i]))
+        if out>0 and d>air:x[i]+=(np.array(at)-x[i])*(.8*(d-air)/d*here[i])
+    far=np.array(far);print('  on the lap the cloth stood off %.1f mm, at most %.1f'%(np.average(far[:,0],weights=far[:,1])*1000,far[far[:,1]>.9,0].max()*1000));return x
+def bent(l,r):
+    """His left leg as far down as in one frame of sitting down, his right as far as in another."""
+    key=(l,r)
+    if key not in bent.made:
+        m=POSES['sit'][l].copy() if l>=0 else REST.copy();other=POSES['sit'][r] if r>=0 else REST
+        for i,b in enumerate(data['bones']):
+            if ' R_' in b:m[i]=other[i]
+        bent.made[key]=m
+    return bent.made[key]
+bent.made={}
 def trousers():
-    cut=tailor.Cut(*tailor.trousers(),.0165);one=Sewn(cut)
+    cut=tailor.Cut(*tailor.trousers(),.015);one=Sewn(cut)
     # (his arms hang beside the hips: they are no part of what the trousers lie on)
     def legs(frames):q,t=body_frames(frames,True);return q,t[~(np.r_[ARM,np.zeros(len(q[0])-N)][t].max(1)>.3)]
     skin,faces=legs([REST]);skin=skin[0];tree=BVHTree.FromPolygons(skin.tolist(),faces.tolist());start=step_in(cut)
@@ -301,11 +344,33 @@ def trousers():
     own=lambda s:one.mean(np.array([[float(cut.names[j].endswith(s) or cut.names[j]=='band')] for j in cut.piece]))[:,0]>0
     middle=BARE[TRIS].mean(1)[:,0];trunk=ARM[TRIS].mean(1)<.3;band=one.mean(cut.of('band')[:,None].astype(float))[:,0]>0
     one.on_skin([(own('L')&~band,trunk&(middle>-.012)),(own('R')&~band,trunk&(middle<.012)),(band,trunk)],skin[:N],REST)
-    frames=timeline([(REST,45)]+[(m,2) for m in POSES['sit']]+[(POSES['sit'][-1],35)]);foot=np.bincount(one.to,cut.flat[:,1])/one.count+tailor.LENGTH
+    foot=np.bincount(one.to,cut.flat[:,1])/one.count+tailor.LENGTH
     # When he sits, the band is drawn down a little behind.
     lean={id(m):(j+1)/len(POSES['sit']) for j,m in enumerate(POSES['sit'])};fixed=np.array(list(held));down=.024*smooth_(-one.x[fixed][:,2],0,.09)
     def places(m):q=one.x.copy();q[fixed,1]-=down*lean.get(id(m),0);return q
-    one.dress('trousers',frames,{45:'rest',len(frames):'sit'},legs(frames),{i:1. for i in held},places,ease=0.,mass=.30,bend=3.,stretch=22,friction=2,quality=11,stiff={i:1. for i in np.flatnonzero(foot<tailor.TURNUP)})
+    # He puts them on, bends the right knee and then the left, each as far as it likes, and stands: the cloth settles otherwise on either leg. The hems hang free, turned up
+    # above the ankle: nothing holds the leg up in folds. Then he sits.
+    steps=[];now=(-1,-1)
+    for l,r,n,stay in ((-1,24,20,4),(-1,5,14,0),(17,2,15,5),(-1,-1,16,0)):
+        for k in range(1,n+1):u=k/n;u=u*u*(3-2*u);steps.append((bent(round(now[0]+(l-now[0])*u),round(now[1]+(r-now[1])*u)),1))
+        now=(l,r);steps.append((bent(l,r),stay))
+    frames=timeline([(REST,26)]+steps+[(REST,46)]);stood=len(frames);frames+=timeline([(m,2) for m in POSES['sit']]+[(POSES['sit'][-1],35)])
+    rng=np.random.default_rng(11);chance=lambda n,lo,hi:sum(np.sin(one.x@(lambda v:v/np.linalg.norm(v))(rng.normal(0,1,3))*2*np.pi/rng.uniform(lo,hi)+rng.uniform(0,6.3)) for _ in range(n))
+    kept=remembered(one);kept[list(held)]=0
+    for name in ('x','true'):p=getattr(one,name);setattr(one,name,p+vertex_normals(p,one.tris)*kept[:,None])
+    # Washed and worn, the cloth is not equally stiff all over. Along the seams it lies fourfold.
+    hard=smooth_(chance(6,.13,.34)/1.7,-.6,.9);seam=np.zeros(len(one.x));seam[one.edge(*[(n,k) for n in ('frontL','frontR') for k in ('side','inseam')])]=.8;stiff=np.maximum(hard,seam);hem=foot<tailor.TURNUP;stiff[hem]=np.maximum(stiff[hem],.35)
+    one.dress('trousers',frames,{stood:'rest',len(frames):'sit'},legs(frames),{i:1. for i in held},places,ease=0.,mass=.30,bend=28,stretch=22,friction=14,skin=16,quality=11,stiff=dict(enumerate(stiff)),stiffest=85)
+    # (hem, waistband and fork keep their own shape; the folds most of theirs, and where the cloth is soft some of the small ripples stay)
+    p=one.shapes['rest'];rise=p[one.edge(*[(n,'rise') for n in ('frontL','frontR','seatL','seatR')])];near=np.array([np.linalg.norm(rise-q,axis=1).min() for q in p])
+    keep=np.maximum.reduce([smooth_(-foot,-tailor.TURNUP-.035,-tailor.TURNUP-.010),1-smooth_(near,.02,.07),smooth_(foot,tailor.LENGTH-.05,tailor.LENGTH-.02),.9*smooth_(np.abs(kept),.0015,.004),.45*(1-hard)])
+    front=one.mean(np.array([[float(cut.names[k].startswith('front'))] for k in cut.piece]))[:,0];y=foot-tailor.LENGTH;leg=smooth_(y,KNEE[0],KNEE[1])*smooth_(foot,tailor.TURNUP+.012,tailor.TURNUP+.045)
+    one.shapes['rest']=calmed(one,calmed(one,p,keep*(1-leg)),1-leg,45,.52)
+    # Sitting, the cloth lies on his thighs, where his hands rest, and the folds of standing are gone there. (Stiff as it is, it stood off in a bridge from knee to hip.)
+    lap=smooth_(front,.3,.9)*smooth_(y,-.50,-.42)*smooth_(y,-.08,-.15)
+    # (and the hem, four layers thick, does not fold: where it did, the leg came out through its own turn-up)
+    low=smooth_(foot,tailor.TURNUP+.060,tailor.TURNUP+.020);one.shapes['sit']=calmed(one,one.shapes['sit'],1-low,30,.52)
+    one.shapes['sit']=lying(calmed(one,one.shapes['sit'],1-lap,20),lap,legs([POSES['sit'][-1]]),.006)
     one.save('trousers',np.zeros(len(one.x)))
 for g in ('trousers','tee','jacket'):
     if g in only:globals()[g]()

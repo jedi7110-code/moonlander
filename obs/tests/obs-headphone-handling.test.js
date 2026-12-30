@@ -70,7 +70,7 @@ test('real finger pads and opposing thumbs touch the earcups without burying the
 test('the worn cushions cover the scanned ears and remain attached as the head moves',()=>{
   const actors=setup(),head=actors.milo.userData.head,phones=actors.furniture.userData.loungeProps.phones;
   const source=head.userData.face.geometry.attributes.headRestPosition,ears=[];
-  for(let i=0;i<source.count;i++)if(Math.abs(source.getX(i))>1.52&&source.getY(i)>.5&&source.getY(i)<1.95)ears.push(new Vector3().fromBufferAttribute(source,i).multiplyScalar(.055));
+  for(let i=0;i<source.count;i++)if(Math.abs(source.getX(i))>1.36&&source.getY(i)>.2&&source.getY(i)<2.2)ears.push(new Vector3().fromBufferAttribute(source,i).multiplyScalar(.055));
   assert.ok(ears.length>100);
   for(const time of [12.25,13.4,14.53]){
     applyLoungeStudy(actors,'music',time);

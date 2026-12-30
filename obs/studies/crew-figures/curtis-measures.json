@@ -1,0 +1,241 @@
+{
+ "head breadth, greatest": {
+  "value": 156.85,
+  "mean": 153.0,
+  "sd": 6.1
+ },
+ "head length g-op": {
+  "value": 199.51,
+  "mean": 199.1,
+  "sd": 7.1
+ },
+ "head height v-n": {
+  "value": 113.05
+ },
+ "head and face height v-gn": {
+  "value": 239.0
+ },
+ "forehead breadth ft-ft": {
+  "value": 112.23,
+  "mean": 106.3,
+  "sd": 5.8
+ },
+ "forehead height tr-n": {
+  "value": 83.33
+ },
+ "face breadth zy-zy": {
+  "value": 138.06
+ },
+ "bizygomatic breadth, greatest": {
+  "value": 148.83,
+  "mean": 144.4,
+  "sd": 6.6
+ },
+ "jaw breadth go-go": {
+  "value": 111.9
+ },
+ "bigonial breadth, greatest": {
+  "value": 127.67,
+  "mean": 121.3,
+  "sd": 11.4
+ },
+ "bitragion breadth t-t": {
+  "value": 153.24
+ },
+ "face height n-gn": {
+  "value": 125.97
+ },
+ "face length sellion-menton": {
+  "value": 126.81,
+  "mean": 124.7,
+  "sd": 7.1
+ },
+ "upper face height n-sto": {
+  "value": 78.23
+ },
+ "lower face height sn-gn": {
+  "value": 72.81
+ },
+ "subnasale-menton": {
+  "value": 77.3
+ },
+ "jaw height sto-gn": {
+  "value": 48.53
+ },
+ "chin height sl-gn": {
+  "value": 25.18
+ },
+ "ear before the root of the nose t-n": {
+  "value": 126.39
+ },
+ "ear before the base of the nose t-sn": {
+  "value": 138.32
+ },
+ "ear before the chin t-gn": {
+  "value": 163.42
+ },
+ "between the inner corners en-en": {
+  "value": 34.91
+ },
+ "between the outer corners ex-ex": {
+  "value": 96.68
+ },
+ "eye fissure length en-ex": {
+  "value": 31.47
+ },
+ "eye fissure height ps-pi": {
+  "value": 8.7
+ },
+ "upper lid over the pupil (MRD1)": {
+  "value": 3.61
+ },
+ "lower lid under the pupil (MRD2)": {
+  "value": 5.08
+ },
+ "slant of the eye fissure, degrees": {
+  "value": 1.44
+ },
+ "outer corner of the eye over the inner": {
+  "value": 0.78
+ },
+ "between the pupils": {
+  "value": 66.73,
+  "mean": 67.9,
+  "sd": 3.7
+ },
+ "eyeball diameter": {
+  "value": 25.62
+ },
+ "iris diameter": {
+  "value": 11.98
+ },
+ "pupil to outer corner, from the front": {
+  "value": 14.98
+ },
+ "pupil to inner corner, from the front": {
+  "value": 15.91
+ },
+ "lids off the ball at most, between the corners": {
+  "value": 0.18
+ },
+ "front of the eye before the outer rim of the socket": {
+  "value": 16.53
+ },
+ "front of the eye behind the root of the nose": {
+  "value": 10.85
+ },
+ "front of the eye behind the brow, glabella": {
+  "value": 14.45
+ },
+ "outer corner behind the front of the eye": {
+  "value": 11.31
+ },
+ "brow over the pupil, its middle": {
+  "value": 18.15
+ },
+ "nose height n-sn": {
+  "value": 55.35
+ },
+ "nose length sellion-subnasale": {
+  "value": 52.96,
+  "mean": 50.1,
+  "sd": 4.1
+ },
+ "bridge of the nose n-prn": {
+  "value": 48.05
+ },
+ "nose breadth al-al": {
+  "value": 42.95,
+  "mean": 43.0,
+  "sd": 3.8
+ },
+ "root of the nose, breadth": {
+  "value": 24.56
+ },
+ "tip of the nose sn-prn": {
+  "value": 18.39
+ },
+ "nostril across, each": {
+  "value": 11.49
+ },
+ "mouth breadth ch-ch": {
+  "value": 54.06,
+  "mean": 54.3,
+  "sd": 3.7
+ },
+ "upper lip sn-sto": {
+  "value": 24.3
+ },
+ "skin of the upper lip sn-ls": {
+  "value": 13.63
+ },
+ "red of the upper lip ls-sto": {
+  "value": 11.57
+ },
+ "red of the lower lip sto-li": {
+  "value": 12.91
+ },
+ "lower lip sto-sl": {
+  "value": 23.48
+ },
+ "ear length sa-sba": {
+  "value": 66.94
+ },
+ "ear breadth pra-pa": {
+  "value": 33.44
+ },
+ "ear-eye plane rises to the front, degrees": {
+  "value": 3.19
+ },
+ "before the plumb line through subnasale: glabella": {
+  "value": -8.83
+ },
+ "before the plumb line through subnasale: lower rim of the socket": {
+  "value": -21.44
+ },
+ "before the plumb line through subnasale: cheekbone": {
+  "value": -28.28
+ },
+ "before the plumb line through subnasale: base of the wing of the nose": {
+  "value": -16.28
+ },
+ "before the plumb line through subnasale: tip of the nose": {
+  "value": 12.9
+ },
+ "before the plumb line through subnasale: upper lip": {
+  "value": 5.84
+ },
+ "before the plumb line through subnasale: lower lip": {
+  "value": 2.13
+ },
+ "before the plumb line through subnasale: fold over the chin": {
+  "value": -5.56
+ },
+ "before the plumb line through subnasale: chin": {
+  "value": -4.61
+ },
+ "forehead leans back, degrees": {
+  "value": 22.84
+ },
+ "angle brow-root-tip of the nose, degrees": {
+  "value": 133.93
+ },
+ "angle columella-upper lip, degrees": {
+  "value": 88.23
+ },
+ "angle lip-fold-chin, degrees": {
+  "value": 139.04
+ },
+ "convexity glabella-subnasale-chin, degrees": {
+  "value": 11.88
+ },
+ "jaw angle: before the ear, angle, chin, degrees": {
+  "value": 108.27
+ },
+ "lower edge of the jaw against the ear-eye plane, degrees": {
+  "value": 25.81
+ },
+ "jaw angle under the pupils": {
+  "value": 84.09
+ }
+}

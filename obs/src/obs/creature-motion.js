@@ -43,9 +43,9 @@ const SWIPE_BODY=[
   [0,0,0,0,0,0,0,0],[.18,-.06,-.08,-.05,-.16,-.06,0,-.04],[.33,-.16,-.16,-.10,-.38,-.14,.05,-.08],
   [.45,-.06,.12,.02,-.10,-.04,.03,.06],[.57,.05,.18,.10,.34,.12,-.03,.13],[.67,.07,.10,.10,.38,.12,-.05,.09],[.88,0,0,0,0,0,0,0]
 ];
-// Both fists behind the head, then down through the robot. Contact at .54 s.
+// Both fists over the head (not behind it: there his own hump is), then down through the robot. Contact at .54 s.
 const SMASH_HAND=[
-  [0,.10,-1.12,.34,0],[.16,.12,-.40,.84,-1.0],[.30,-.12,.10,.20,-2.6],[.36,-.14,.10,.12,-2.7],[.46,-.24,.32,.84,-1.3],
+  [0,.10,-1.12,.34,0],[.16,.12,-.40,.84,-1.0],[.30,.01,.04,.38,-2.6],[.36,-.01,.04,.42,-2.7],[.46,-.24,.32,.84,-1.3],
   [.54,-.22,-.16,1.14,-.45],[.60,-.20,-.50,1.02,-.15],[.72,-.10,-.90,.78,.1],[.84,0,-1.02,.60,.1],[1.03,.10,-1.10,.36,0]
 ];
 const SMASH_BODY=[
@@ -72,6 +72,25 @@ const FALL=[
   [.46,-.52,.12,.24,.10,.06,.05,.06,-.05,-.12,.24,.05],[.60,-.71,.18,.38,.12,.05,.06,.07,.10,-.20,.55,.06],[.67,-.67,.19,.36,.11,.04,.06,.06,.20,-.20,.75,.05],
   [.80,-.71,.20,.40,.12,.05,.06,.07,.52,-.26,1.10,.10],[.88,-.71,.20,.40,.12,.05,.06,.07,.44,-.28,1.14,.08],[1.0,-.71,.20,.40,.12,.05,.06,.07,.52,-.26,1.18,.12],[1.32,-.71,.20,.40,.12,.05,.06,.07,.52,-.26,1.18,.12]
 ];
+
+// Where his hands and feet come to rest as he lies: wrist (his face turned to his right, to his left), how the hand is
+// turned, which way the elbow or the knee goes. Sought by measuring how deep one part of him lies in another.
+export const LYING={
+  RF:{at:[[-.70,.130,.60],[-.63,.135,.74]],yaw:-.07,open:SPLAY,pole:[.75,.84,-2.8]},
+  LF:{at:[[.62,.085,.88],[.62,.085,.88]],yaw:-.06,open:[.25,.45,.35],pole:[.05,.10,-2.4]},
+  RH:{at:[.45,-.81],pole:[.49,.46]},LH:{at:[.44,-.77],pole:[1.56,.25]}
+};
+
+// And in a passage hardly broader than his trunk (incident-path.js): elbows and knees drawn in before and behind it.
+export const LYING_NARROW={
+  RF:{at:[[-.61,.130,.97],[-.61,.130,.97]],yaw:.10,open:SPLAY,pole:[.90,1.10,-1.7]},
+  LF:{at:[[.42,.098,1.07],[.42,.098,1.07]],yaw:-.25,open:[.25,.45,.35],pole:[-.60,1.50,-1.4]},
+  RH:{at:[.33,-.96],pole:[-.07,.30]},LH:{at:[.21,-1.05],pole:[.08,-.15]}
+};
+const drawnIn=(limb,narrow)=>{
+  const a=LYING[limb],b=LYING_NARROW[limb],mix=(x,y)=>Array.isArray(x)?x.map((v,i)=>mix(v,y[i])):lerp(x,y,narrow);
+  return Object.fromEntries(Object.keys(a).map(k=>[k,mix(a[k],b[k])]));
+};
 
 // What a wrist and a sole do through one step: planted until .60, then in the air.
 const fistRoll=({step,moving=0})=>{
@@ -126,7 +145,7 @@ export class CreatureActor{
     if(acts.stun!=null)this.stun(p,acts.stun);
     if(this.shield>.002)this.cover(p,this.shield,t);
     if(acts.feed)this.feed(p,acts.feed);
-    if(acts.fall!=null)this.fall(p,acts.fall,acts.toward,acts.aside);
+    if(acts.fall!=null)this.fall(p,acts.fall,acts.toward,acts.aside,acts.narrow,acts.lift);
     this.solve(p,t,look,acts,adjust);
     return p;
   }
@@ -254,25 +273,27 @@ export class CreatureActor{
 
   // He goes down within his own width, since the aisle is little wider, and
   // rolls `aside` metres to his left where the open edge is closer than that.
-  fall(p,age,toward=-1,aside=0){
+  fall(p,age,toward=-1,aside=0,narrow=0,lift={}){
     const [y,z,pp,pr,bp,by,br,np,hp,turn,roll]=track(FALL,age),limp=ease(.30,1.0,age),over=aside/SCALE*ease(.10,.78,age);
     p.root.y=lerp(p.root.y,0,limp)+y;p.root.z=lerp(p.root.z,0,limp)+z;p.root.x=lerp(p.root.x,0,limp)+over;
     for(const part of [p.pelvis,p.back,p.neck,p.head])part.forEach((x,i)=>{part[i]=x*(1-limp);});
-    add(p.pelvis,pp,0,pr);add(p.back,bp,by,br);add(p.neck,np,.40*turn*toward,0);add(p.head,hp,.60*turn*toward,-roll*toward);
-    // The elbows fold .15 to .25 s after the knees. The right fist stays where
-    // it stood and the elbow folds along his ribs; the left arm slides out ahead.
-    const give=ease(.14,.62,age),out=ease(.34,.86,age),lay=(limb,w,x,y,z,yaw,open)=>{
-      const flat=ease(.30,.66,age),hop=.13*Math.sin(Math.PI*clamp(w,0,1));
-      this.free(p.hands[limb],w,v(x+over,y+hop,z),turnTo(-1.0*flat,yaw,0),FIST.map((a,i)=>lerp(a,open[i],ease(.42,.74,age))),.12);
+    add(p.pelvis,pp,0,pr);add(p.back,bp,by,br);// (where there is no room beside him his face goes straight down)
+    const aim=turn*(1-.75*narrow),lie=Object.fromEntries(Object.keys(LYING).map(limb=>[limb,narrow?drawnIn(limb,narrow):LYING[limb]]));
+    add(p.neck,np,.40*aim*toward,0);add(p.head,hp,.60*aim*toward,-roll*toward);
+    // The elbows fold .15 to .25 s after the knees. Both arms give way where they stood: the elbows along his ribs, the
+    // hands beside his face, nothing flung out ahead (the user, 2026-12-30), and no part of him in another (LYING).
+    const give=ease(.14,.62,age),out=ease(.34,.86,age),lay=(limb,w,from,{at,yaw,open})=>{
+      // (the fingers open while the wrist comes down: it is held a hand's breadth higher until they lie flat)
+      const flat=ease(.30,.66,age),hop=.13*Math.sin(Math.PI*clamp(w,0,1))+.075*ease(.38,.50,age)*(1-ease(.58,.74,age)),[x,y,z]=from.map((a,i)=>lerp(a,at[toward>0?1:0][i],i===1?give:out));
+      this.free(p.hands[limb],w,v(x+over,y+hop+(lift[limb]??0)/SCALE*give,z),turnTo(-1.0*flat,yaw*out,0),FIST.map((a,i)=>lerp(a,open[i],ease(.42,.74,age))),.12);
     };
-    lay('RF',give,lerp(-.68,-.64,out),lerp(.36,.115,give),lerp(.62,.68,out),.10*out,SPLAY);
-    lay('LF',ease(.18,.66,age),lerp(.56,toward>0?.58:.40,out),lerp(.34,.085,give),lerp(.45,1.86,out),.10*out,[.25,.45,.35]);
-    p.hands.RF.pole.x+=.45*give;p.hands.RF.pole.y+=.25*give;p.hands.RF.pole.z-=3*give;
-    p.hands.LF.pole.x+=.2*out-1.1*ease(.30,.56,age)*(1-ease(.66,.90,age));p.hands.LF.pole.y+=.6*out;
+    lay('RF',give,[-.68,.36,.62],lie.RF);
+    lay('LF',ease(.18,.66,age),[.56,.34,.45],lie.LF);
+    for(const limb of ['RF','LF'])lie[limb].pole.forEach((k,i)=>{p.hands[limb].pole[['x','y','z'][i]]+=k*give;});
     for(const [limb,s] of [['RH',-1],['LH',1]]){
-      const f=p.feet[limb],u=ease(.04,.70,age);
-      f.at.lerp(v(s*.50+over,0,s<0?-.72:-.86),ease(.10,.78,age));f.at.y=0;
-      f.pitch=lerp(f.pitch,.95,u);f.curl=lerp(f.curl,-.45,u);f.yaw=s*.35*u;f.pole.x=s*1.1*u;f.pole.y=.25*u;f.down=1;
+      const f=p.feet[limb],u=ease(.04,.70,age),{at:[x,z],pole:[px,py]}=lie[limb];
+      f.at.lerp(v(s*x+over,0,z),ease(.10,.78,age));f.at.y=(lift[limb]??0)/SCALE*ease(.30,.70,age);
+      f.pitch=lerp(f.pitch,.95,u);f.curl=lerp(f.curl,-.45,u);f.yaw=s*.35*u;f.pole.x=s*px*u;f.pole.y=py*u;f.down=1;
     }
     p.open=lerp(p.open,.42,ease(.2,.9,age));p.sneer*=1-limp;p.brow*=1-limp;p.cheek*=1-limp;
     p.shut=lerp(p.shut,.45,ease(.5,1.1,age));p.lids*=1-limp;p.limp=limp;
@@ -292,7 +313,7 @@ export class CreatureActor{
   }
 
   solve(p,t,look,acts,adjust){
-    const c=this.creature,R=c.rest,limp=p.limp??0,from=this.from,k=this.mix;
+    const c=this.creature,R=c.rest,limp=p.limp??0;c.limp=acts.fall!=null;const from=this.from,k=this.mix;
     if(from){
       p.root.lerpVectors(from.root,p.root,k);
       for(const part of ['pelvis','back','neck','head'])p[part]=p[part].map((x,i)=>lerp(from[part][i],x,k));

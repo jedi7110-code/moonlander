@@ -73,11 +73,14 @@ class Man:
     def slim(self):
         """Between arm and ribs two layers of cloth need room."""
         x,y=np.abs(self.skin[:,0]),self.skin[:,1];s=lambda v,a,b:ramp((v-a)/(b-a));flank=(1-s(self.region,.2,.5))*s(x,.10,.15)*s(y,1.16,1.24)*s(y,1.44,1.38);return -.008*flank
-    def cloth(self,shirt,S,shares):
-        """The shirt as the cabin bends it: with the bones, and the shapes for arms forward and out."""
+    def cloth(self,shirt,S,shares,given=False):
+        """The shirt as the cabin bends it: with the bones, and the shapes for arms forward and out.
+        given: S has the bones of the sleeves as the game posed them in that moment (the bones of a moment as it was written
+        out), and they are taken so. Else they are worked out from the arm, as on the way to a moment, which is close but
+        not the same wherever the shoulder is shrugged: by up to 10 degrees with the cat teaser."""
         own=[]
         for b in shirt.head['bones']:
-            l=b[len('Milo skin ')];part=b.split('_')[-1];own.append(sleeve_bones(S[self.at[f'Milo skin {l}_arm']],PLACE(-1 if l=='L' else 1))[part=='cap'] if part in('sleeve','cap') else S[self.at[b]])
+            l=b[len('Milo skin ')];part=b.split('_')[-1];own.append(sleeve_bones(S[self.at[f'Milo skin {l}_arm']],PLACE(-1 if l=='L' else 1))[part=='cap'] if part in('sleeve','cap') and not(given and b in self.at) else S[self.at[b]])
         M=np.einsum('nj,jab->nab',shirt.full,np.array(own));p=shirt.X+sum(shirt.shape[k]*(w*half_(shirt.P,s))[:,None] for k,s,w in shares if k in shirt.shape);return np.einsum('nab,nb->na',M[:,:3,:3],p)+M[:,:3,3],M
     def shares(self,S):
         """poseCloth in milo-clothes.js"""

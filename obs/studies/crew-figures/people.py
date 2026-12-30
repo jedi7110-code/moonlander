@@ -10,9 +10,9 @@ from sculpting import smoothstep, lerp
 # half opening of each lid, in scan units (.01 is about half a millimetre)
 EYES = {
     'milo': dict(
-        centre=.50, deep=-.004, radius=.236,
-        upper=dict(height=.102, skew=.74, taper=.30, round=1.06, tall=.29, hold=.06, crease=.020, crease_at=.19, crease_width=.06, roll=.026, roll_at=.14, roll_width=.13),
-        lower=dict(height=-.050, skew=1.20, round=.70, tall=.24, hold=.05, crease=.010, crease_at=.55, crease_width=.14, roll=.012, roll_at=-.32, roll_width=.14)),
+        centre=.54, deep=-.004, radius=.286,                     # (large enough for its white to reach the corner by the nose)
+        upper=dict(height=.1125, skew=.70, taper=.30, round=1.06, tall=.29, hold=.06, crease=.020, crease_at=.19, crease_width=.06, roll=.026, roll_at=.14, roll_width=.13),
+        lower=dict(height=-.057, skew=1.20, round=.70, tall=.24, hold=.05, crease=.010, crease_at=.55, crease_width=.14, roll=.012, roll_at=-.32, roll_width=.14)),
     'curtis': dict(
         centre=.50, deep=.004, radius=.236,
         upper=dict(height=.074, skew=.80, round=.66, tall=.30, hold=.08, crease=.024, crease_at=.44, crease_width=.09, roll=.026, roll_at=.17, roll_width=.15),
@@ -136,7 +136,7 @@ HERO = [
     ((0, .34, 2.27), (0, 0, -4.0)), ((0, .24, 2.25), (0, 0, -4.4)), ((.27, .29, 2.18), (0, 0, -3.4)), ((0, .12, 2.10), (0, 0, .6)),
     ((0, -.04, 2.16), (0, -.4, -1.4)), ((0, -.22, 2.20), (0, -.8, -5.4)), ((0, -.36, 2.14), (0, -.4, -9.0)), ((0, -.50, 2.03), (0, 1.0, -12.0)),                                           # chin
     ((.50, -.62, 1.20), (0, 4.5, -1)), ((.95, -.42, .80), (-1, 2.5, -1)), ((0, -.76, 1.42), (0, 3.6, -3)), ((0, -.95, 1.05), (0, 1.5, -2)),                # drawn up under it
-    ((.98, .60, 1.62), (-3.6, 0, -2.4)), ((.74, .55, 1.95), (-.6, 0, -.6)), ((.62, .85, 2.02), (0, 0, 1.0)), ((1.15, 1.25, 1.60), (.8, .8, 1.8)), ((.85, 1.25, 1.87), (.4, .6, 1.9)),   # cheek
+    ((.98, .60, 1.62), (-2.6, 0, -1.4)), ((.74, .55, 1.95), (-.6, 0, -.6)), ((.62, .85, 2.02), (0, 0, 1.0)), ((1.15, 1.25, 1.60), (-1.6, .2, -1.2)), ((.85, 1.25, 1.87), (-.4, .2, -.5)),   # cheek: its bone held back (the user, 2026-12-28: it stood out too much)
     ((.30, 1.96, 2.14), (-.4, -1.0, -2.2)), ((.63, 1.98, 2.10), (-.4, -1.3, -.2)), ((0, 1.95, 2.14), (0, .4, -2.6)), ((.15, 1.84, 2.08), (0, 0, 2.0)), ((1.07, 1.94, 1.71), (-.4, -.8, .7)),   # brow
     ((.90, 1.86, 1.86), (-1.8, -.4, 1.0)), ((.36, 1.84, 1.98), (-.6, 0, 1.2)), ((.62, 1.86, 1.98), (-.7, .3, .6)),            # the fold over the lids
     ((.98, 1.67, 1.75), (-4.2, -.2, 1.2)), ((.31, 1.69, 1.87), (1.9, -.2, .5)), ((.62, 1.70, 1.92), (-1.0, -.2, 0)),              # the eyes a little closer, and cut shorter at both corners

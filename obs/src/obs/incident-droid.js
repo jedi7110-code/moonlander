@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {ease} from './curtis-incident.js';
+import {fallPlace,shoved} from './incident-path.js';
 import {sampleDroidServicePose} from './droid-service.js';
 
 // Drive the actual service rig. Its job and inventory are frozen during the film.
@@ -14,7 +15,7 @@ export function createDroidGuard(view){
   let previous;
   return (t,fight)=>{
     if(!fight)return;
-    const {x,y:deck,z}=fight.guard,side=fight.wreckSide;
+    const {x:stood,y:deck,z}=fight.guard,side=fight.wreckSide;
     // A docked or remote robot keeps its original pose and equipment.
     if(previous===undefined&&view.incident?.droid&&!fight.smash&&fight.brokenAt===Infinity)return;
     if(previous===undefined){
@@ -23,7 +24,10 @@ export function createDroidGuard(view){
     }
     const age=fight?.wreckAge??-Infinity;
     const ready=age>=0?1:ease(0,.36,fight?.smash??0);
-    const stamp=age>=0?Math.min(age,1.2):-6-ready;
+    // Curtis comes down where it is: it goes skidding out from under him, the trunk of it and the head it has lost.
+    const down=fight.curtisLife===0&&Math.abs(fight.y-deck)<.55?ease(.10,.62,fight.fall):0,place=down?fallPlace(fight.floor,fight.curtisX,fight.side,Math.min(2,fight.curtisZ),fight.gap):null;
+    const x=stood+(place?down*shoved(place,stood,z,.62,fight.miloX):0);
+    const stamp=(age>=0?Math.min(age,1.2):-6-ready)+10*down;
     if(previous===stamp)return;
     previous=stamp;
     const fall=ease(0,.38,age),bend=ease(0,.16,age),off=age>=0;
@@ -45,7 +49,7 @@ export function createDroidGuard(view){
       const torn=ease(.025,.46,age);
       neckPivot.rotation.z=.53*bend;
       actorRoot.updateMatrixWorld(true);
-      const loose=new THREE.Vector3(x-side*(1.84+.46*ease(.4,1.08,age)),
+      const rolled=stood-side*(1.84+.46*ease(.4,1.08,age)),loose=new THREE.Vector3(rolled+(place?down*shoved(place,rolled,z-.31,.24,fight.miloX):0),
         deck+.127+.19*Math.sin(Math.PI*ease(.46,.72,age))-.005*ease(.81,1.08,age),z-.31);
       head.position.lerp(neckPivot.worldToLocal(loose),torn);
       head.rotation.set(torn*3.2,-torn*1.6,5.5*ease(.02,1.08,age));

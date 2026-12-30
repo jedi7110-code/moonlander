@@ -4,12 +4,13 @@ import {CABIN_PACE,CREW_WALK_SPEED,LADDER_PACE,LADDER_LANDING,LADDER_ENTRY} from
 import {createCatTurn,sampleCatTurn,angleDelta} from './cat-turn.js';
 import {APPROVED_RESTS,approvedRestRelease} from './cat-approved-rest.js';
 import {BUNK_PHASE_SECONDS} from './bunk-visit.js';
-import {actorWalkway,LOUNGE_TABLE_PASSAGE} from './cabin-walkway.js';
+import {actorWalkway,inConsolePassage,CONSOLE_PASSAGE,LOUNGE_TABLE_PASSAGE} from './cabin-walkway.js';
 import {worldActor,nextActor,CAT_CLEARANCE} from './curtis-traffic.js';
 import {CurtisCatEncounter} from './curtis-cat-encounter.js';
 import {CabinMouseChase} from './mouse-chase.js';
 import {humanTripDistance,humanTripStride} from './human-stair-gait.js';
 import {MiloWalker} from './milo-gait.js';
+import {laneAhead} from './lane-walk.js';
 import {miloWalkData} from './mocap-walk.js';
 import {turnSeconds} from './heading.js';
 import {STAIR_TRAFFIC} from './stair-traffic.js';
@@ -350,7 +351,7 @@ export class CrewMotion {
       else if(through&&over>0&&['walk','replan'].includes(this.queue[0].type))this.advance(over);
     }
   }
-  get curvedCrewWalk(){return Boolean(this.loungeAvoidance)||Boolean(this.ladderSide&&this.besideLadder)||(!this.loungeTableAccess&&this.floor===1&&
+  get curvedCrewWalk(){return Boolean(this.loungeAvoidance)||inConsolePassage(this.floor,(this.x-700)*.022+(CONSOLE_PASSAGE.x>(this.x-700)*.022?1:-1))||Boolean(this.ladderSide&&this.besideLadder)||(!this.loungeTableAccess&&this.floor===1&&
     Math.abs((this.x-700)*.022-LOUNGE_TABLE_PASSAGE.x)<LOUNGE_TABLE_PASSAGE.halfWidth+1);}
   walkStep(dt){
     // (a planned walk cannot stop on the spot: the traffic looks as far ahead as it still goes)
@@ -380,7 +381,8 @@ export class CrewMotion {
   arrived(){if(!this.queue.length){const callback=this.onArrive;this.onArrive=null;callback?.();}}
   // ---- The planned walk
   // what the walk shows now (for the pose), or null while standing
-  get walkPose(){return this.gait?.pose??null;}
+  // (with the lane from here on, for the feet to come down on: lane-walk.js)
+  get walkPose(){return this.gait?.pose?{...this.gait.pose,lane:ahead=>laneAhead(this,ahead)}:null;}
   // px the crew still travels at least: as far as a walk under way needs to stop, or the
   // room a first step takes
   get reach(){
@@ -469,7 +471,7 @@ export class CrewMotion {
     if(!this.queue.length)this.queue=[{type:'walk',x:this.x}];
     const next=this.queue[0],direction=this.facing||1,ahead=next.type==='walk'?(next.x-this.x)*direction:0;
     this.gaitDirection=direction;
-    this.gait=MiloWalker.resume(u,ahead>CREW_GAIT.arrive?this.pathLength(next.x):0,this.walkSpeed*.022,{stride,open:ahead>CREW_GAIT.arrive&&this.walksOn(next,direction)});
+    this.gait=MiloWalker.resume(u,ahead>CREW_GAIT.arrive?this.pathLength(next.x):0,this.walkSpeed*.022,{stride,open:ahead>CREW_GAIT.arrive&&this.walksOn(next,direction),clean:true});
   }
   advancePlanned(dt,hold){
     for(let pass=0;pass<4;pass++){
@@ -496,7 +498,7 @@ export class CrewMotion {
       if(hold)return;
       if(stairs&&this.stairs.blockedAtStart(this,stairs.trip)){this.queue.shift();this.stairsFallback(stairs);continue;}
       this.gaitDirection=direction;
-      this.gait=MiloWalker.start(stairs?0:this.pathLength(seg.x),this.walkSpeed*.022,{open:this.walksOn(seg,direction),vary:++this.bouts});
+      this.gait=MiloWalker.start(stairs?0:this.pathLength(seg.x),this.walkSpeed*.022,{open:this.walksOn(seg,direction),vary:++this.bouts,clean:true});
     }
   }
   advance(dt,hold=false){
@@ -1052,5 +1054,5 @@ export class CatRoutine {
   fetch(){if(this.curtisEncounter.active||this.curtisEncounter.requested){this.curtisEncounter.feedAfter=true;return;}if(this.care.catBowlFilling){this.waitForDroidFood=true;return;}if(this.mode==='fetch'||this.pendingMove?.kind==='fetch')return;this.depart(()=>{this.mode='fetch';this.modeTime=0;this.motion.walkSpeed=CAT_WALK_SPEED;this.motion.goTo({floor:CAT_BOWL.floor,x:CAT_BOWL.approachX,z:CAT_BOWL.depth},()=>{if(this.care.eatCatFood()){this.motion.facing=-1;this.hunger=100;this.rest('eat',8);}else this.rest(this.groomAvailable?'groom':'look',4);});},'fetch');}
 }
 
-export function currentAction(brain){return brain.bathroom?.id??brain.reclineExit?.id??(brain.hatchRepair?brain.cur?.id:brain.smokingVisit?(brain.smokingVisit.seated?'lounge':'smoking'):brain.bunkVisit?'bunk':brain.gymVisit?'gym':brain.loungeEntry||brain.loungeStow||brain.loungeExit||brain.state==='playingGame'?'lounge':['reading','orderingSupply'].includes(brain.state)?'console':brain.state==='performing'?brain.cur?.id:null);}
+export function currentAction(brain){return brain.bathroom?.id??brain.reclineExit?.id??(brain.hatchRepair?brain.cur?.id:brain.smokingVisit?(brain.smokingVisit.seated?'lounge':'smoking'):brain.bunkVisit?'bunk':brain.gymVisit?'gym':brain.consoleVisit?'console':brain.loungeEntry||brain.loungeStow||brain.loungeExit||brain.state==='playingGame'?'lounge':['reading','orderingSupply'].includes(brain.state)?'console':brain.state==='performing'?brain.cur?.id:null);}
 export {FLOORS,getStation};

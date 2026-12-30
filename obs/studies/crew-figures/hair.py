@@ -11,8 +11,17 @@ from sculpting import smoothstep, lerp, unit, noise, fbm
 from surface import Surface
 
 # Height of the hairline round the head: degrees from the front, height on the scan.
+# Milo's at the temple, as the user drew it over a picture (2026-12-29: "nobody's grows in a straight line"): from the
+# corner of the forehead it rounds back in a bay, drops steeply to a corner over the outer end of the brow, steps back
+# along a nearly level edge, and only then runs down as the sideburn, which ends by the middle of the ear.
+# The books on restoring hairlines describe the same line (Shapiro, "Hairline design"; Mayer & Perez-Meza 2002, "Temporal
+# points", Hair Transplant Forum Int 12:147; Park 2015, PRS Glob Open 3:e589): a bare bay whose deepest place lies over
+# the outer corner of the eye, a tongue of hair pointing forward at the temple with some 100 degrees at its tip, a hollow
+# under it, and the sideburn; drawn straight it looks like a doll's. The sideburn stands 16 to 20 mm before the ear and
+# leaves a bare strip of 8 mm in front of it (men have one: Brissett & Hilger 2005); it was 6 mm wide and lay on the ear.
 LINE = {
-    'milo': [(0, 2.76), (10, 2.77), (20, 2.82), (29, 2.88), (37, 2.89), (45, 2.82), (52, 2.62), (58, 2.40), (64, 2.10), (69, 1.84), (73, 1.50), (76, 1.24), (79, 1.20), (81, 1.60), (84, 1.97), (97, 2.00), (104, 1.74), (110, 1.18), (120, .52), (135, .08), (150, -.10), (180, -.18)],
+    'milo': [(0, 2.76), (10, 2.77), (20, 2.82), (29, 2.88), (37, 2.89), (44, 2.87), (50, 2.82), (54, 2.74), (56.5, 2.64), (59, 2.52), (60.6, 2.40), (61.3, 2.22), (61.6, 2.10),
+             (64.5, 2.03), (67.5, 1.96), (70.2, 1.90), (71.2, 1.72), (72.2, 1.50), (73.2, 1.24), (76, 1.19), (79.3, 1.21), (80.5, 1.46), (82.5, 1.80), (84.5, 1.97), (97, 2.00), (104, 1.74), (110, 1.18), (120, .52), (135, .08), (150, -.10), (180, -.18)],
     'curtis': [(0, 2.80), (12, 2.81), (24, 2.84), (33, 2.80), (39, 2.50), (46, 2.24), (54, 2.05), (62, 1.90), (67, 1.66), (70, .98), (78, .92), (81, 1.55), (84, 1.97), (97, 2.00), (104, 1.74), (110, 1.18), (120, .55), (135, .15), (150, .0), (180, -.06)],
 }
 SEGMENTS = 4
@@ -151,9 +160,9 @@ def longer(short, long, loose):
     return out[:, :1] + (out - out[:, :1]) * more
 
 
-def crop(head, count=10000):
+def crop(head, count=11000):
     """Milo's hair: scissor-cut short round the sides and the nape, a finger's length on top, parted on his
-    left and swept loosely across and back, with a little lift over the forehead."""
+    left and laid across, with a little lift over the forehead."""
     rng = np.random.default_rng(7)
     sf = Surface(head.scan, head.f, head.uv, 64)
     sf.rng = rng
@@ -169,7 +178,7 @@ def crop(head, count=10000):
     P, N = head.open, head.normals()
     root = np.einsum('nk,nkj->nj', bary, P[head.f[t]])
     nrm = unit(np.einsum('nk,nkj->nj', bary, N[head.f[t]]))
-    n, locks = len(root), 270
+    n, locks = len(root), 520
     T, az, x = ridge(q)[:, None], azimuth(q), (q[:, :1] - MID)
     fore = smoothstep(.1, 1.5, q[:, 2:3]) * T                    # 1 along the forehead
     seeds = q[rng.choice(n, locks, replace=False)]
@@ -177,17 +186,27 @@ def crop(head, count=10000):
     lean = rng.normal(0, 1, (locks, 3))[lock]
     stray = rng.normal(0, 1, (n, 3))
     X, Y, Z = np.eye(3)
-    # On top: away from the part to both sides, a little up out of the forehead, then over and back.
-    over = smoothstep(.22, -.18, x - .48 - .09 * noise(q, .30, 31)[:, None])      # (the part stays where it is as the hair grows)
-    aside = lerp(.30, -.60, over)
-    fall = smoothstep(.25, 1.0, -x) * over
-    sweep = -Z + aside * X
-    flat = tangential(sweep - Y * .25, nrm)
-    # It lies: only the root lifts a little, then it goes across his forehead and back, close to the head.
-    across = tangential(-Z * .80 + aside * X * lerp(1., 1.75, fore) - Y * .10, nrm)
-    top = [nrm * lerp(.28, .38, fore) + Y * .10 * fore + lerp(flat, across, fore) * .85,
-           nrm * lerp(.04, .10, fore) + lerp(flat, across, fore),
-           lerp(flat - nrm * .12, across - nrm * .16 - Y * .30 * fall, fore)]
+    # On top it was combed straight back from the forehead, and the user asked why the short hair grows backwards,
+    # against itself (2026-12-29). Hair of 5 cm does not lie against the way it grows: on the front of the head that
+    # is forward (the transplant surgeons: "hair should point forward from one fronto-temporal angle to the other"),
+    # round the crown away from the whorl, at the temples down and back. So it comes forward and up out of the
+    # forehead, turns aside at the part and lies across the head; only from the crown on does it go back, and along
+    # the edge of the top it turns down and back into the sides.
+    part = x - .48 - .09 * noise(q, .30, 31)[:, None]            # (the part stays where it is as the hair grows)
+    aside = lerp(-1., 1., smoothstep(-.10, .10, part)) * X       # to his right of the part, to his left of it
+    long_ = smoothstep(.10, -.10, part)                          # 1 on the long side of the part, his right
+    aft = smoothstep(-.10, -1.10, q[:, 2:3])                     # 1 from the crown on, where the part ends
+    outer = smoothstep(.45, 1.25, np.abs(x))                     # 1 where the top goes over into the side
+    brim = smoothstep(.75, 1.55, q[:, 2:3]) * T                  # 1 where it comes out of the forehead
+
+    def lay(back, down):
+        back = lerp(back, back - .25, brim)                      # (in front it leans forward rather than back)
+        flat = lerp(aside * .65 - Z * (.55 + back) - Y * (.25 + down), aside - Z * back - Y * down, long_)   # the short side goes down and back
+        return tangential(lerp(lerp(flat, aside * .45 - Z * .85 - Y * (.45 + down), outer), -Z - Y * (.20 + down), aft), nrm)
+    rise = unit(nrm * .55 + Z * .30 + Y * .60 + aside * .25)
+    top = [nrm * .28 + lerp(lay(.20, 0.) * .85, rise, brim),
+           nrm * lerp(.04, .12, brim) + lay(.08, .10),
+           lay(.28, .15) - nrm * lerp(.12, .16, brim)]
     # Round the sides: flat, down and back.
     back = smoothstep(95, 150, az)[:, None]
     down = tangential(-Y - Z * lerp(.85, .10, back) - x * X * .10 * back, nrm)
@@ -200,7 +219,7 @@ def crop(head, count=10000):
     lift = lerp(.012, .05, T[:, 0]) + rng.uniform(0, .05, n) * T[:, 0]
     skull = Skull(P, head.f)
     short = skull.lay(style(root, ways, size, skull, lift, STATIONS), lift + lerp(.05, .08, T[:, 0]), lerp(1., .46, T[:, 0]))
-    short = gather(short, lock, locks, lerp(.10, .62, T[:, 0]) * (1 - .85 * rim))
+    short = gather(short, lock + locks * (part[:, 0] > 0), 2 * locks, lerp(.08, .36, T[:, 0]) * (1 - .85 * rim))   # (no lock reaches across the part)
     # Grown out. The hair is fine and wavy: it stands up only at the root, lies over under its own weight, swings to
     # and fro in locks, and turns away from the head where it meets the ears and the collar.
     # The cut: a long fringe, parted with the fingers. From the crown forward hair grows towards the forehead, so it
@@ -240,10 +259,10 @@ def crop(head, count=10000):
     long = skull.lay(long, lift2 + .05, lerp(lerp(.22, .30, T), .34, front)[:, 0])
     long = longer(short, gather(long, pair, both, lerp(.45, lerp(.72, .62, front[:, 0]), T[:, 0]) * (1 - .7 * rim)), long)
     # What is clipped short stands as single hairs, not as tufts.
-    width = np.minimum(lerp(.034, .070, T[:, 0]), .16 * size) * rng.uniform(.75, 1.3, n) 
+    width = np.minimum(lerp(.030, .054, T[:, 0]), .16 * size) * rng.uniform(.75, 1.3, n) 
     width = np.where(single, rng.uniform(.016, .030, n), width * (1 - .5 * rim))
     soft = unit(nrm + .30 * lean * lerp(.4, 1, T) + rng.normal(0, .10, (n, 3)))
-    tone = rng.uniform(.58, 1.35, locks)[lock] ** T[:, 0] * rng.uniform(.80, 1.20, n) * lerp(1.25, .92, T[:, 0]) * (1 + .45 * rim)
+    tone = rng.uniform(.80, 1.16, locks)[lock] ** T[:, 0] * rng.uniform(.80, 1.20, n) * lerp(1.25, .92, T[:, 0]) * (1 + .45 * rim)
     return pack(short, long, nrm, width, width * lerp(lerp(1.9, 1.4, T[:, 0]) * lerp(2., 1., np.clip(size / .25, 0, 1)), .85, rim), soft, np.where(single, 6 + rng.integers(0, 2, n), rng.integers(0, 6, n)), tone)
 
 
@@ -252,7 +271,7 @@ def trimmed(q):
     loose on the cheeks and the throat."""
     from skin import beard
     u, y, z = np.abs(q[:, 0] - MID), q[:, 1], q[:, 2]
-    lip = smoothstep(.60, .68, y) * smoothstep(.98, .84, y) * smoothstep(.72, .54, u) * lerp(.72, 1, smoothstep(.03, .13, u))
+    lip = smoothstep(.585, .635, y) * smoothstep(.98, .84, y) * smoothstep(.72, .54, u) * lerp(.72, 1, smoothstep(.03, .13, u))
     corner = np.exp(-((u - .66) / .17) ** 2) * smoothstep(.98, .72, y) * smoothstep(-.35, .0, y)
     chin = smoothstep(.19, .07, y) * smoothstep(-.72, -.45, y) * smoothstep(.95, .62, u)
     soul = smoothstep(-.02, .06, y) * smoothstep(.22, .15, y) * smoothstep(.17, .08, u)
@@ -261,7 +280,8 @@ def trimmed(q):
     jaw = np.exp(-(np.maximum(y - edge, 0) / .26) ** 2) * smoothstep(-.95, -.45, y)
     patchy = .85 + .30 * noise(q, .14, 11)
     lobe = smoothstep(1.38, 1.48, u) * smoothstep(.25, .5, y)
-    return beard(q[:, 0], y, z) * (1 - lobe) * np.maximum(round_ * (1 + .7 * lip), (.08 + .62 * jaw) * patchy)
+    cheek = 1 - smoothstep(1.08, 1.24, y) * smoothstep(1.40, 1.26, u)      # an inch below the eye the cheek is bare
+    return beard(q[:, 0], y, z) * (1 - lobe) * cheek * np.maximum(round_ * (1 + .7 * lip), (.08 + .62 * jaw) * patchy)
 
 
 def scruff(head, count):
@@ -269,7 +289,9 @@ def scruff(head, count):
     rng = np.random.default_rng(17)
     sf = Surface(head.scan, head.f, head.uv, 64)
     sf.rng = rng
-    t, q, _, _ = sf.scatter(count, trimmed)
+    # (hairs stand where it is full; on cheeks and throat most of it is stubble, which the skin's own picture shows)
+    full = lambda q: smoothstep(1.02, .62, np.abs(q[:, 0] - MID) + .55 * np.maximum(q[:, 1] - .55, 0)) * smoothstep(-.62, -.28, q[:, 1])
+    t, q, _, _ = sf.scatter(count, lambda q: trimmed(q) * lerp(.62, 1., full(q)))
     # None on the inside of the lips, which lies behind the face at the same place.
     from face import front
     u = np.abs(q[:, 0] - MID)
@@ -282,6 +304,12 @@ def scruff(head, count):
     bary /= bary.sum(1, keepdims=True)
     root = np.einsum('nk,nkj->nj', bary, head.open[head.f[t]])
     nrm = unit(np.einsum('nk,nkj->nj', bary, head.normals()[head.f[t]]))
+    # The scan has a second wall inside the jaw: only what grows on the skin itself is kept.
+    import rebase
+    P, Q, _ = rebase.new_head()
+    skin = Skull(P, Q).tree
+    here = np.array([(skin.find_nearest(Vector(p))[3] or 0) < .05 for p in root])
+    t, q, bary, root, nrm = (v[here] for v in (t, q, bary, root, nrm))
     n, locks = len(root), 420
     u, y = np.abs(q[:, 0] - MID), q[:, 1]
     s = np.sign(q[:, 0] - MID)[:, None]
@@ -295,7 +323,7 @@ def scruff(head, count):
     stand = lerp(.42, .72, C) * (1 - .15 * L)
     bow = unit(np.cross(nrm, down)) * (rng.normal(0, .38, n))[:, None]              # each hair has a bend of its own
     ways = [unit(nrm * stand * 1.5 + down + stray), unit(nrm * stand * .7 + down + bow + stray), unit(nrm * .06 + down * (1 - .2 * C) - Y * .45 * C - bow * .6 + stray)]
-    size = np.maximum(lerp(.125, .20, chin), .215 * lip) * lerp(.70, 1., np.clip(trimmed(q) * 1.6, 0, 1)) * rng.uniform(.62, 1.25, n)
+    size = np.maximum(lerp(.078, .180, chin), .190 * lip) * lerp(.70, 1., np.clip(trimmed(q) * 1.6, 0, 1)) * rng.uniform(.62, 1.25, n)
     skull, lift = Skull(head.open, head.f), np.full(n, .010)
     short = gather(style(root, ways, size, skull, lift, 4), lock, locks, .45 * chin)
     # A hair of the beard is twice as thick as one of the head and lopsided: grown, it kinks, each in its own way,
@@ -305,11 +333,11 @@ def scruff(head, count):
     long = wave(long, nrm, lerp(.024, .034, chin) * (1 - .45 * lip) * rng.uniform(.4, 1.5, n), rng.uniform(.17, .30, n), rng.uniform(0, 6.28, n), skull, lift, 0)
     long = longer(short, gather(long, lock, locks, .20 + .30 * chin), long)
     # The moustache is kept off the mouth: a hair that would hang over the lips stays as short as that takes.
-    over = lambda p: ((p[..., 1] < .525) & (np.abs(p[..., 0] - MID) < .38)).any(1) & (root[:, 1] > .48)
+    over = lambda p: ((p[..., 1] < .515) & (np.abs(p[..., 0] - MID) < .38)).any(1) & (root[:, 1] > .48)
     for _ in range(18):
         short = np.where(over(short)[:, None, None], root[:, None] + (short - root[:, None]) * .85, short)
     long = np.where(over(long)[:, None, None], root[:, None] + (short - root[:, None]) * 1.04, long)
-    width = rng.uniform(.8, 1.3, n) * lerp(.0125, .026, np.maximum(chin, .75 * lip))
+    width = rng.uniform(.8, 1.3, n) * lerp(.0078, .019, np.maximum(chin, .75 * lip))
     soft = unit(nrm + rng.normal(0, .22, (n, 3)))
     return dict(pack(short, long, nrm, width, width * lerp(1.7, 1.15, chin), soft, 6 + rng.integers(0, 2, n), rng.uniform(.75, 1.45, n) * lerp(1, .86, lip)), rooted=(t, bary))
 
@@ -332,12 +360,12 @@ def whiskers(head, who, count):
     way = np.stack([s * lerp(.10, .75, lip), -np.ones(n), .10 * np.ones(n)], 1)
     comb = tangential(way + rng.normal(0, .22, (n, 3)), nrm)
     up = np.radians(rng.uniform(18, 46, n))
-    full = lerp(.30, .22, lip) * lerp(.50, 1.0, smoothstep(1.4, .3, u)) * rng.uniform(.60, 1.2, n) * .55
+    full = lerp(.30, .20, lip) * lerp(.50, 1.0, smoothstep(1.4, .3, u)) * rng.uniform(.50, 1.15, n) * .55 * lerp(.45, 1, smoothstep(.10, .60, goatee(q)))     # shorter towards its edges
     skull = Skull(head.open, head.f)
     long = grow(root, nrm * np.sin(up)[:, None] + comb * np.cos(up)[:, None], comb, full, np.full(n, .5), np.full(n, .8), skull, np.full(n, .012), .7, rng, 2)
-    width = rng.uniform(.022, .040, n)
+    width = rng.uniform(.014, .027, n)
     soft = unit(nrm + rng.normal(0, .2, (n, 3)))
-    return pack(long, long, nrm, width, width, soft, 6 + rng.integers(0, 2, n), rng.uniform(.8, 1.3, n) * lerp(1, .95, lip))
+    return dict(pack(long, long, nrm, width, width, soft, 6 + rng.integers(0, 2, n), rng.uniform(.42, .95, n) * lerp(1, .92, lip)), rooted=(t, bary))
 
 
 def goatee(q):
@@ -345,13 +373,14 @@ def goatee(q):
     u = np.abs(q[:, 0] - MID)
     y, z = q[:, 1], q[:, 2]
     lip = smoothstep(.62, .69, y) * smoothstep(.88, .80, y) * smoothstep(.60, .50, u)
-    corner = smoothstep(.0, .1, y) * smoothstep(.80, .66, y) * np.exp(-((u - .60) / .075) ** 2)
+    corner = smoothstep(-.30, -.12, y) * smoothstep(.80, .66, y) * np.exp(-((u - lerp(.50, .60, smoothstep(-.10, .25, y))) / .085) ** 2)
     chin = smoothstep(.12, .02, y) * smoothstep(-.52, -.36, y) * smoothstep(.56, .42, u + .25 * np.abs(y + .1))
     soul = smoothstep(.02, .10, y) * smoothstep(.20, .14, y) * smoothstep(.12, .06, u)
-    return np.clip(np.maximum.reduce([lip, corner, chin, soul]), 0, 1) * smoothstep(1.5, 1.8, z)
+    ragged = .30 * noise(q, .085, 23) + .22 * noise(q, .035, 24)                # (it is trimmed, not cut out with a stencil)
+    return np.clip(np.maximum.reduce([lip, corner, chin, soul]) * (1.12 + ragged) - .10, 0, 1) * smoothstep(1.5, 1.8, z)
 
 
-def afro(head, count=5200):
+def afro(head, count=10500):
     """Curtis's hair: a dark rounded mass that closes on the hairline, under a coat of curls."""
     rng = np.random.default_rng(27)
     P, N, S = head.open, head.normals(), head.scan
@@ -361,7 +390,7 @@ def afro(head, count=5200):
     # How far a point is inside the hairline decides how thick the hair stands there.
     q = np.array(LINE['curtis'], float)
     depth = np.maximum(S[:, 1] - np.interp(az, q[:, 0], q[:, 1]), 0)
-    thick = lerp(.60, .92, smoothstep(2.4, 3.6, S[:, 1])) * np.sqrt(np.clip(depth / .75, 0, 1)) * inside
+    thick = lerp(.56, .86, smoothstep(2.4, 3.6, S[:, 1])) * np.clip(depth / .75, 0, 1) ** .66 * inside     # (it rises from the skin by degrees, or it sits on him like a cap)
     thick *= lerp(1, .80, smoothstep(70, 86, az) * smoothstep(2.3, 1.9, S[:, 1]))
     out = unit(P - centre)
     out = unit(out + N * .4)
@@ -377,12 +406,12 @@ def afro(head, count=5200):
     sf.rng = rng
     t, r, n, _ = sf.scatter(count, lambda c: np.ones(len(c)))
     ends = np.clip(depth[used] / .22, 0, 1) * inside[used]
-    held = ends[core_f[t]].min(1) > .16
+    held = ends[core_f[t]].min(1) > .10
     t, r, n = t[held], r[held], n[held]
     th = thick[used][core_f[t][:, 0]]
     k = len(r)
     way = unit(n + rng.normal(0, .55, (k, 3)))
-    size = lerp(.09, .22, smoothstep(.05, .5, th)) * rng.uniform(.75, 1.35, k)
+    size = lerp(.060, .150, smoothstep(.05, .5, th)) * rng.uniform(.70, 1.45, k)
     start = r - n * (size * .45)[:, None]
     s = np.linspace(0, 1, 3)[None, :, None]
     path = start[:, None] + way[:, None] * size[:, None, None] * s * 1.25

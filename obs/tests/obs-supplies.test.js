@@ -1,3 +1,4 @@
+import {CONSOLE_SEATING_SECONDS} from '../src/obs/console-visit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Supplies,CrewMotion,getStation,currentAction} from '../src/obs/state.js';
@@ -28,7 +29,9 @@ test('the order must be transmitted at the console before delivery begins',()=>{
   const {care,brain,actor,advance}=crew({floor:getStation('console').floor,x:354});care.take('food');
   assert.equal(brain.requestSupplies(),true);assert.equal(brain.requestSupplies(),false);
   assert.equal(care.phase,'queued');care.update(500);assert.equal(care.phase,'queued');
-  advance(1.1);assert.equal(actor.x,getStation('console').x);assert.equal(care.phase,'transmitting');assert.equal(currentAction(brain),'console');
+  // (he sits down at the desk first: nothing goes out while he does)
+  advance(1.1);assert.equal(actor.x,getStation('console').x);assert.equal(care.phase,'queued');assert.equal(currentAction(brain),'console');
+  advance(CONSOLE_SEATING_SECONDS+.3);assert.equal(care.phase,'transmitting');assert.equal(currentAction(brain),'console');
   advance(3);assert.equal(care.phase,'inbound');assert.equal(care.supplies.food,2);
 });
 test('a bulk shipment replenishes once, only after landing',()=>{
@@ -43,13 +46,14 @@ test('depleted reserves including cat food trigger one autonomous console order'
   for(const type of ['food','water','catfood']){
     const {care,brain,advance}=crew();while(care.take(type)){}
     brain.update(1/60);assert.equal(brain.state,'goingToSupplyConsole');assert.equal(brain.actStation,'console');
-    advance(20);assert.equal(care.deliveryCount,1);assert.equal(care.depleted,false);
+    advance(20+CONSOLE_SEATING_SECONDS);assert.equal(care.deliveryCount,1);assert.equal(care.depleted,false);
   }
 });
 test('retargeting cancels an unsent order but not a dispatched shipment',()=>{
-  const {care,brain,advance}=crew({floor:getStation('console').floor,x:getStation('console').x});care.take('food');brain.requestSupplies();advance(.1);
+  const {care,brain,advance}=crew({floor:getStation('console').floor,x:getStation('console').x});care.take('food');brain.requestSupplies();advance(.4+CONSOLE_SEATING_SECONDS);
   assert.equal(care.phase,'transmitting');brain._go(getStation('bunk'));assert.equal(care.phase,'idle');
-  brain.requestSupplies();advance(3.5);assert.equal(care.phase,'inbound');brain._go(getStation('galley'));
+  // (called back while he gets up: he sits down once more)
+  brain.requestSupplies();advance(2*CONSOLE_SEATING_SECONDS+4);assert.equal(care.phase,'inbound');brain._go(getStation('galley'));
   assert.equal(care.phase,'inbound');advance(15);assert.equal(care.lastDelivery,2);
 });
 test('stock disappearing en route never grants a free meal',()=>{

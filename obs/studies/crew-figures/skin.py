@@ -9,6 +9,7 @@ import studio
 from scan import MID, FILE
 from sculpting import smoothstep, lerp, fbm, noise, unit
 from surface import Surface, blur, dilate, raster
+import flesh
 from hair import scalp, goatee, trimmed, thickness, within, azimuth
 from face import front, line, SLITS
 
@@ -19,12 +20,12 @@ rgb = lambda h: lin([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)])
 MM = 1 / 55
 
 TONE = {
-    'milo': dict(base='#bd8f76', blood='#b85a4a', pale='#cba88c', shade='#85604f', lip='#a5645a', lip_low='#b06d62', spot='#80503a', hair='#20150e', contrast=1.05, lips=.84),
+    'milo': dict(base='#bd8f76', blood='#b85a4a', pale='#cba88c', shade='#85604f', lip='#a5645a', lip_low='#b06d62', spot='#80503a', hair='#20150e', contrast=.50, lips=.78),
     'curtis': dict(base='#694836', blood='#69392d', pale='#805c46', shade='#3a261c', lip='#5f342a', lip_low='#7a463b', spot='#3a2116', hair='#0b0807', contrast=1.1, lips=.72),
 }
 # Brow line on the finished face: distance from the middle, height, half thickness.
 BROWS = {
-    'milo': [(.33, 1.905, .044), (.46, 1.915, .058), (.66, 1.935, .057), (.88, 1.945, .044), (1.06, 1.895, .029), (1.20, 1.820, .013)],
+    'milo': [(.28, 2.020, .036), (.42, 2.040, .052), (.65, 2.072, .055), (.86, 2.085, .044), (1.04, 2.038, .029), (1.18, 1.962, .013)],
     'curtis': [(.24, 1.930, .046), (.40, 1.975, .068), (.62, 2.035, .066), (.84, 2.045, .050), (1.04, 1.975, .028), (1.14, 1.920, .010)],
 }
 
@@ -58,7 +59,9 @@ def paint(head, out, size=2048):
     sf = Surface(head.open, head.f, head.uv, size, 3 if who == 'milo' else 5)
     known, P, N = sf.maps()
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
-    u = np.abs(x - MID)
+    u, high = np.abs(x - MID), y
+    if who == 'milo':                                  # his eyes lie 6 mm higher than on the scan, and what is painted round them
+        y = y - .105 * smoothstep(1.15, 1.60, y) * smoothstep(2.75, 2.20, y)
     # Landmarks move with the likeness, so masks about the lips use the scan's own coordinates.
     rest = Surface(head.scan, head.f, head.uv, size)
     _, R, _ = rest.maps()
@@ -82,7 +85,8 @@ def paint(head, out, size=2048):
     calm = still(head)
     tri, bary = raster(head.f, head.uv, size)
     w = np.concatenate([1 - bary.sum(-1, keepdims=True), bary], -1)
-    brow = brow_mask(who, u, y, z) * np.where(tri >= 0, (w * calm[head.f[np.maximum(tri, 0)]]).sum(-1), 1).astype(np.float32)
+    lids_ = np.where(tri >= 0, (w * smoothstep(5 * MM, 2 * MM, np.linalg.norm(head.closed - head.open, axis=1))[head.f[np.maximum(tri, 0)]]).sum(-1), 1).astype(np.float32)   # 0 on what a closing lid draws out
+    brow = brow_mask(who, u, high, z) * np.where(tri >= 0, (w * calm[head.f[np.maximum(tri, 0)]]).sum(-1), 1).astype(np.float32)
     # ---------------------------------------------------------------- colour
     hairy = np.clip(np.maximum(grow * 1.4, smoothstep(.02, .3, np.exp(-((ry - 2.0) / .20) ** 2) * smoothstep(1.35, 1.2, ru) * smoothstep(1.2, 1.5, rz))), 0, 1)
     L = c.mean(-1)
@@ -115,21 +119,34 @@ def paint(head, out, size=2048):
     if who == 'milo':
         tint(rgb('#7f706a'), .16 * grow)                    # hair still under the skin is grey-blue, not brown
         tint(tone['blood'], .22 * smoothstep(1.42, 1.62, u) * smoothstep(.5, .8, y) * smoothstep(2.1, 1.9, y))                # the shadow a shaved beard leaves
-    col *= fine[..., None]
     if who == 'milo':
-        tint(rgb('#e8bca6'), .38 * between(u, y, z))
+        # Blood and melanin by place and in patches (flesh.py), at the brightness the rest of him was matched to.
+        real = flesh.parts(lambda *a: flesh.colour(*flesh.amounts(*a)), u, high, z, P).astype(np.float32)
+        k = known & (z > .9) & (high > -.3) & (high < 2.8) & (hairy < .3)
+        real *= (col[k].mean(0) / real[k].mean(0))
+        col[...] = lerp(col, real, .85)
+        tint(rgb('#7b7370'), .20 * grow)
+        fine = 1 + (fine - 1) * .7
+    col *= fine[..., None]
     # Lips
     lines = 1 + .16 * noise(np.stack([P[..., 0] * 1.0, P[..., 1] * .12, P[..., 2] * .1], -1), .022, 5)
     low = smoothstep(.46, .40, ry)
     lip = lerp(tone['lip'], tone['lip_low'], low[..., None]) * lines[..., None] * (1 + .10 * fbm(P, .06, 2, 3))[..., None]
-    col = lerp(col, lip.astype(np.float32), (vermilion * tone['lips'])[..., None])
+    if who == 'milo':                                  # no lipstick: the red runs out into the skin
+        soft = blur(vermilion.astype(np.float32), 9)
+        lip = lip * .55 + .45 * lip.mean((0, 1)) * (1 + .10 * fbm(P, .05, 3, 14))[..., None]
+        col = lerp(col, lip.astype(np.float32), (soft * .74)[..., None])
+    else:
+        col = lerp(col, lip.astype(np.float32), (vermilion * tone['lips'])[..., None])
     col = lerp(col, col * .50, (np.exp(-((ry - .447) / .012) ** 2) * smoothstep(.50, .40, ru) * (rz > 1.9))[..., None] * .8)
     # Freckles and a few moles
     face = lambda q: smoothstep(-.3, .3, q[:, 1]) * smoothstep(.6, 1.4, q[:, 2])
     ink = np.zeros((size, size), np.float32)
-    n = 1500 if who == 'milo' else 260
+    n = 700 if who == 'milo' else 260
     t, _, _, uv = sf.scatter(n, lambda q: face(q) * (.25 + np.exp(-((q[:, 1] - 1.25) / .5) ** 2)))
     sf.strokes(t, uv, np.tile([1., 0, 0], (n, 1)), np.full(n, .004), sf.rng.uniform(.10, .55, n) ** 1.5 * MM * 1.6, sf.rng.uniform(.15, .60, n), into=ink, steps=3)
+    if who == 'milo':
+        ink *= lids_
     col = lerp(col, tone['spot'].astype(np.float32), ink[..., None])
     ink = np.zeros((size, size), np.float32)
     n = 14
@@ -161,8 +178,24 @@ def paint(head, out, size=2048):
     deep[i] = smoothstep(.05, .14, front(head.scan, head.f, head.scan[i, 0], head.scan[i, 1]) - head.scan[i, 2])
     inner = np.where(tri >= 0, (w * deep[head.f[np.maximum(tri, 0)]]).sum(-1), 0).astype(np.float32)
     col = lerp(col, np.array([.085, .018, .014], np.float32) * (1 + .3 * fbm(P, .05, 2, 3))[..., None].astype(np.float32), inner[..., None])
+    if who == 'milo':
+        # A fine dark line runs along the roots of the lashes.
+        for eye in head.eyes.values():
+            t = (P[..., 0] - eye.inner[0]) / (eye.outer[0] - eye.inner[0])
+            off = (P[..., 1] - eye.margin(P[..., 0], True)) / MM
+            lid = smoothstep(-.6, .1, off) * smoothstep(3.2, 1.2, off) * smoothstep(-.08, .10, t) * smoothstep(1.12, .92, t) * (P[..., 2] > 1.0)
+            col *= 1 - lid[..., None].astype(np.float32) * np.array([.12, .19, .20], np.float32)      # the thin skin of the lid is a little darker
+            root = np.exp(-(off / .55) ** 2) * smoothstep(.10, .35, t) * smoothstep(1.03, .97, t) * (P[..., 2] > 1.0)
+            col = lerp(col, tone['hair'].astype(np.float32), (.85 * root)[..., None].astype(np.float32))
+    if who == 'milo':
+        import rebase
+        cave = np.where(tri >= 0, (w * rebase.cave(head.open, head.f)[head.f[np.maximum(tri, 0)]]).sum(-1), 0).astype(np.float32)
+        col = lerp(col, np.array([.050, .014, .010], np.float32), (.94 * cave)[..., None])
+        inner = np.maximum(inner, cave)
     # The fold of the upper lid: one clear line close over the lashes, that runs on a little past the outer corner.
     fold, over = lid_fold(head, P)
+    if who == 'milo':                                  # his is modelled (rebase.lids): only its shade is painted
+        fold, over = fold * .22, over * .0
     col *= 1 - fold[..., None] * np.array([.46, .58, .60], np.float32)
     # ---------------------------------------------------------------- relief, in scan units
     h = creases(who, P, rx, ry, rz) - (.55 * MM * fold - .30 * MM * over).astype(np.float32)
@@ -173,16 +206,23 @@ def paint(head, out, size=2048):
         # creases between them, a third as deep.
         coarse = lambda q: .22 + np.exp(-((np.abs(q[:, 0] - MID) / .75) ** 2 + ((q[:, 1] - 1.15) / .42) ** 2)) + .35 * np.exp(-((q[:, 0] - MID) / .8) ** 2 - ((q[:, 1] - 2.4) / .4) ** 2)
         front_ = lambda q: smoothstep(.3, 1.1, q[:, 2]) * smoothstep(-.9, -.3, q[:, 1])
-        n = 46000
+        n = 90000
         t, q, _, uv = sf.scatter(n, lambda q: front_(q) * (.35 + coarse(q)))
         wide = np.clip(coarse(q), 0, 1.2)
         sf.strokes(t, uv, np.tile([0, -1., 0], (n, 1)), np.full(n, .10 * MM), (.12 + .17 * wide) * MM * sf.rng.uniform(.7, 1.3, n), (.35 + .55 * wide) * sf.rng.uniform(.4, 1.1, n), into=pits, steps=2)
-        pits = np.clip(pits, 0, 1) * (1 - vermilion) * (1 - brow)
+        pits = np.clip(pits, 0, 1) * (1 - vermilion) * (1 - brow) * lids_
         net = 1 - smoothstep(0, .20, np.abs(noise(P, .95 * MM, 61)))
-        h -= ((.20 * pits + .040 * net * (1 - vermilion)) * MM).astype(np.float32)
-    h -= (.05 * MM * (1 - smoothstep(0, .22, pore)) * (1 + spot(0, 1.1, 2.4, .5) + .6 * spot(.6, 1.0, 2.1, .4))).astype(np.float32)
-    h += .06 * MM * fbm(P, .9 * MM, 2, 12) * (1 - vermilion)
-    h += vermilion * .16 * MM * (lines - 1) / .16
+        h -= ((.16 * pits + .012 * net * (1 - vermilion)) * MM).astype(np.float32)
+        # The fields between the lines, a millimetre across, smaller ones within them; larger on cheeks and neck.
+        k = known & (z > .1) & (high > -1.2)
+        if k.any():
+            q = P[k].astype(np.float32)
+            big, small = flesh.parts(lambda p: (flesh.cells(p, 1.25 * MM, 3), flesh.cells(p, .70 * MM, 4)), q)
+            rough_ = .75 + .45 * fbm(q, .35, 2, 81)
+            h[k] += ((.050 * smoothstep(0, .55, big) + .026 * smoothstep(0, .6, small)) * rough_ * MM * (1 - .7 * vermilion[k]) * lids_[k]).astype(np.float32)
+    h -= ((.012 if who == 'milo' else .05) * MM * (1 - smoothstep(0, .22, pore)) * (1 + spot(0, 1.1, 2.4, .5) + .6 * spot(.6, 1.0, 2.1, .4))).astype(np.float32)
+    h += (.018 if who == 'milo' else .06) * MM * fbm(P, .9 * MM, 2, 12) * (1 - vermilion)
+    h += vermilion * (.08 if who == 'milo' else .16) * MM * (lines - 1) / .16
     h += brow * .25 * MM + ink * .20 * MM
     nrm = studio.pixels(os.path.join(HERE, 'Infinite-Level_02_Tangent_SmoothUV.jpg'), False)[..., :3]
     nrm = bicubic(nrm, size) * 2 - 1
@@ -193,7 +233,7 @@ def paint(head, out, size=2048):
     if who == 'milo':                                  # the man who was scanned is older: his bags and brow lines go
         keep = keep * (1 - .92 * between(u, y, z))
         keep = keep * (1 - .85 * np.exp(-(((ru - .58) / .42) ** 4 + ((ry - 1.42) / .20) ** 4)) * smoothstep(1.2, 1.6, rz)) * (1 - .70 * smoothstep(2.15, 2.35, ry) * smoothstep(3.1, 2.9, ry) * smoothstep(1.1, 1.5, rz))
-    slope = slope * (keep * (.9 if who == 'milo' else 1.1))[..., None]
+    slope = slope * (keep * (.34 if who == 'milo' else 1.1))[..., None]
     du = np.gradient(P, axis=1)
     dv = np.gradient(P, axis=0)
     gu = np.gradient(h, axis=1) / np.maximum(np.linalg.norm(du, axis=-1), 1e-5)
@@ -202,7 +242,7 @@ def paint(head, out, size=2048):
     normal = unit(np.concatenate([slope, np.ones((*x.shape, 1))], -1)).astype(np.float32)
     # ---------------------------------------------------------------- roughness and stubble
     oily = .5 * spot(0, 2.4, 2.1, .7) + spot(0, 1.2, 2.5, .35) + .5 * spot(0, -.3, 2.2, .3) + .3 * spot(.9, 1.3, 1.8, .4)
-    rough = (.55 if who == 'milo' else .60) + .25 * base - .25 * inner - .17 * np.clip(oily, 0, 1) + .22 * pits + (.10 if who == 'milo' else .06) * fbm(P, .05, 2, 17) + .10 * (1 - smoothstep(0, .2, pore)) - .20 * vermilion
+    rough = (.55 if who == 'milo' else .60) + .25 * base - .25 * inner - .17 * np.clip(oily, 0, 1) + .22 * pits + (.10 if who == 'milo' else .06) * fbm(P, .05, 2, 17) + .10 * (1 - smoothstep(0, .2, pore)) - (.08 if who == 'milo' else .20) * vermilion
     if who == 'curtis':
         rough -= .05
     stub = np.zeros((size, size), np.float32)
@@ -249,7 +289,9 @@ def ball(eye):
 
 def still(head):
     """1 at the points a closing lid leaves where they are. The skin it draws out from under the brow carries no hair of it."""
-    return smoothstep(1.3 * MM, .4 * MM, np.linalg.norm(head.closed - head.open, axis=1)).astype(np.float32)
+    # (Milo's lids move the skin as far as the lower edge of the brow, by a millimetre or two, as a blink does)
+    a, b = (3.6, 2.2) if head.who == 'milo' else (1.3, .4)
+    return smoothstep(a * MM, b * MM, np.linalg.norm(head.closed - head.open, axis=1)).astype(np.float32)
 
 
 def brow_mask(who, u, y, z):
@@ -292,7 +334,7 @@ def creases(who, P, rx, ry, rz):
     h = np.zeros(P.shape[:2], np.float32)
     u, y, z = np.abs(P[..., 0] - MID), P[..., 1], P[..., 2]
     front = smoothstep(1.0, 1.5, z)
-    age = {'milo': .14, 'curtis': 1.}[who]                     # Milo is thirty-four: hardly a line at rest
+    age = {'milo': .26, 'curtis': 1.}[who]                     # Milo is thirty-four: hardly a line at rest
 
     def groove(points, depth, width, fade=.12):
         """A crease along (u, y) points; depth and width in millimetres."""

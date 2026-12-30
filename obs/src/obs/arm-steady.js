@@ -17,8 +17,8 @@ export class ElbowSteady{
   constructor(root){this.root=root;this.arms=root.userData.arms.map(()=>this.fresh());}
   fresh(){return{axis:new Vector3(),out:new Vector3(),known:false,speed:0,offset:0,drift:0};}
   reset(){this.arms=this.arms.map(()=>this.fresh());}
-  // Call once a frame's pose is complete. dt 0: the same moment again. detect: look for jumps.
-  apply(dt,{detect=true}={}){
+  // Call once a frame's pose is complete. dt 0: the same moment again. detect: look for jumps. quick: as in milo-pose-blend.js.
+  apply(dt,{detect=true,quick=1}={}){
     let moved=false;
     this.root.userData.arms.forEach((rig,i)=>{
       const state=this.arms[i],{arm,elbow,hand}=rig;
@@ -30,7 +30,7 @@ export class ElbowSteady{
         if(state.known&&radius>ELBOW_STEADY.straight&&state.out.length()>ELBOW_STEADY.straight){
           was.copy(state.out).applyQuaternion(carry.setFromUnitVectors(state.axis,axis));
           const turned=Math.atan2(cross.crossVectors(was,limb).dot(axis),was.dot(limb)),expected=state.speed*dt;
-          if(detect&&Math.abs(turned-expected)*radius>ELBOW_STEADY.jolt*dt*dt&&Math.abs(state.offset-turned+expected)<ELBOW_STEADY.most)
+          if(detect&&Math.abs(turned-expected)*radius>ELBOW_STEADY.jolt*quick*quick*dt*dt&&Math.abs(state.offset-turned+expected)<ELBOW_STEADY.most)
             // (the elbow goes on as it was going)
             state.offset-=turned-expected;
           else state.speed=turned/dt;

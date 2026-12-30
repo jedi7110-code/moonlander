@@ -1,13 +1,13 @@
 // Curtis for the observation room: a man who can be made to turn into the creature, and back. The change is the film's
 // own (creature-change.js), played forwards and backwards; before and after it he stands about as everybody else there.
-import {CONTROL_AT,ease,incidentFrame} from './curtis-incident.js';
+import {CONTROL_AT,ease,filmTime,incidentFrame,screenTime} from './curtis-incident.js';
 import {armPose,moveArm} from './arm-ik.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {updateMiloBandage} from './milo-bandage.js';
 
 // Seconds of the film's clock at which it sets in and is over; how long he takes from standing to clutching his arm,
 // and how much faster it runs backwards.
-export const CHANGE=Object.freeze({from:7.2,to:12.5,lead:.9,back:1.7});
+export const CHANGE=Object.freeze({from:7.2,to:12.9,lead:.9,back:1.7,takes:screenTime(12.9)-screenTime(7.2)});
 const LENGTH={swipe:.88,smash:1.03};
 
 export const snapshot=root=>{const all=[];root.traverse(o=>all.push([o,o.position.clone(),o.quaternion.clone(),o.scale.clone()]));return all;};
@@ -39,7 +39,7 @@ export function createCreatureIdle(actor,{pursuitGait,random=Math.random}){
 export function createCurtisForm({stage,root,man,neutral,loadCreature,createChange,onForm=()=>{}}){
   const {arms,head}=root.userData;
   let state='man',t=CHANGE.from,lead=0,held=null,creature=null,change=null,loading=null,leaving=false;
-  const frameAt=at=>{const {phase,grip}=incidentFrame(at);return {phase,grip};};
+  const frameAt=at=>{const {phase,grip,tear,clock}=incidentFrame(at);return {phase,grip,tear,clock,agony:.8};};
   async function prepare(){
     if(change)return;
     const made=await loadCreature(),now=snapshot(root);
@@ -55,7 +55,7 @@ export function createCurtisForm({stage,root,man,neutral,loadCreature,createChan
     arms.forEach((rig,i)=>moveArm(rig,from.arms[i],to[i],w));
     root.userData.updateWristTwists?.();updateMiloNeck(root,{attached:true});updateMiloBandage(root);root.updateMatrixWorld(true);
   }
-  const lids=w=>head.userData.setBlink?.(.35*w);
+  const lids=w=>head.userData.setBlink?.(.24*w);              // (as the change leaves them, and takes them up)
   function become(){held=hold();lead=0;t=CHANGE.from;state='becoming';onForm(state);}
   function toggle(){
     if(state==='creature'){leaving=true;return Promise.resolve();}
@@ -74,7 +74,7 @@ export function createCurtisForm({stage,root,man,neutral,loadCreature,createChan
         lead=Math.min(1,lead+dt/CHANGE.lead);change.render(frameAt(CHANGE.from),CHANGE.from,action);
         const w=ease(0,1,lead);between(held,w);lids(w);
       }else{
-        t=Math.min(CHANGE.to,t+dt);
+        t=Math.min(CHANGE.to,filmTime(screenTime(t)+dt));           // (as slowly as in the film)
         if(t<CHANGE.to)change.render(frameAt(t),t,action);
         else{change.finish();creature.actor.pose(action.clock,action);held=null;state='creature';}
       }
@@ -82,7 +82,7 @@ export function createCurtisForm({stage,root,man,neutral,loadCreature,createChan
       lead=Math.min(1,lead+dt/CHANGE.lead);change.calm();man.update(dt);
       if(lead<1)between(held,ease(0,1,lead));else{held=null;state='man';}
     }else{
-      t=Math.max(CHANGE.from,t-dt*CHANGE.back);change.render(frameAt(t),t,action);lids(1);
+      t=Math.max(CHANGE.from,t-dt*CHANGE.back);change.render(frameAt(t),t,action);
       if(t===CHANGE.from){held=hold();lead=0;}
     }
     return {gesture:null};

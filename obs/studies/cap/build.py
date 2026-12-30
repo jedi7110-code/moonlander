@@ -28,7 +28,7 @@ rng = np.random.default_rng(11)
 tau = 2 * math.pi
 # Cut for Milo's head, measured where the hem goes round it: 62 cm of skin, and 5 mm at the least for short hair, the band
 # and the cloth. Half axes of the hem, how much wider it is behind than in front, the crown over it, the hem's height.
-WIDE, DEEP, EGG, HIGH, HEM = 0.0906, 0.1162, 0.068, .105, .010
+WIDE, DEEP, EGG, HIGH, HEM = 0.0906, 0.1080, 0.068, .105, .010
 COLS, ROWS, FINE = 14, 20, 3                             # squares of one gore; the cloth is let fall on a grid this much finer
 ARCH_W, ARCH_H = .43, .050                                # the opening behind: half its width in radians, its height in metres
 SHEET, PX = (2048, 1024), .34                             # the sheet, and millimetres to a pixel
@@ -38,7 +38,7 @@ wrap = lambda a: (np.asarray(a) + math.pi) % tau - math.pi
 
 # ---------------------------------------------------------------------------- the head it is cut for
 # How it is worn: its place from the joint of the head, in metres, and how far the bill is tipped up. (cap.js: CAP_WORN)
-WORN, TIP, ROOM = (0.0018, .111, -0.0061), .065, .0075        # ROOM: from the skin to the cloth, at the least
+WORN, TIP, ROOM = (0.0, .111, 0.0021), .065, .0075        # ROOM: from the skin to the cloth, at the least
 
 
 def skull():

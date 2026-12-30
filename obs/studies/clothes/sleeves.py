@@ -15,6 +15,7 @@ HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE)
 from cuffs import views,unit,held,HELD
 from finer import rewrite
 TURN=.4                      # of the arm's turn (its sine), as in milo-clothes.js
+PAST,EASE,WRAPS,LIFTED=3.04,.14,(3.93,4.71),(1.40,1.83) # past so far a raised arm takes its sleeve along: sleeveTurn in milo-clothes.js
 PLACE=lambda side:np.array([side*.212,1.5,-.055]) # the middle of the arm's flesh at the shoulder in the bind pose: 5.5 cm behind the joint
 
 def rotation(a,b):
@@ -26,9 +27,19 @@ def half(R):
     angle=np.arccos(np.clip((np.trace(R)-1)/2,-1,1))
     if angle<1e-6:return np.eye(3)
     return about(np.array([R[2,1]-R[1,2],R[0,2]-R[2,0],R[1,0]-R[0,1]])/(2*np.sin(angle)),angle/2)
+def sleeve_turn(angle,lift):
+    """sleeveTurn in milo-clothes.js: how far the sleeve turns with an arm turned about its own length by `angle`, the way it
+    turns when he reaches for the back of his head; `lift`, how far the arm is from hanging. (raised.py holds this against
+    what the game does, in every moment of watch.json)"""
+    t=(angle+np.pi/2)%(2*np.pi)-np.pi/2;little=TURN*np.sin(t)
+    if t<=PAST:return little
+    beyond=t-PAST;slope=TURN*np.cos(PAST);along=TURN*np.sin(PAST)+slope*beyond+(1-slope)*(beyond*beyond/(2*EASE) if beyond<EASE else beyond-EASE/2)
+    step=lambda x,a,b:(lambda k:k*k*(3-2*k))(min(1,max(0,(x-a)/(b-a))))
+    return little+(along-little)*(1-step(t,*WRAPS))*step(lift,*LIFTED)
 def sleeve_bones(arm,place):
     """arm: the matrix of the upper arm in the frame of the chest. Gives those of sleeve and cap."""
-    down=np.array([0,-1.,0]);R=arm[:3,:3];swing=rotation(down,R@down);T=swing.T@R;turn=np.arctan2(T[0,2],T[0,0]);S=swing@about(np.array([0,1.,0]),TURN*np.sin(turn));at=(arm@np.r_[place,1])[:3];out=[]
+    down=np.array([0,-1.,0]);R=arm[:3,:3];way=R@down;swing=rotation(down,way);T=swing.T@R;turn=np.arctan2(T[0,2],T[0,0]);side=1 if place[0]>0 else -1
+    S=swing@about(np.array([0,1.,0]),side*sleeve_turn(side*turn,np.arccos(np.clip(-way[1]/np.linalg.norm(way),-1,1))));at=(arm@np.r_[place,1])[:3];out=[]
     for Q,to in((S,at),(half(S),(at+place)/2)):M=np.eye(4);M[:3,:3]=Q;M[:3,3]=to-Q@place;out.append(M)
     return out
 def share(weights,joints,bones):

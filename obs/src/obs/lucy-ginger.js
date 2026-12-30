@@ -58,12 +58,12 @@ export const alarmOf=event=>event?.active?{startle:event.fear,flee:1,hide:1,watc
 // How she steps over the sill of a wall passage.
 export const sillOf=(root,passage)=>({low:passage.crouch,sill:{way:Math.cos(passage.yaw)<0?-1:1,stride:LUCY.stride*LUCY.modelScale*root.scale.x}});
 
-export function wearGinger(root,asset,{layers=LAYERS,light=LIGHT,bounce=BOUNCE,tone=TONE}={}){
+export function wearGinger(root,asset,{layers=LAYERS,light=LIGHT,bounce=BOUNCE,tone=TONE,eyeshine=false}={}){
   const {coat,planes,back}=undress(root),posture=createLucyPosture(root,asset.posture),{lids}=root.userData.cabin;
   const {bones}=coat.skeleton,k=bones.findIndex(b=>b.name==='Bone.004'||b.name==='Bone004'),skull=bones[k],tip=new THREE.Vector3(...asset.nose).applyMatrix4(coat.bindMatrix).applyMatrix4(coat.skeleton.boneInverses[k]);
   let depth={},trip=null;const stride=createStride();
   const worn=name=>name!=='Blink'?depth[name]??0:lids.some(m=>m.visible)?1:coat.morphTargetInfluences?.[coat.morphTargetDictionary?.Blink]??0;
-  const cat=createGingerLucy(asset.parts,{layers,light,bounce,tone,planes}),driver=createDriver(root,{worn,nose:out=>out.copy(tip).applyMatrix4(skull.matrixWorld)}),motion=createGingerMotion(cat,driver,SIZE);
+  const cat=createGingerLucy(asset.parts,{layers,light,bounce,tone,planes,eyeshine}),driver=createDriver(root,{worn,nose:out=>out.copy(tip).applyMatrix4(skull.matrixWorld)}),motion=createGingerMotion(cat,driver,SIZE);
   motion.recall(asset.known);cat.root.scale.setScalar(SIZE);cat.root.name='Lucy';cat.root.matrixAutoUpdate=false;root.add(cat.root);
   for(const b of Object.values(cat.rig.bones))b.name='Lucy '+b.name;       // or whoever looks for the leader's bones by name could find these
   const own=cat.rig.bones['Bone.004'],eye=cat.eyes.reduce((sum,e)=>sum.add(e.position),new THREE.Vector3()).divideScalar(cat.eyes.length).sub(cat.rig.rest['Bone.004']);

@@ -149,7 +149,10 @@ const material=new MeshStandardMaterial(),anyone=()=>createMilo(new Proxy({},{ge
 
 
 test('Milo sits in the middle pilot\'s seat: hips on its cushion, calves clear of its foot',()=>{
-  const seat=ship.staticMesh.getObjectByName('Console chair 2'),milo=anyone();
+  const seat=ship.consoleChair,milo=anyone(),base=ship.staticMesh.getObjectByName('Console chair 2 / foot');
+  assert.equal(seat.name,'Console chair 2');assert.equal(ship.staticMesh.getObjectByName('Console chair 2'),undefined,'the seat turns: it is not among the fixed parts');
+  assert.deepEqual(plates(base).map(mesh=>mesh.name),['Cabin plate / seatBase']);assert.ok(!plates(seat).some(mesh=>mesh.name.endsWith('seatBase')),'its foot does not turn with it');
+  near(base.position.x,CONSOLE_SEAT.x,1e-9,'foot x');near(base.position.z,CONSOLE_SEAT.z,1e-9,'foot z');for(const other of [1,3])assert.ok(ship.staticMesh.getObjectByName(`Console chair ${other}`));
   assert.ok(Math.abs((getStation('console').x-700)*.022-CONSOLE_SEAT.x)<1e-9,'he walks to that very seat');
   near(seat.position.x,CONSOLE_SEAT.x,1e-9,'x');near(seat.position.z,CONSOLE_SEAT.z,1e-9,'z');near(seat.rotation.y,CONSOLE_SEAT.yaw,1e-9,'turn');
   milo.position.set(CONSOLE_SEAT.x,OPS,CONSOLE_SEAT.z);for(let i=0;i<90;i++)animateMilo(milo,{action:'console',moving:false,climbing:false,facing:1,time:i/30,actionTime:i/30,dt:1/30});

@@ -22,6 +22,7 @@ test('3D slows clock and passive depletion without changing the original 2D pace
 });
 test('satisfied needs do not spend supplies, but a manual meal still completes at normal speed',()=>{
   const {care,actor,brain}=setup();Object.keys(brain.needs).forEach(key=>brain.needs[key]=90);brain.exercise=90;
+  actor.x=600; // (clear of the chairs: behind them he would step out of the robot's way, obs-console-visit.test.js)
   brain._choose();assert.equal(brain.state,'idle');assert.equal(actor.busy,false);assert.equal(care.supplies.food,3);
   actor.floor=2;actor.y=870;actor.x=getStation('galley').x;
   // (the meal's 10 seconds, and the turn and the steps up to the counter and back)

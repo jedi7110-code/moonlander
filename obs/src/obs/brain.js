@@ -17,6 +17,8 @@ import {SmokingClock,SmokingVisit,LOUNGE_SMOKING_SECONDS} from './smoking-visit.
 import {CabinEnvironment} from './environment.js';
 import {EVA_PASSAGE,LADDER_WAY} from './layout.js';
 import {HatchRepairVisit} from './hatch-repair.js';
+import {ConsoleChair,ConsoleVisit} from './console-visit.js';
+import {CONSOLE_PASSAGE,inConsolePassage} from './cabin-walkway.js';
 import {loungeActorX,loungeCompanionAvailable,LOUNGE_COMPANION_GAP} from './lounge-conversation.js';
 
 const words=(ja,en)=>getLang()==='ja'?ja:en;
@@ -44,6 +46,7 @@ export class CabinBrain extends Brain {
     this.smokingClock=new SmokingClock(random);this.smokingVisit=null;
     this.environment=new CabinEnvironment({random,onEvent:event=>this.scene.obsUI?.environmentEvent?.(event)});
     this.hatchRepair=null;
+    this.consoleVisit=null;this.consoleChair=new ConsoleChair();
   }
   beginWakeUp({waitForActivation=false}={}){
     if(this.bunkVisit)return false;
@@ -54,7 +57,7 @@ export class CabinBrain extends Brain {
     this.actor.floor=station.floor;this.actor.x=station.x;this.actor.y=FLOORS[station.floor].y;
     this.actor.queue=[];this.actor.onArrive=null;this.actor.facing=1;
     // (put there from wherever he was: nothing of a walk, a turn, a stair trip or a lounge lane goes with him)
-    this.actor.stairs?.leave(this.actor);this.actor.gait=null;this.actor.turn=null;this.actor.loungeTableAccess=false;
+    this.actor.stairs?.leave(this.actor);this.actor.gait=null;this.actor.turn=null;this.actor.loungeTableAccess=false;this.consoleVisit=null;this.actor.aside=null;
     this.cur=station;this.state='wakingBunk';this.actKey='perform';this.actStation='bunk';this.recoverNeed=null;
     this.openingWake={age:0,waiting:waitForActivation};
     this.bunkVisit=new BunkVisit({startAsleep:true,
@@ -79,13 +82,14 @@ export class CabinBrain extends Brain {
     const boarding=this.bunkVisit&&this.bunkVisit.phase!=='sleeping';
     const medicalBoarding=this.reclineExit?.id==='medical'||(this.cur?.id==='medical'&&this.state==='performing'&&medicalEntryTime(this.curDurSec-this.performT,this.curDurSec)<MED_BED.transition);
     const loungeTransition=this.loungeEntry||this.loungeStow||this.loungeExit;
+    const seating=this.consoleVisit&&!this.consoleVisit.atDesk;
     const turning=BATHROOM_TURN_DECAY[this.bathroom?.phase]??(this.gymVisit?.phase==='mount'&&this.gymVisit.age<GYM_TURN_SECONDS?GYM_TURN_DECAY:1);
     // (the turn and the steps up to a shelf or counter and back are added to the visit: the
     // visit as a whole keeps the needs budget of the work alone)
     const wrap=this.state==='performing'?stationWrap(this.cur?.id):null,stepping=wrap?Math.max(0,this.curDurSec-wrap.lead-wrap.tail)/this.curDurSec:1;
     // (the walk in to the ladder's doorway and out again spends what the straight aisle spent)
     const aside=this.actor?.ladderSide&&this.actor.besideLadder&&this.actor.busy&&!this.actor.climbing?LADDER_WAY.straight:1;
-    return super._decayMul(need)*CABIN_PACE.needDecay*(boarding ? BUNK_TRANSITION_DECAY : medicalBoarding ? .14 : loungeTransition ? LOUNGE_TRANSITION_DECAY : turning*stepping*aside);
+    return super._decayMul(need)*CABIN_PACE.needDecay*(boarding ? BUNK_TRANSITION_DECAY : medicalBoarding ? .14 : loungeTransition||seating ? LOUNGE_TRANSITION_DECAY : turning*stepping*aside);
   }
   update(dt){
     if(this.state==='playingGame')return;
@@ -114,6 +118,7 @@ export class CabinBrain extends Brain {
     const exit=this.loungeExit,stow=this.loungeStow;
     const gym=this.gymVisit;
     const bunk=this.bunkVisit;
+    const desk=this.consoleVisit;
     let bunkDt=dt;
     if(this.openingWake&&!bunk?.exitRequested){
       const sleeping=Math.max(0,OPENING_SLEEP_SECONDS-this.openingWake.age),step=Math.min(dt,sleeping);
@@ -168,6 +173,7 @@ export class CabinBrain extends Brain {
     if(!this.openingWake&&this.bunkVisit?.phase==='sleeping'&&this.needs.energy>=100)this._endPerform();
     if(gym&&this.gymVisit===gym)gym.update(dt);
     if(bunk&&this.bunkVisit===bunk)bunk.update(bunkDt);
+    this.updateConsole(dt,desk);
     if(entry&&entry===this.loungeEntry){
       const seconds=entry.transitionSeconds??LOUNGE_ENTRY_SECONDS;
       entry.age=Math.min(seconds,entry.age+dt);
@@ -213,11 +219,40 @@ export class CabinBrain extends Brain {
     if((this.health.critical||(this.health.needsCare&&(this.gymVisit||this.smokingVisit)))&&this.actStation!=='medical')this._go(getStation('medical'));
     if(this.state==='orderingSupply'&&this.care.phase!=='transmitting')this._toIdle();
   }
+  // ---- The pilot's chair on LEVEL 1 (console-visit.js): he sits down in it to order supplies or to read a message, does
+  // that once he sits at the keys, and gets up before anything else.
+  sitAtConsole(seated){
+    const visit=this.consoleVisit=new ConsoleVisit({chair:this.consoleChair.yaw,seated:()=>visit.task?.(),clear:()=>this.consoleLaneClear(),
+      exited:()=>{this.consoleVisit=null;this.actor.aside=null;this._toIdle();this.finishDeparture();}});
+    visit.task=seated;
+    this.state='sittingAtConsole';this.actKey='perform';this.actStation='console';
+  }
+  leaveConsole(){
+    this.consoleVisit.requestExit();this.recoverNeed=null;
+    this.state='leavingConsole';this.actKey='perform';this.actStation='console';this.actor.setSymbol('');
+  }
+  // Behind the chair he turns out into the lane the robot and the visitor use: not into them.
+  consoleLaneClear(){
+    const deck=(870-FLOORS[CONSOLE_PASSAGE.floor].y)*.016,near=(p,reach)=>Boolean(p)&&Math.abs(p.y-deck)<1.4&&p.z>.95&&Math.abs(p.x-CONSOLE_PASSAGE.x)<reach;
+    const droid=this.droidRoutine,visitor=droid?.visitor;
+    return !(droid&&!droid.disabled&&!droid.docked&&near(droid.position,CONSOLE_PASSAGE.halfWidth+.70))&&!(visitor?.active&&near(visitor.trafficPosition??visitor.position,2.2));
+  }
+  updateConsole(dt,visit){
+    if(visit&&this.consoleVisit===visit){
+      visit.update(dt);
+      if(this.consoleVisit===visit)this.actor.aside={z:visit.pose.z,clear:visit.aside};
+    }
+    const away=this.actor.floor===CONSOLE_PASSAGE.floor&&Math.abs(this.actor.y-FLOORS[CONSOLE_PASSAGE.floor].y)<20?Math.abs((this.actor.x-700)*.022-CONSOLE_PASSAGE.x):Infinity;
+    this.consoleChair.update(dt,this.consoleVisit,away);
+  }
   // (the 2D brain draws these from Math.random: the cabin draws them again from its own random,
   // so that a run with a seeded random is reproducible; where that is Math.random, as on the
   // page, the 2D brain's draw stands)
   get ownRandom(){return this.random!==Math.random;}
-  _toIdle(){super._toIdle();if(this.ownRandom)this.idleDelay=1.4+this.random()*2.4;}
+  _toIdle(){
+    if(this.consoleVisit){this.leaveConsole();return;}
+    super._toIdle();if(this.ownRandom)this.idleDelay=1.4+this.random()*2.4;
+  }
   _setWant(kind,...rest){return super._setWant(this.ownRandom&&['play','social'].includes(kind)?(this.random()<.5?'play':'social'):kind,...rest);}
   _maybeWant(){
     if(this.health.urgent){this._go(getStation('medical'));return;}
@@ -239,7 +274,12 @@ export class CabinBrain extends Brain {
     if(ready&&this.smokingClock.due&&Math.min(...Object.values(this.needs))>45&&this.exercise>=48){
       if(this.random()<.5){this.nextLeisure='smoking';this._go(getStation('lounge'));}else this._go(getStation('smoking'));return;
     }
-    if(Math.min(...Object.values(this.needs))>CABIN_PACE.autonomousNeedThreshold&&this.exercise>=48){this.idleT=0;return;}
+    if(Math.min(...Object.values(this.needs))>CABIN_PACE.autonomousNeedThreshold&&this.exercise>=48){
+      // (nothing to do: he does not stand about where the robot has to get past the chairs)
+      if(!this.actor.busy&&this.actor.y===FLOORS[this.actor.floor].y&&inConsolePassage(this.actor.floor,(this.actor.x-700)*.022))
+        this.actor.goTo({floor:this.actor.floor,x:700+(CONSOLE_PASSAGE.x+CONSOLE_PASSAGE.halfWidth+.05)/.022});
+      this.idleT=0;return;
+    }
     super._choose();
   }
   _usable(station){return station.id!=='stereo'&&!(station.id==='gym'&&this.health.needsCare)&&super._usable(station);}
@@ -384,6 +424,10 @@ export class CabinBrain extends Brain {
     if(this.smokingVisit){this.afterActivity=callback;this.smokingVisit.requestExit();return true;}
     if(this.loungeStow){this.afterActivity=callback;this.loungeStow.next='exit';this.gamePending=false;return true;}
     if(this.harvestDelivery){this.afterActivity=callback;return true;}
+    if(this.consoleVisit){
+      // (an order not yet sent is dropped at once; he gets up before he goes)
+      this.care.cancel();this.afterActivity=callback;this.leaveConsole();return true;
+    }
     if(this.grooming){this.afterActivity=callback;return true;}
     if(this.bunkVisit){this.afterActivity=callback;this.state='leavingBunk';this.recoverNeed=null;this.bunkVisit.requestExit();return true;}
     if(this.loungeEntry){this.afterActivity=callback;return true;}
@@ -448,6 +492,14 @@ export class CabinBrain extends Brain {
     this.state='stowingLounge';this.actKey='perform';this.actStation='lounge';this.recoverNeed=null;
   }
   requestSupplies(){
+    // sitting at the keys, or about to: from where he sits
+    if(this.consoleVisit&&!this.consoleVisit.exiting&&!this.health.critical){
+      if(!this.care.request())return false;
+      this.gamePending=false;this.want=null;this.scene.obsUI?.hideWant();this.actor.setSymbol('');
+      const order=()=>this.transmitOrder(),visit=this.consoleVisit;
+      if(visit.atDesk)order();else visit.task=order;
+      return true;
+    }
     if(this.deferDeparture(()=>this.requestSupplies()))return true;
     if(this.health.critical){this._go(getStation('medical'));return false;}
     if(!this.care.request())return false;
@@ -456,18 +508,27 @@ export class CabinBrain extends Brain {
     this.want=null;this.scene.obsUI?.hideWant();this.recoverNeed=null;this.cur=null;
     this.state='goingToSupplyConsole';this.actKey='going';this.actStation='console';this.actor.setSymbol('');
     this.actor.goTo(getStation('console'),()=>{
-      if(!this.care.transmit())return;
-      this.state='orderingSupply';this.actKey='reading';this.actStation='console';
+      if(this.care.phase==='queued')this.sitAtConsole(()=>this.transmitOrder());else this._toIdle();
     });
     return true;
   }
+  transmitOrder(){
+    if(!this.care.transmit()){this._toIdle();return;}
+    this.state='orderingSupply';this.actKey='reading';this.actStation='console';
+  }
   requestCommand(){
+    if(['goingToSupplyConsole','orderingSupply','goingToConsole','reading'].includes(this.state)||this.isCalling())return false;
+    // (about to sit down for one or the other: that first)
+    if(this.consoleVisit&&!this.consoleVisit.exiting)return false;
     if(this.deferDeparture(()=>this.requestCommand()))return true;
     if(this.health.critical){this._go(getStation('medical'));return false;}
-    if(['goingToSupplyConsole','orderingSupply'].includes(this.state))return false;
     this.health.cancelTreatment();
     this.gamePending=false;
-    return super.requestCommand();
+    this.state='goingToConsole';this.actKey='going';this.actStation='console';this.actor.setSymbol('');
+    this.actor.goTo(getStation('console'),()=>this.sitAtConsole(()=>{
+      this.state='reading';this.performT=10;this.actKey='reading';this.actStation=null;
+    }));
+    return true;
   }
   requestGame(kind=null){
     if(this.gamePending||this.state==='playingGame')return false;

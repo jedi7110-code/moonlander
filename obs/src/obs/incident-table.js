@@ -23,7 +23,9 @@ export function createTableCollapse(table,props){
     const arc=fall*Math.PI/2;
     post.rotation.z=side*arc;
     post.position.set(-side*.34*Math.sin(arc),MathUtils.lerp(.09,base.y,Math.cos(arc)),0);
-    top.position.set(-side*.19*fall,home.y-.566*fall+.055*bounce,-.17*fall);
+    // (and shoved back under him, if he falls beside it)
+    const crushed=ease(0,.40,(fight?.time??0)-(fight?.tableCrushedAt??Infinity));
+    top.position.set(-side*.19*fall,home.y-.566*fall+.055*bounce*(1-crushed),-.17*fall-.13*crushed);
     top.rotation.z=side*(.26*Math.sin(Math.PI*fall)-.052*bounce);
     top.rotation.y=side*.105*fall;
     for(const [i,{object,position,rotation}] of loose.entries()){

@@ -121,7 +121,8 @@ export function limitHand(rig,L=ARM_LIMITS){
   const forced=Math.abs(turn-m.turn)+Math.abs(palmar-m.palmar)+Math.abs(sideways-m.sideways);if(forced<1e-6)return 0;
   setHand(q,side,turn-turned,palmar,sideways);return forced;
 }
-function setHand(q,side,turn,palmar,sideways){
+// (turn: how far the forearm is turned palm up from thumb up, palmar: the wrist folded toward the palm, in degrees)
+export function setHand(q,side,turn,palmar,sideways){
   const p=palmar/DEG,s=sideways*side/DEG;
   towardElbow.set(Math.sin(s),-Math.cos(s)*Math.cos(p),Math.cos(s)*Math.sin(p));
   return q.setFromAxisAngle(up,side*(turn+90)/DEG).multiply(spin.setFromUnitVectors(towardElbow,rest));

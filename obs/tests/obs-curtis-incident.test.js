@@ -1,9 +1,27 @@
+import {lines} from '../src/obs/incident-lines.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CabinSoundEvents} from '../src/obs/sound-events.js';
 import {CURTIS_CAT,LUCY_REFUGE} from '../src/obs/curtis-cat-encounter.js';
 import {createCabin} from '../scripts/motion-soak.mjs';
-import {CurtisIncident,miloNearCurtis,CabinFight,WATCH_X,MEET_X,CONTROL_AT,incidentFrame,MAX_HP,FALL_SECONDS} from '../src/obs/curtis-incident.js';
+import {CurtisIncident,miloNearCurtis,CabinFight,WATCH_X,MEET_X,CONTROL_AT,incidentFrame,filmTime,screenTime,ANSWER,MAX_HP,FALL_SECONDS} from '../src/obs/curtis-incident.js';
+
+test('while Curtis screams the film all but stands still, never goes back, and loses nothing',()=>{
+  let last=-1/120,shots=[];
+  for(let s=0;s<screenTime(CONTROL_AT)+2;s+=1/120){
+    const t=filmTime(s),frame=incidentFrame(t);assert.ok(t>last&&t-last<1/60,`at ${s.toFixed(2)} s`);last=t;
+    assert.ok(Math.abs(frame.clock-s)<1e-4,'the screen\'s time is found again');
+    assert.ok(frame.agony>=0&&frame.agony<=1&&frame.swell>=0&&frame.swell<=1);
+    if(shots.at(-1)?.[0]!==frame.shot)shots.push([frame.shot,s]);
+  }
+  assert.deepEqual(shots.map(([shot])=>shot),['gather','pain','concern','answer','cat','arm','spread','face','lunge','pickup','ready']);
+  assert.ok(ANSWER.to-ANSWER.from>4.9);assert.equal(incidentFrame(filmTime(9)).agony,1);
+  assert.ok(Math.abs(filmTime(1)-1)<1e-9);assert.equal(incidentFrame(filmTime(5)).agony,0);assert.equal(incidentFrame(8).agony,1);assert.equal(incidentFrame(8).swell,0);
+  // Time to see what becomes of his arm, of the rest of him, and of his face; from the leap on everything has its old pace.
+  const lasts=shot=>shots[shots.findIndex(([s])=>s===shot)+1][1]-shots.find(([s])=>s===shot)[1];
+  assert.ok(lasts('arm')>4&&lasts('arm')<5,`his arm ${lasts('arm').toFixed(1)} s`);assert.ok(lasts('spread')>3.6&&lasts('face')>1.6);
+  assert.ok(Math.abs(screenTime(17)-screenTime(13)-4)<1e-3);
+});
 
 test('on first and later visits Milo and Lucy come to seated Curtis before he rises in pain',async()=>{
   // Cover both sides of the first-visit threshold without forcing a preview.
@@ -45,21 +63,22 @@ test('on first and later visits Milo and Lucy come to seated Curtis before he ri
       assert.equal(c.curtis.visits,visit);assert.equal(c.actor.floor,c.cat.motion.floor);
       assert.ok(Math.abs((c.actor.x-700)*.022-MEET_X)<.01);
       assert.equal(c.cat.curtisEncounter.phase,'notice');
-      const sounds=[],cries=[];
+      const sounds=[],cries=[],shots=[];
       const audio=new CabinSoundEvents({play(id,options){cries.push({id,options,shot:incidentFrame(event.time).shot,phase:c.cat.curtisEncounter.phase});}});
-      for(let i=0;i<CONTROL_AT*60+2;i++){
-        event.tick(1/60,{},id=>sounds.push(id));
+      for(let i=0;i<screenTime(CONTROL_AT)*60+2;i++){
+        event.tick(1/60,{},id=>{sounds.push(id);if(/^cat/.test(id))shots.push([incidentFrame(event.time).shot,incidentFrame(event.time).clock]);});
         audio.startledCat(c.cat);
-        if(i===380)assert.equal(c.cat.curtisEncounter.phase,'flee');
+        if(i===Math.round(screenTime(380/60)*60))assert.equal(c.cat.curtisEncounter.phase,'flee');
       }
       assert.ok(event.fight);assert.ok(c.cat.motion.x<500);
       const {x,y,z}=c.droid.position;
       assert.deepEqual(event.fight.guard,{x,y,z});
       assert.notEqual(event.guard,c.droid.position);
-      assert.equal(cries.length,1);
-      assert.equal(cries[0].id,'catChirp');assert.equal(cries[0].phase,'flee');
-      assert.equal(cries[0].shot,'cat');assert.equal(cries[0].options.position,null);
-      assert.deepEqual(sounds,['pain','change','lunge','pickup']);
+      // Lucy cries out twice in her own shot, frightened and then off; nobody calls her, and the cabin adds no third
+      assert.equal(cries.length,0);
+      assert.ok(!lines.some(([from,to])=>from<shots[1][1]+.8&&to>shots[0][1]),'nobody speaks meanwhile');
+      assert.deepEqual(shots.map(([shot])=>shot),['cat','cat']);assert.ok(shots[1][1]-shots[0][1]>.8);
+      assert.deepEqual(sounds,['catStartled','catFleeing','change','growl','lunge','pickup']);
       assert.equal(incidentFrame(event.time).phase,2);
       assert.equal(incidentFrame(event.time).miloX,event.fight.miloX);
       const motion=c.cat.motion,escape=c.cat.curtisEncounter;
@@ -78,7 +97,7 @@ test('on first and later visits Milo and Lucy come to seated Curtis before he ri
       assert.equal(motion.z,LUCY_REFUGE.z);
       assert.ok(!motion.busy&&!motion.hidden);
       assert.equal(motion.stairs,c.actor.stairs);
-      assert.equal(cries.length,1);
+      assert.equal(cries.length,0);
       event.fight=new CabinFight();
       for(let i=0;i<12*60;i++)event.tick(1/60,{},()=>{});
       assert.equal(escape.phase,'hide');assert.equal(motion.z,LUCY_REFUGE.z);

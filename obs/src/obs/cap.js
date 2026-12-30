@@ -7,7 +7,7 @@ let made=null,sheets=null,weave=null;
 export const capReady=()=>Boolean(made);
 // How it lies on a table: leaning back on the wings of its bill and the hem behind.
 // How it sits on Milo's head, for which it is cut (studies/cap/build.py: WORN, TIP): from the joint of the head, no scaling.
-export const CAP_WORN={position:[0.0018,.111,-0.0061],tip:-.065};
+export const CAP_WORN={position:[0,.111,.0021],tip:-.065};
 export const capRest=()=>made?.rest??{lean:.21,lift:.0147};
 export function useCap(buffer,pictures={}){
   made=buffer?parseCrewHead(buffer):null;sheets=pictures;weave=pictures.weave??null;dyed.clear();cloth=metal=null;return made;

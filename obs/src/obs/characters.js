@@ -14,6 +14,7 @@ import {createDiningProps,applyDiningPose,resetDiningPose,diningPhase,placeHand,
 import {applyWalkingPose} from './walking.js';
 import {applyMocapWalk,miloWalkData} from './mocap-walk.js';
 import {poseMiloGait} from './milo-gait.js';
+import {applyConsolePose} from './console-pose.js';
 import {relaxMiloHand} from './milo-hands.js';
 export {relaxMiloHand} from './milo-hands.js';
 import {applyCallingPose} from './calling.js';
@@ -33,6 +34,7 @@ import {CONSOLE_DESK,CONSOLE_SEAT,LOUNGE_SEAT} from './layout.js';
 import {attachMiloBodySteps,invalidateMiloSkinBounds,miloBackPrint} from './milo-body.js';
 import {dressMilo} from './milo-clothes.js';
 import {attachMiloElbow} from './milo-elbow.js';
+import {attachMiloShoulder} from './milo-shoulder.js';
 import {attachRestingHands} from './held-hand.js';
 import {bedEntryMotion} from './bed-entry.js';
 import {updateCrewFace} from './crew-face.js';
@@ -147,7 +149,7 @@ export function* createMiloSteps(m,headModel=new THREE.Group(),{elbowStyle='supp
   yield;
   attachMiloNeck(root);
   yield;
-  if(elbowStyle==='supported')attachMiloElbow(root);
+  if(elbowStyle==='supported'){attachMiloElbow(root);attachMiloShoulder(root);}
   dressMilo(root,{map:pants.userData.fabricMap,trousers:pants.color,backPrint:miloBackPrint(),...wear});
   attachMiloBandage(root,m);
   for(const {hand} of arms)hand.scale.multiplyScalar(1.08);
@@ -158,7 +160,7 @@ export function* createMiloSteps(m,headModel=new THREE.Group(),{elbowStyle='supp
 // standing: he merely stands, his weight over his feet (standing-balance.js);
 // gait: the pose state of a planned walk (MiloWalker.pose), null while a planned walker stands;
 // left out, the figure walks the plain cycle whenever it is moving.
-export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,action,time,shipHour=8,dt=1/60,walkDistance=time*1.188,walkStyle='measured',walkStride=1,gait,stationStep=null,actionTime=time,actionDuration,callingTime=null,health=null,bathroom=null,diningDocks=null,leisure=null,conversation=null,catReady=false,loungeDocks=null,loungeStow=null,loungeExit=null,gymVisit=null,loungeEntry=null,reclineExit=null,bunkVisit=null,smokingVisit=null,hatchRepair=null,sequentialBedEntry=true,standing}) {
+export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,action,time,shipHour=8,dt=1/60,walkDistance=time*1.188,walkStyle='measured',walkStride=1,gait,stationStep=null,actionTime=time,actionDuration,callingTime=null,health=null,bathroom=null,diningDocks=null,leisure=null,conversation=null,catReady=false,loungeDocks=null,loungeStow=null,loungeExit=null,gymVisit=null,loungeEntry=null,reclineExit=null,bunkVisit=null,smokingVisit=null,consoleVisit=null,hatchRepair=null,sequentialBedEntry=true,standing}) {
   const {body,chest,head,arms,legs,bandage}=root.userData;
   setMiloNeckProtraction(root,0);
   root.userData.spineCurve=null;
@@ -178,11 +180,12 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   for(const prop of ['tablet','phones','toy'])root.userData.leisure[prop].visible=false;
   const planned=gait!==undefined,stride=time*(climbing?5.4:6.5);
   const walking=planned?(Boolean(gait)||Boolean(bathroom?.moving))&&!climbing:(moving||Boolean(bathroom?.moving))&&!climbing&&!waiting;
-  const seated=['lounge','console'].includes(action)&&!moving;
+  // (sitting down at the console and getting up: on his feet for the first of it, console-pose.js)
+  const seated=['lounge','console'].includes(action)&&!moving&&!['turn','back'].includes(consoleVisit?.part);
   const dining=['galley','hydro'].includes(action)&&!moving;
   const calling=callingTime!==null&&!moving&&!action;
   const desired=bathroom?root.userData.bathroomStartYaw+angleDelta(root.userData.bathroomStartYaw,bathroom.yaw??0)*(bathroom.turn??1):dining||climbing||calling?Math.PI:walking||waiting?walkYaw??(facing||1)*Math.PI/2:['eva','plant'].includes(action)?Math.PI:['airlock','innerHatch'].includes(action)?Math.PI/2:action==='console'?CONSOLE_SEAT.yaw:action ? .15 : root.rotation.y;
-  const authored=hatchRepair||(smokingVisit&&!smokingVisit.seated)||bathroom||bunkVisit||gymVisit||loungeEntry||loungeExit||(action==='medical'&&!moving)||reclineExit||(action==='bunk'&&!moving);
+  const authored=hatchRepair||(smokingVisit&&!smokingVisit.seated)||bathroom||bunkVisit||gymVisit||consoleVisit||loungeEntry||loungeExit||(action==='medical'&&!moving)||reclineExit||(action==='bunk'&&!moving);
   if(authored){delete root.userData.headingTurn;delete root.userData.standingTurn;}
   else if(walking&&Number.isFinite(walkYaw)){
     // Follow a curved aisle continuously instead of restarting a finite turn
@@ -241,6 +244,7 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
     const rise=loungeExit?loungeExitPose(loungeExitPoseAge(loungeExit)).rise:loungeEntry?loungeExitPose(loungeEntryPoseAge(loungeEntry)).rise:0;
     applySeatedLegSpread(root,1-rise);
   }
+  if(consoleVisit)applyConsolePose(root,consoleVisit);
   if(action==='bunk'&&!moving)applyReclinedPose(root,reclineProgress(actionTime,actionDuration??BUNK_BED.duration,BUNK_BED.transition),BUNK_BED.top,root.userData.bunkStartYaw);
   if(action==='gym'&&!moving){if(gymVisit)applyGymVisitPose(root,gymVisit);else applyCyclingPose(root,actionTime);}
   if(action==='medical'&&!moving)applyMedicalPose(root,actionTime,actionDuration,root.userData.medicalStartYaw,{sequential:sequentialBedEntry});

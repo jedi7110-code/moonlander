@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Box3,MeshStandardMaterial,Quaternion,Ray,Texture,Vector3} from 'three';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
-import {loadMiloClothes,useMiloClothes} from '../src/obs/milo-clothes.js';
+import {loadMiloClothes,useMiloClothes,sleeveTurn} from '../src/obs/milo-clothes.js';
 import {createMiloToon} from '../src/obs/milo-toon.js';
 import {MILO_MOTIONS,character} from './support/arm-motions.js';
 import {wearClothes,posedPoints,trianglesOf} from './support/clothes.js';
@@ -53,13 +53,18 @@ test('hems and collar have thickness, and the trousers are turned up twice over 
   for(const {boot,side}of root.userData.legs){
     const own=(...parts)=>of(clothes.trousers,...parts).map(i=>trousers[i]).filter(p=>p.x*side>0),turned=own(PART.turned),low=Math.min(...turned.map(p=>p.y)),high=Math.max(...turned.map(p=>p.y));
     const upper=new Box3().setFromObject(boot.getObjectByName('Laced work boot')),at={x:side*.1,z:-.018};
-    assert.ok(low>.09&&low<upper.max.y-.02,`the turn-up covers the top of the boot and shows the rest of it: ${low}, ${upper.max.y}`);
-    assert.ok(high-low>.040&&high-low<.064,`a band two fingers high: ${high-low}`);
-    // It stands off the leg by two layers of cloth, all the way round.
-    const y=(low+high)/2,leg=outline(own(PART.shell),y,at),band=outline(turned,y,at),off=band.map((r,i)=>r-leg[i]);
-    assert.ok(Math.min(...off)>.002&&Math.max(...off)<.013,`off the leg by ${Math.min(...off)}..${Math.max(...off)}`);
+    assert.ok(low>.105&&low<upper.max.y-.02,`the turn-up ends above the ankle, over the top of the boot, and lies on nothing: ${low}, ${upper.max.y}`);
+    // The hem is not quite level: the band is looked at eighth by eighth round the ankle.
+    const middle=turned.reduce((a,p)=>a.add(p),new Vector3()).divideScalar(turned.length),sector=p=>Math.floor((Math.atan2(p.x-middle.x,p.z-middle.z)/(Math.PI*2)+1)*8)%8,shell=own(PART.shell);
+    for(let k=0;k<8;k++){
+      const band=turned.filter(p=>sector(p)===k),ys=band.map(p=>p.y),a=Math.min(...ys),b=Math.max(...ys);
+      assert.ok(b-a>.036&&b-a<.080,`a band two fingers high: ${b-a} in the ${k}. eighth`);
+      // It stands off the leg by two layers of cloth, all the way round (a fold may press it on).
+      const reach=list=>Math.max(...list.filter(p=>sector(p)===k&&Math.abs(p.y-(a+b)/2)<.014).map(p=>Math.hypot(p.x-middle.x,p.z-middle.z))),off=reach(band)-reach(shell);
+      assert.ok(off>.0005&&off<.018,`off the leg by ${off} in the ${k}. eighth`);
+    }
     // Not a skirt round the ankle: no wider than the leg above it needs.
-    const span=Math.max(...turned.map(p=>p.x*side))-Math.min(...turned.map(p=>p.x*side));assert.ok(span<.165,`the hem is ${span} wide`);
+    const span=Math.max(...turned.map(p=>p.x*side))-Math.min(...turned.map(p=>p.x*side));assert.ok(span<.200,`the hem is ${span} wide`);
   }
 });
 
@@ -104,7 +109,7 @@ test('with an arm raised high the sleeve goes round it: no skin at the armpit, a
   const facing=(points,index)=>{const out=points.map(()=>new Vector3());for(let i=0;i<index.length;i+=3){const [a,b,c]=[index[i],index[i+1],index[i+2]];n.subVectors(points[b],points[a]).cross(e.subVectors(points[c],points[a]));out[a].add(n);out[b].add(n);out[c].add(n);}return out.map(v=>v.normalize());};
   const sleeve=trianglesOf(tee,i=>!part.getX(i)&&pattern.getY(i)>1.24&&Math.abs(pattern.getX(i))>.13),drawn=[...new Set(trianglesOf(skin).flat())].filter(i=>armRegion.getX(i)>.3&&rest.getY(i)>1.33&&rest.getY(i)<1.6);
   // washing, his right arm and his left, thrown back or straight up; [seconds, side, straight up]
-  const moments=[[14,-1],[15.2,-1],[17.4,-1,true],[25.1,1,true],[27.4,1]];
+  const moments=[[14,-1],[15.2,-1],[17.4,-1,true],[25.1,1,true],[27.4,1],[28.2,1],[29.3,1]]; // (the last two: his left arm behind his head, turned past half a turn)
   for(const t of MILO_MOTIONS.grooming(root,1/10)){
     if(!moments.length)break;if(t<moments[0][0]-1e-6)continue;const [seconds,side,upright]=moments.shift();root.updateMatrixWorld(true);
     const cloth=posedPoints(tee),body=posedPoints(skin),out=facing(body,flesh),face=facing(cloth,tris.flat()),arm=arms.find(a=>a.side===side).arm.getWorldPosition(new Vector3());let sunk=0,dark=0,count=0;
@@ -114,7 +119,7 @@ test('with an arm raised high the sleeve goes round it: no skin at the armpit, a
       if(e.subVectors(body[k],cloth[i]).dot(out[k])>.004)sunk++;
       // where the light meets it must be where it faces
       at.fromBufferAttribute(tee.geometry.attributes.position,i);n.fromBufferAttribute(normal,i);const {position:P,normal:N}=tee.geometry.morphAttributes;
-      tee.morphTargetInfluences.forEach((w,m)=>{if(w){at.addScaledVector(e.fromBufferAttribute(P[m],i),w);n.addScaledVector(e.fromBufferAttribute(N[m],i),w);}});
+      tee.morphTargetInfluences.forEach((w,m)=>{if(w){at.addScaledVector(e.fromBufferAttribute(P[m],i),w);if(N)n.addScaledVector(e.fromBufferAttribute(N[m],i),w);}});
       const p=tee.applyBoneTransform(i,at.clone()).applyMatrix4(tee.matrixWorld),q=tee.applyBoneTransform(i,at.addScaledVector(n.normalize(),.001)).applyMatrix4(tee.matrixWorld);if(q.sub(p).normalize().dot(face[i])<.2)dark++;
     }
     // no skin outside the cloth: just under it, on the way into the flesh, there must be none (past the hem the arm is bare)
@@ -149,6 +154,19 @@ test('an arm that turns about its own length does not wring the sleeve, and the 
     }
     assert.equal(left.length,0);
   }
+});
+
+test('a sleeve turns with a raised arm that is turned past half a turn, and never jumps',()=>{
+  const d=x=>x*Math.PI/180,raised=d(120),hanging=d(40),little=a=>.4*Math.sin(d(a));
+  // hanging at any turn, and raised up to 174 degrees, the sleeve takes a little of the arm's turn and no more
+  for(const a of [-80,0,90,170,200,260])assert.ok(Math.abs(sleeveTurn(d(a),hanging)-little(a))<1e-9,`hanging, turned by ${a}`);
+  for(const a of [-80,0,90,170,174])assert.ok(Math.abs(sleeveTurn(d(a),raised)-little(a))<1e-9,`raised, turned by ${a}`);
+  // beyond that it goes with the arm (his left arm behind his head goes on to 213 degrees: the hem stood in the arm and off it)
+  const went=(sleeveTurn(d(213),raised)-sleeveTurn(d(180),raised))/d(1);assert.ok(went>30&&went<33.1,`from 180 to 213 degrees the sleeve turns by ${went.toFixed(1)}`);
+  // and nowhere in a step: not as the arm turns, the wrap of the angle included, nor as it is raised
+  let worst=0;for(const lift of [hanging,d(85),d(95),raised])for(let a=-360;a<360;a+=.05)worst=Math.max(worst,Math.abs(sleeveTurn(d(a+.05),lift)-sleeveTurn(d(a),lift)));
+  for(let l=40;l<130;l+=.05)worst=Math.max(worst,Math.abs(sleeveTurn(d(213),d(l+.05))-sleeveTurn(d(213),d(l))));
+  assert.ok(worst<d(.2),`the sleeve jumps by ${(worst/d(1)).toFixed(2)} degrees for a twentieth of a degree of the arm`);
 });
 
 test('no flesh is taken away to make room for a sleeve: the arm in it is the arm of the bare body',async()=>{

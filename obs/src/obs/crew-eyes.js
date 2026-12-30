@@ -15,8 +15,8 @@ function eyeRoom(){
   return reflection;
 }
 const IRIS={
-  milo:{outer:[.040,.062,.072],inner:[.150,.190,.185],ring:[.120,.085,.040],size:.476,pupil:.36,white:[.66,.63,.60],mirror:.38}, // white: in the shade of brow and lid it is never white
-  curtis:{outer:[.022,.010,.005],inner:[.085,.036,.014],ring:[.10,.045,.016],size:.476,pupil:.40},
+  milo:{outer:[.034,.040,.026],inner:[.104,.094,.056],ring:[.140,.082,.032],size:.487,pupil:.28,white:[.66,.62,.585],mirror:.42,deep:1}, // white: in the shade of brow and lid it is never white
+  curtis:{outer:[.022,.010,.005],inner:[.085,.036,.014],ring:[.10,.045,.016],size:.487,pupil:.34,white:[.70,.62,.54],mirror:.42,deep:1}, // (size: asin(IRIS/BALL) in curtis_head.py)
 };
 // The front of an eyeball, looking along +z, with the cornea standing out over the iris. Its
 // first point is the middle of the cornea; the cameras that see through his eyes start there.
@@ -37,7 +37,7 @@ function globe(radius,iris){
 export function createCrewEye(who,{side,centre,radius}){
   const look=IRIS[who],vec=c=>`vec3(${c.map(v=>v.toFixed(4)).join()})`,inward=side==='R'?1:-1;
   const material=new MeshPhysicalMaterial({color:0xffffff,roughness:.38,metalness:0,clearcoat:1,clearcoatRoughness:.04,envMap:typeof document==='undefined'?null:eyeRoom(),envMapIntensity:look.mirror??.62});
-  const mesh=new Mesh(globe(radius,look.size),material);mesh.name='Fitted Milo eye surface';mesh.position.fromArray(centre);mesh.receiveShadow=true;
+  const mesh=new Mesh(globe(radius,look.size),material);mesh.name='Fitted Milo eye surface';mesh.position.fromArray(centre);mesh.userData.iris=Math.sin(look.size);mesh.receiveShadow=true;
   const turn={value:mesh.quaternion};
   material.onBeforeCompile=shader=>{
     shader.uniforms.gazeTurn=turn;
@@ -65,9 +65,11 @@ export function createCrewEye(who,{side,centre,radius}){
       vec3 eye=mix(iris,white,smoothstep(.95,1.05,r));
       // The upper lid and the lashes shade the ball under them.
       eye*=mix(1.,.30,smoothstep(.02,.40,vSocket.y))*mix(1.,.72,smoothstep(-.12,-.34,vSocket.y))*mix(1.,.55,smoothstep(.55,.95,abs(vSocket.x)));
+      ${look.deep?`// An eye set deep under a brow: the lid's own shadow lies as a band over the top of the iris, the white falls off to both corners.
+      eye*=mix(1.,.34,smoothstep(.05,.30,vSocket.y))*mix(1.,.62,smoothstep(.34,.80,abs(vSocket.x)));`:''}
       diffuseColor.rgb=eye;`);
     fleshLight(shader,'vec3(.35,.28,.25)',{oil:false});
   };
-  material.customProgramCacheKey=()=>`crew-eye-${who}-${side}-v5`;
+  material.customProgramCacheKey=()=>`crew-eye-${who}-${side}-v11`;
   return mesh;
 }

@@ -51,7 +51,7 @@ test('tattoos stay attached to the forearm skin and away from clothing and hands
 test('the supplied human surface is one connected mesh across every body joint',()=>{
   const root=character(),skin=root.userData.bodySkin;
   assert.ok(skin?.isSkinnedMesh);assert.equal(root.userData.bodySource,'studies/crew-figures/body.py');
-  assert.equal(skin.skeleton.bones.length,91,'four spine levels, two elbow supports, two for each sleeve of the T-shirt, four joints along each forearm and fifteen in each hand preserve the bends');
+  assert.equal(skin.skeleton.bones.length,105,'four spine levels, two elbow supports, seven for the flesh of each shoulder, two for each sleeve of the T-shirt, four joints along each forearm and fifteen in each hand preserve the bends');
   const parent=Array.from({length:data.positions.length/3},(_,i)=>i),used=new Set();
   function find(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
   for(let i=0;i<data.indices.length;i+=3){

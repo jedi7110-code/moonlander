@@ -92,7 +92,7 @@ export class DroidRoutine {
   blocksCrew(actor,dt=1/60){
     if(this.disabled)return false;
     // (a bend round the robot itself is not a route the robot has to keep out of)
-    for(const route of crewPassages(actor))if(route.floor===actor.floor){
+    for(const route of crewPassages(actor))if(route.floor===actor.floor&&!(route.laneOnly&&(this.position.z<LANE-.5||!this.step))){
       const from=worldActor(actor),to=nextActor(actor,dt);
       // Let a robot already passing the sofa clear the detour before Milo
       // leaves his usual aisle, where the two original lanes stay separate.

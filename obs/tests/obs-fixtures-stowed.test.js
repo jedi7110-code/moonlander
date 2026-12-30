@@ -68,6 +68,16 @@ test('pouches and cartons keep the size of the plain ones and carry the whole pr
   for(const [what,make,size]of [['pouch',()=>createCatFoodPouch(paper),[.24,.26,.15]],['empty pouch',()=>createCatFoodPouch(paper,{empty:true}),[.25,.26,.09]],['carton',()=>createCatFoodCarton(paper),[.612,.274,.432]]]){
     const piece=make();piece.updateMatrixWorld(true);const box=new Box3().setFromObject(piece,true),got=box.getSize(new Vector3()).toArray();
     got.forEach((v,k)=>assert.ok(v<=size[k]+.004&&v>size[k]*.5,`${what}: ${got.map(q=>q.toFixed(3))}`));
-    let prints=0;piece.traverse(o=>{if(o.material!==paper)return;prints++;const {uv}=o.geometry.attributes;for(let i=0;i<uv.count;i++)assert.ok(uv.getX(i)>=-.001&&uv.getX(i)<=1.001&&uv.getY(i)>=-.001&&uv.getY(i)<=1.001);});assert.equal(prints,1,what);
+    let prints=0;piece.traverse(o=>{if(!o.material?.name.startsWith(paper.name))return;prints++;const {uv}=o.geometry.attributes;for(let i=0;i<uv.count;i++)assert.ok(uv.getX(i)>=-.001&&uv.getX(i)<=1.001&&uv.getY(i)>=-.001&&uv.getY(i)<=1.001);});assert.equal(prints,1,what);
   }
+});
+
+test('the sheets pasted on a cat food carton are told apart from the board from across the cabin',()=>{
+  const material=createCatFoodMaterial(),carton=createCatFoodCarton(material);carton.updateMatrixWorld(true);
+  const print=carton.getObjectByName('Cat food / LUNA pasted sheets');assert.ok(print);
+  const reach=(root,axis,way)=>{let far=-Infinity;const p=new Vector3();root.traverse(o=>{if(!o.isMesh||(root===carton&&o===print))return;const {position}=o.geometry.attributes;for(let i=0;i<position.count;i++)far=Math.max(far,way*p.fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld)[axis]);});return far;};
+  // seen from 40 m the depth buffer has steps of a tenth of a millimetre
+  for(const way of [-1,1]){const gap=reach(print,'z',way)-reach(carton,'z',way);assert.ok(gap>.0007&&gap<.003,`the sheet stands ${(gap*1000).toFixed(2)} mm off the board`);}
+  assert.ok(print.material.polygonOffset&&print.material.polygonOffsetUnits<0);assert.equal(print.material.map,material.map);assert.equal(material.polygonOffset,false,'the pouch keeps the plain print');
+  assert.equal(createCatFoodCarton(material).getObjectByName('Cat food / LUNA pasted sheets').material,print.material,'all cartons share one');
 });

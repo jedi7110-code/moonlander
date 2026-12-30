@@ -41,7 +41,7 @@ test('he becomes the creature and himself again, as often as the key is pressed,
     const watch=f.root.userData.watch?.group?.visible;
     await f.form.toggle();assert.equal(f.form.state,'becoming');assert.ok(f.form.busy&&f.form.creature);
     await f.form.toggle();assert.equal(f.form.state,'becoming','a second press meanwhile does nothing');
-    f.run(CHANGE.lead+CHANGE.to-CHANGE.from+.1);
+    f.run(CHANGE.lead+CHANGE.takes+.1);
     assert.equal(f.form.state,'creature');assert.equal(f.form.grown,1);assert.ok(!f.form.busy&&!f.root.visible&&f.actor.group.visible);
     f.run(3);await f.form.toggle();assert.equal(f.form.creature,false);
     f.run(12,()=>f.form.state!=='man');
@@ -71,7 +71,7 @@ test('nothing jumps on the way there or back, whatever he was doing when it was 
       }else creature=null;
       state=f.form.state;
     };
-    f.run(CHANGE.lead+CHANGE.to-CHANGE.from+1.5,watch);assert.equal(f.form.state,'creature');
+    f.run(CHANGE.lead+CHANGE.takes+1.5,watch);assert.equal(f.form.state,'creature');
     await f.form.toggle();f.run(9,watch);assert.equal(f.form.state,'man');
   }
 });
@@ -82,7 +82,7 @@ test('if the creature cannot be fetched he stays himself, and the key works the 
   await f.form.toggle();assert.equal(f.form.state,'becoming');
 });
 test('left alone the creature glares and strikes only now and then',async()=>{
-  const f=await stand();await f.form.toggle();f.run(7);const seen=new Map();let n=0;
+  const f=await stand();await f.form.toggle();f.run(CHANGE.lead+CHANGE.takes+.2);const seen=new Map();let n=0;
   for(let i=0;i<180*10;i++){const now=f.form.update(.1,new PerspectiveCamera());seen.set(now.gesture,(seen.get(now.gesture)??0)+1);n++;}
   assert.ok(seen.get(null)/n>.55,JSON.stringify([...seen]));assert.ok(seen.has('menace'));assert.ok(seen.has('swipe')||seen.has('smash'));
 });

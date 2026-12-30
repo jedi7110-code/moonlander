@@ -3,7 +3,7 @@ import {worldActor} from './curtis-traffic.js';
 import {loungeWorldPose} from './lounge-conversation.js';
 import {CURTIS_CAT} from './curtis-cat-encounter.js';
 import {stairTrip,rightStairTrip} from './stair-trip.js';
-import {combatLane,deckPath,passDroid,HATCH_STOP} from './incident-path.js';
+import {combatLane,deckPath,fallPlace,passDroid,HATCH_STOP} from './incident-path.js';
 import {STAIRS} from './stair-route.js';
 import {CABIN_FLOOR_Y,LOUNGE_TABLE,DECK} from './layout.js';
 
@@ -17,16 +17,42 @@ const pixels=x=>700+x/.022;
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export const ease=(a,b,t)=>{const u=clamp((t-a)/(b-a),0,1);return u*u*(3-2*u);};
 
+// While Curtis screams, the film all but stands still: his first cry has the shot of him to itself, and he answers
+// Milo in a second one. And while he changes it goes slowly (the user, 2026-12-30: "it develops too fast"): his arm at less
+// than half the pace, the rest of him at a little over half. Everything else in it keeps its place on the film's own clock (t). What is on the screen runs on
+// through both (screenTime): his words, his shaking, breath. [from, to] on the screen, and how slowly the film goes on.
+const HOLDS=[{from:1.95,to:3.15,slow:.24},{from:5.70,to:11.42,slow:.005},{from:13.80,to:17.90,slow:.42},{from:18.20,to:23.60,slow:.55}],HOLD_EASE=.2;
+export const ANSWER={from:6.42,to:11.44}; // the shot of him answering, on the screen's clock
+const settled=u=>u*u*u*(1-u/2); // (the area under an ease)
+function heldFor({from,to},s){
+  const part=(a,b)=>clamp((s-a)/(b-a),0,1),e=HOLD_EASE,out=part(to-e,to);
+  return e*settled(part(from,from+e))+(to-from-2*e)*part(from+e,to-e)+e*(out-settled(out));
+}
+export const filmTime=s=>HOLDS.reduce((t,hold)=>t-(1-hold.slow)*heldFor(hold,s),s);
+export function screenTime(t){
+  let low=t,high=t+HOLDS.reduce((sum,{from,to})=>sum+to-from,0);
+  for(let k=0;k<44;k++){const mid=(low+high)/2;if(filmTime(mid)<t)low=mid;else high=mid;}
+  return (low+high)/2;
+}
+const CONTROL_ON_SCREEN=screenTime(CONTROL_AT);
+// How far the pain has hold of him: 0 to 1. The third time it does not let go of him any more (unseen, it sets in while
+// the camera is on Lucy).
+const agonyAt=s=>Math.max(ease(1.28,1.55,s)*(1-ease(3.85,4.4,s)),ease(6.0,6.6,s)*(1-ease(11.2,12.1,s)),ease(12.35,13.2,s));
+
 // The camera and poses sample this same clock. The hand-off is a continuous
 // pose, even if the tab is paused or the renderer misses a frame.
 export function incidentFrame(t){
+  const clock=t<CONTROL_AT?screenTime(t):t+CONTROL_ON_SCREEN-CONTROL_AT;
   const retreat=ease(9.5,12.7,t),dodge=ease(12.85,14.86,t),turn=ease(14,14.88,t),returning=ease(15.68,17.8,t);
   const leap=ease(12.95,13.8,t),land=ease(13.8,14.48,t);
   const advance=.81*leap-.21*land+.67*ease(16.3,17.8,t);
   return {
-    shot:t<1.32?'gather':t<3.32?'pain':t<5.15?'concern':t<7.25?'cat':t<9.38?'arm':t<11.8?'spread':t<12.95?'face':t<14.58?'lunge':t<16.12?'pickup':'ready',
+    // swell: the arm under the dressing, while he says so (unseen again before the change takes it)
+    clock,agony:agonyAt(clock),swell:ease(6.3,8.6,clock)*(1-ease(11.5,12.8,clock)),
+    shot:clock>=ANSWER.from&&clock<ANSWER.to?'answer':t<1.32?'gather':t<3.32?'pain':t<5.15?'concern':t<7.25?'cat':t<9.38?'arm':t<11.8?'spread':t<12.95?'face':t<14.58?'lunge':t<16.12?'pickup':'ready',
     phase:ease(7.2,9.72,t)+ease(9.66,12.42,t),
-    grip:1-ease(7.16,7.88,t),
+    // grip: how far he is bent over the arm, his good hand round it; tear: that hand thrown off it as it bursts open
+    grip:1-ease(8.02,8.86,t),tear:ease(7.62,7.90,t),
     miloX:MEET_X-1.42*retreat-.56*dodge-.55*returning,
     miloZ:.78+.63*retreat-2.28*dodge+2.39*returning,
     yaw:1.08+.49*retreat+1.57*turn-1.57*returning,
@@ -37,9 +63,11 @@ export function incidentFrame(t){
   };
 }
 
-export const VOICE_CHANGE_AT=7.05;
+// His own cry, that ends as something else's; and the first sound that is none of his, as his face goes.
+export const VOICE_CHANGE_AT=7.05,GROWL_AT=11.35;
 export const MAX_HP={milo:3,curtis:6};
 export const FALL_SECONDS=1.32;
+const TABLE_GIVES=.34;                                     // s into his fall
 // Metres per second. Even the fastest pursuit leaves room to disengage.
 const PACE={run:2.58,backpedal:1.55,close:1.34,chase:1.90,stairApproach:2.42};
 export const SPRAY={start:.18,lower:.25,capacity:14,reach:4.85,speed:16};
@@ -179,7 +207,7 @@ export class CabinFight {
     this.floor=CURTIS_CAT.floor;this.side=1;this.stairs=null;this.pursuit=[];
     this.travel=0;this.stride=0;this.stepWeight=0;this.velocity=0;this.time=0;this.life=MAX_HP.milo;this.hits=0;this.fall=0;
     this.swing=Infinity;this.spray=Infinity;this.pushed=0;this.sprayAlarm=false;this.remaining=SPRAY.capacity;this.hose=0;
-    this.tableStrike=0;this.tableBrokenAt=Infinity;this.tableSide=1;
+    this.tableStrike=0;this.tableBrokenAt=this.tableCrushedAt=Infinity;this.tableSide=1;
     this.smash=0;this.brokenAt=Infinity;
     this.stun=0;this.hurt=0;this.pounce=0;this.cooldown=.9;this.result=null;
   }
@@ -276,7 +304,11 @@ export class CabinFight {
   advance(dt,{left,right,shift,attack,spray,up},sound){
     if(this.down){
       dt=Math.min(dt,FALL_SECONDS-this.fall);
-      this.fall+=dt;this.time+=dt;
+      const before=this.fall;this.fall+=dt;this.time+=dt;
+      // Beside the lounge table he comes down on it.
+      if(this.curtisLife===0&&before<TABLE_GIVES&&this.fall>=TABLE_GIVES&&fallPlace(this.floor,this.curtisX,this.side,Math.min(2,this.curtisZ),this.gap).onTable){
+        this.tableCrushedAt=this.time;if(this.tableAge<0){this.tableSide=this.side;this.tableBrokenAt=this.time;sound?.('table');}
+      }
       this.velocity=0;this.swing+=dt;this.spray=Infinity;this.hose=0;
       this.hurt=Math.max(0,this.hurt-dt);this.stun=Math.max(0,this.stun-dt);
       this.pounce=Math.max(0,this.pounce-dt);
@@ -448,10 +480,11 @@ export class CurtisIncident {
   tick(dt,input,sound){
     if(!this.active||!(dt>0))return;
     // Lucy keeps running after control passes to Milo, independently of retries.
-    if(this.cat.curtisEncounter.active)this.cat.update(dt);
+    const before=this.time;
+    if(!this.fight)this.time=Math.min(CONTROL_AT,filmTime(screenTime(before)+dt));
+    if(this.cat.curtisEncounter.active)this.cat.update(this.fight?dt:this.time-before);
     if(this.fight){this.fight.update(dt,input,sound);return;}
-    const before=this.time;this.time=Math.min(CONTROL_AT,before+dt);
-    for(const [at,id] of [[1.46,'pain'],[VOICE_CHANGE_AT,'change'],[12.95,'lunge'],[15.25,'pickup']]){
+    for(const [at,id] of [[5.21,'catStartled'],[6.24,'catFleeing'],[VOICE_CHANGE_AT,'change'],[GROWL_AT,'growl'],[12.95,'lunge'],[15.25,'pickup']]){
       if(before<at&&this.time>=at)sound(id);
     }
     if(this.time>=CONTROL_AT)this.fight=new CabinFight(this.guard);

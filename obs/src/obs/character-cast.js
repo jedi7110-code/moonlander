@@ -60,7 +60,7 @@ async function lucy({anisotropy}){
   const [{loadCabinLucy,createCabinLucy,animateCabinLucy},{loadGinger,wearGinger,TONE,LAYERS},{createLucyIdle}]=await Promise.all([import('./lucy-cabin.js'),import('./lucy-ginger.js'),import('./lucy-idle.js')]);
   const [data,asset]=await Promise.all([loadCabinLucy({deferGroomCache:true}),loadGinger({anisotropy})]);
   const root=createCabinLucy(data),stage=new THREE.Group();stage.add(root);root.traverse(o=>{if(o.isMesh)for(const m of [o.material].flat())m.clippingPlanes=[];});
-  const dress=wearGinger(root,asset,{layers:LAYERS,light:1,bounce:[0,0,0],tone:TONE}),idle=createLucyIdle();
+  const dress=wearGinger(root,asset,{layers:LAYERS,light:1,bounce:[0,0,0],tone:TONE,eyeshine:true}),idle=createLucyIdle();
   const neck=root.getObjectByName('neck'),skull=root.getObjectByName('Bone.004')??root.getObjectByName('Bone004');
   const q=new THREE.Quaternion(),p=new THREE.Quaternion(),e=new THREE.Euler(0,0,0,'YXZ');
   // Turns a bone of the leader in the ship's own directions, whatever its axes are.

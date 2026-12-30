@@ -125,9 +125,11 @@ export function controlCabinet(width){
 }
 export const pilotDesk=(x,y,index)=>furniture('pilotDesk',{x,y,letters:[card(DESKS[index],-.50,.580,.064),['call',at(-.690,2.055,-.3895,0,-5*Math.PI/180),.074],['list',at(-.700,1.920,-.3895,0,3*Math.PI/180),.062]]});
 // Seat `index` of the three at the desks, on its own swivel; whoever used it last has left something behind.
-export function pilotSeat(index){
+// moving: the foot and the seat apart, for the chair that turns.
+export function pilotSeat(index,{moving=false}={}){
   const seat=furniture('pilotSeat',{letters:[[`pilot${index+1}`,at(0,1.085,-.2961,Math.PI),.112]]});if(!seat)return null;
   const root=new THREE.Group(),left=['jacket',null,'headset'][index];
+  if(moving){const foot=new THREE.Group();foot.add(furniture('seatBase'));root.add(seat);if(left)root.add(furniture(left));return{foot,seat:root};}
   root.add(furniture('seatBase'),seat);if(left)root.add(furniture(left));return root;
 }
 export const washDoor=type=>furniture('washDoor',{letters:[[type==='shower'?'shower':'wc',at(.735,2.02,.082),type==='shower'?.62:.28]]});

@@ -49,10 +49,20 @@ export function createCatFoodPouch(material,{empty=false}={}){
   mesh.castShadow=true;mesh.receiveShadow=true;return mesh;
 }
 
+const pasted=new WeakMap();
+function pastedPrint(material){
+  if(!pasted.has(material)){
+    const sheet=material.clone();sheet.name=material.name+', pasted';sheet.polygonOffset=true;sheet.polygonOffsetFactor=-2;sheet.polygonOffsetUnits=-12;pasted.set(material,sheet);
+  }
+  return pasted.get(material);
+}
 export function createCatFoodCarton(material){
   if(fixtureReady('foodCarton','foodCartonPrint')){
     const root=fixture('foodCarton'),print=printedFixture('foodCartonPrint',material);root.name='Cat food / LUNA supply carton';
-    print.name='Cat food / LUNA pasted sheets';print.castShadow=false;root.add(print);return root;
+    print.name='Cat food / LUNA pasted sheets';print.castShadow=false;root.add(print);
+    // The sheets are pasted .2 mm off the board: less than the depth buffer tells apart from across the cabin. A trace
+    // further out, and always drawn as the nearer of the two.
+    print.scale.set(1.0025,1.0055,1.0034);print.material=pastedPrint(material);return root;
   }
   const geometry=new THREE.BoxGeometry(.61,.272,.43),uv=geometry.attributes.uv;
   // BoxGeometry: right, left, top, bottom, front, back. Keep the artwork upright.

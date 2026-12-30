@@ -81,8 +81,10 @@ export const stepStart=(s,at)=>segmentDistance(at,s.from,s.to)<1e-3?s.from:at;
 // ladderSide: on the way in to the ladder or out from it, on this side of it (crewWalkway).
 function curtisWalkway(x,floor,ladderSide=0){
   if(ladderSide&&Math.abs(x)<LADDER_WAY.outer)return crewWalkway(x,floor,1,null,false,ladderSide).z;
+  // (on LEVEL 1 his way is between the ladder and the room behind the gate; he never comes to the pilots' chairs, round
+  // which Milo's aisle bends)
+  if(floor!==1)return CABIN_AISLE.crewZ;
   const base=crewWalkway(x,floor).z;
-  if(floor!==1)return base;
   const half=LOUNGE_TABLE.width/2+.45+.20;
   const blend=1-smooth((Math.abs(x-LOUNGE_TABLE.x)-half)/.65);
   return base+(LOUNGE_TABLE.z+LOUNGE_TABLE.depth/2+.45-base)*blend;
@@ -507,7 +509,9 @@ export class CurtisRoutine {
     const seatedForLucy=this.step?.kind==='relax'&&this.catEncounter?.story?.gathering&&m.hop&&!m.hop.up;
     if(!seatedForLucy&&m.hop?.phase==='prepare'&&!m.hop.started&&close(p,this.trafficPosition,1.4)&&!(this.planned&&this.waiting&&!this.gait))return true;
     if(m.crossing&&!m.crossing.active&&Math.abs(p.y-this.position.y)<.8&&Math.abs(p.x-this.position.x)<CAT_CLEARANCE+.06)return true;
-    if(approaches(p,next,this.trafficPosition,CAT_CLEARANCE))return true;
+    // (on her way through a door in the wall, and he stands and waits for her to: she goes on, short of touching him.
+    // A hair's breadth inside the usual clearance the two would hold each other for good)
+    if(approaches(p,next,this.trafficPosition,this.planned&&this.waiting&&!this.gait&&m.crossing?.active?CAT_CLEARANCE-.07:CAT_CLEARANCE))return true;
     // (planned: also where his walk still goes before it can stop, as for the crew)
     if(this.planned&&this.gait&&approaches(p,next,this.ahead(this.reach),CAT_CLEARANCE))return true;
     // (planned, standing held up by her resting where his way comes near her lane: she is in his
@@ -574,6 +578,10 @@ export class CurtisRoutine {
     const approaching=s.kind==='walk'&&Math.abs(near.x)<=CURTIS_LADDER_TRAFFIC.waitX&&Math.abs(s.to.x)<Math.abs(this.position.x)-1e-8;
     const entering=s.kind==='climb'||approaching;
     let heldByDroid=false;
+    // Standing aside he has the shaft, but the robot has come to wait for it beside him and is in his way back into the
+    // aisle: he lets it have the shaft first, or each would wait for the other for good.
+    if(this.ladderClaim&&s.kind==='walk'&&!this.gait&&(this.passOffset??0)>.3&&Math.abs(this.position.x)>CURTIS_LADDER_TRAFFIC.bridgeX&&
+      droid?.step?.kind==='ladder-wait'&&close(droid.position,this.trafficPosition,.64+.10))this.ladderClaim=false;
     if(path&&entering&&!this.ladderClaim){
       // (planned: Milo walking cannot stop on the spot: within where he waits for the shaft, and as far as he still goes)
       const crewNear=actor&&(actor.climbing||Math.abs((actor.x-700)*.022)<1.5||(this.planned&&actor.busy&&Math.abs((actor.x-700)*.022)<CURTIS_LADDER_TRAFFIC.crewWaitX+(actor.reach??0)*.022));

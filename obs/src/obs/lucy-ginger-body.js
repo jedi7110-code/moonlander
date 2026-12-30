@@ -99,13 +99,45 @@ function furMaterial(asset,shell,{layers,breath,coatLight,bounce,tone:coatTone,p
   return m;
 }
 
-function eyeMaterial(planes,slit){
+// What comes back from the mirror behind her retina. A lamp that shines in through the slit lights a patch at the back of
+// the ball, wide and soft; whoever looks in through the slit sees the part of the back that lies behind it. So the green
+// is there when lamp and eye stand on nearly the same side of her, sits off-centre in the slit, and goes as she turns away.
+// DEEP: how far behind the slit the back lies, in radii of the ball; WIDE: how wide the patch is; GLOW: how bright.
+const SHINE={deep:1.0,wide:.50,glow:.30};
+const TAPETUM=`
+      #ifdef TAPETUM
+      varying mat3 vBall;
+      vec3 tapetum(IncidentLight lamp,vec2 q,vec2 seen){
+        vec3 l=normalize(lamp.direction*vBall),fall=refract(-l,vec3(0.0,0.0,1.0),1.0/1.33);
+        vec2 off=q+${SHINE.deep.toFixed(3)}*(seen-fall.xy/max(.25,-fall.z));
+        float lit=exp(-dot(off,off)/${(SHINE.wide**2).toFixed(4)})*smoothstep(.30,.72,l.z);
+        return lamp.color*lit*mix(vec3(.02,.50,.26),vec3(.42,1.0,.16),lit);
+      }
+      #endif`;
+function eyeMaterial(planes,slit,eyeshine){
   const m=new THREE.MeshPhysicalMaterial({name:'Ginger eye',roughness:.32,clearcoat:.7,clearcoatRoughness:.03,envMapIntensity:.35,clippingPlanes:planes});
+  if(eyeshine)m.defines.TAPETUM='';
   m.onBeforeCompile=s=>{
     s.uniforms.slit=slit;
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vEye,vLook;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvEye=position;vLook=(inverse(modelMatrix)*vec4(cameraPosition,1.0)).xyz-position;');
-    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vEye,vLook;\n#ifdef TAPETUM\nvarying mat3 vBall;\n#endif')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvEye=position;vLook=(inverse(modelMatrix)*vec4(cameraPosition,1.0)).xyz-position;\n#ifdef TAPETUM\nvBall=mat3(modelViewMatrix);\n#endif');
+    s.fragmentShader=s.fragmentShader.replace('#include <lights_pars_begin>','#include <lights_pars_begin>'+TAPETUM).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      #ifdef TAPETUM
+      {
+        vec2 seen=ray.xy/max(.25,-ray.z);vec3 back=vec3(0.0);IncidentLight lamp;
+        #if NUM_SPOT_LIGHTS>0
+        for(int i=0;i<NUM_SPOT_LIGHTS;i++){getSpotLightInfo(spotLights[i],geometryPosition,lamp);back+=tapetum(lamp,q,seen);}
+        #endif
+        #if NUM_POINT_LIGHTS>0
+        for(int i=0;i<NUM_POINT_LIGHTS;i++){getPointLightInfo(pointLights[i],geometryPosition,lamp);back+=tapetum(lamp,q,seen);}
+        #endif
+        #if NUM_DIR_LIGHTS>0
+        for(int i=0;i<NUM_DIR_LIGHTS;i++){getDirectionalLightInfo(directionalLights[i],lamp);back+=tapetum(lamp,q,seen);}
+        #endif
+        // Seen from the side there is no way in; and the lid shades it as it shades the ball.
+        totalEmissiveRadiance+=${SHINE.glow.toFixed(3)}*back*hole*(1.0-.7*smoothstep(.35,1.05,length(q/vec2(max(open,.02),.53))))*smoothstep(.40,.75,-ray.z)*mix(1.0,.34,smoothstep(.05,.52,e.y));
+      }
+      #endif`).replace('#include <common>',`#include <common>
       uniform float slit;varying vec3 vEye,vLook;
       float speck(float a){return fract(sin(a*91.7)*4375.5);}
       float fibre(float a,float n){float x=a*n,i=floor(x);return mix(speck(mod(i,n*6.2832)),speck(mod(i+1.0,n*6.2832)),smoothstep(0.0,1.0,fract(x)));}`)
@@ -159,7 +191,8 @@ function whiskers({whiskers:sides,eyes,head=1}){
 
 // parts: one cat, or a body and a head whose skins meet in the neck. light: how much of the room's light the coat takes
 // (a studio shows it all; under the ship's lamps white fur would burn out). bounce: what the floor throws back, linear RGB. tone: how much of its colour the ginger keeps, and how far black is lifted. planes: what cuts her off, as the wall by a cat port.
-export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],tone=[1,0],planes=null}={}){
+// eyeshine: whether the lamps come back green out of her pupils.
+export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],tone=[1,0],planes=null,eyeshine=false}={}){
   const root=new THREE.Group(),count={value:layers},breath={value:0},coatLight={value:light},floorLight={value:new THREE.Color(...bounce)},shared={layers:count,breath,coatLight,bounce:floorLight,tone:{value:new THREE.Vector2(...tone)},planes},body=new THREE.Group(),skins=[],furs=[],{facts}=parts.find(p=>p.facts.eyes);root.name='Ginger Lucy';
   // With bones in the file she can move: they lie side by side, and whoever moves her writes each one's place.
   let rig=null;
@@ -177,7 +210,7 @@ export function createGingerLucy(parts,{layers=24,light=1,bounce=[0,0,0],tone=[1
   body.position.y=-facts.floor;root.add(body);
   // The face hangs on the skull.
   const face=new THREE.Group();if(rig){face.position.copy(rig.rest['Bone.004']).negate();rig.bones['Bone.004'].add(face);}else body.add(face);
-  const pupil={value:.30},eyeMat=eyeMaterial(planes,pupil),eyes=[];      // how wide her pupils are open
+  const pupil={value:.30},eyeMat=eyeMaterial(planes,pupil,eyeshine),eyes=[];      // how wide her pupils are open
   for(const [side,s] of [['L',1],['R',-1]]){
     const e=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),eyeMat);
     e.position.fromArray(facts.eyes[side].at);e.scale.setScalar(facts.eyes[side].r);e.rotation.set(.02,s*.16,0,'YXZ');face.add(e);eyes.push(e);

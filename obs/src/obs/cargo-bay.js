@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {box as plainBox,cylinder} from './materials.js';
 import {addEquipmentLabelPlate} from './equipment-labels.js';
+import {cargoStack} from './cargo.js';
 
 function box(parent,material,x,y,z,w,h,d,r=0){
   if(!r)return plainBox(parent,material,x,y,z,w,h,d);
@@ -75,6 +76,13 @@ function netEdge(root,material,a,b,width=.045,offset=.014){
 
 export function createCargoStowage(m){
   const root=new THREE.Group();root.name='Restrained cargo bay';root.position.x=11.78;
+  const made=cargoStack();
+  if(made){
+    // The cases of studies/cargo; their labels lie in the holders modelled for them.
+    root.add(made);
+    for(let i=0;i<3;i++)addEquipmentLabelPlate(root,m,['rations','water','parts'][i],{y:.252+i*.435,z:-.1405,width:.33,height:.165,border:.008,depth:.008});
+    return root;
+  }
   box(root,m.dark,0,.055,-.65,1.57,.105,1.08,.014).name='Cargo pallet';
   for(const x of [-.48,.48])box(root,m.metal,x,.115,-.64,.075,.040,.89);
   const colors=[0x717366,0x53716b,0x827a65];

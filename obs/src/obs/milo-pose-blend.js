@@ -21,9 +21,15 @@ export const MILO_POSE_BLEND=Object.freeze({
   // m/s²: a hand's change of speed about its shoulder. A hand that is suddenly some centimetres on has jumped,
   // even where no joint turned faster than it could.
   jolt:45,
+  // m/s: up to here the limits above hold as they are. Driven faster (the chase), all his joints go faster by as much.
+  walk:1.5,
   // the figure's own frame: moved or turned faster than this (m/s, rad/s), it has been put somewhere else
   frame:{shift:3.5,turn:14},
 });
+
+// How much quicker than a walk his joints go at this pace (m/s). Left out of a run, the net takes every step of it
+// for a jump: he never gets out of the blend, his strides shrink to half and his feet drag.
+export const quickness=speed=>Math.max(1,Math.abs(speed)/MILO_POSE_BLEND.walk);
 
 const within=({side},elbow,hand)=>Object.values(armExcess({side,elbow:{quaternion:elbow},hand:{quaternion:hand}})).every(past=>past<1);
 
@@ -43,9 +49,10 @@ export class MiloPoseBlend{
   // Call once the frame's pose is complete. Returns true while a jump is being taken up.
   // detect: look for jumps (false where the motion itself is quick and exact: the ladder, the
   // stair flights; a blend asked for with begin() is still carried out)
+  // quick: how much quicker than in a walk the joints go by themselves (quickness)
   // (last of all the elbows: one that jumps while its hand stays is steadied, arm-steady.js)
   apply(dt,options){const active=this.blend(dt,options);this.elbows.apply(dt,options);return active;}
-  blend(dt,{detect=true}={}){
+  blend(dt,{detect=true,quick=1}={}){
     // (the same moment again, paused or drawn twice: the pose it was shown in)
     if(!(dt>0)){if(this.from)this.show(this.snapshot());return Boolean(this.from);}
     const raw=this.snapshot(),step=Math.min(dt,.05),place=this.root.position.clone(),facing=this.root.quaternion.clone();
@@ -66,8 +73,8 @@ export class MiloPoseBlend{
     const pace=this.raw&&this.reach?reach.map((at,i)=>at.clone().sub(this.reach[i]).divideScalar(step)):null;
     let started=false;
     if(this.raw){
-      const jolted=Boolean(this.pace&&pace)&&pace.some((v,i)=>v.distanceTo(this.pace[i])>MILO_POSE_BLEND.jolt*step);
-      const jumped=this.joints.some(([,limit],i)=>raw[i].q.angleTo(this.raw[i].q)>limit*step||raw[i].p.distanceTo(this.raw[i].p)>MILO_POSE_BLEND.shift*step);
+      const jolted=Boolean(this.pace&&pace)&&pace.some((v,i)=>v.distanceTo(this.pace[i])>MILO_POSE_BLEND.jolt*quick*quick*step);
+      const jumped=this.joints.some(([,limit],i)=>raw[i].q.angleTo(this.raw[i].q)>limit*quick*step||raw[i].p.distanceTo(this.raw[i].p)>MILO_POSE_BLEND.shift*quick*step);
       if((detect&&(jumped||jolted))||this.pending){
         this.from=this.shown;this.age=0;started=true;
         const B=MILO_POSE_BLEND,shift=Math.max(...raw.map((joint,i)=>joint.p.distanceTo(this.shown[i].p))),turn=Math.max(...raw.map((joint,i)=>joint.q.angleTo(this.shown[i].q)));

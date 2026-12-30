@@ -1,0 +1,383 @@
+{
+ "head breadth, greatest": {
+  "value": 148.9,
+  "mean": 152.1,
+  "sd": 6.2,
+  "source": "3DFN eu-eu"
+ },
+ "head length g-op": {
+  "value": 195.97,
+  "mean": 198.9,
+  "sd": 7.9,
+  "source": "3DFN"
+ },
+ "head height v-n": {
+  "value": 104.22
+ },
+ "head and face height v-gn": {
+  "value": 228.22
+ },
+ "forehead breadth ft-ft": {
+  "value": 109.56,
+  "mean": 110.2,
+  "sd": 9.5,
+  "source": "3DFN (F07: 115.9)"
+ },
+ "forehead height tr-n": {
+  "value": 80.32
+ },
+ "face breadth zy-zy": {
+  "value": 137.81,
+  "mean": 138.9,
+  "sd": 6.7,
+  "source": "3DFN (F07: 139.1)"
+ },
+ "bizygomatic breadth, greatest": {
+  "value": 143.32,
+  "mean": 142.2,
+  "sd": 6.3,
+  "source": "NIOSH"
+ },
+ "jaw breadth go-go": {
+  "value": 112.26,
+  "mean": 104.5,
+  "sd": 8.6,
+  "source": "3DFN (F07: 105.6)"
+ },
+ "bigonial breadth, greatest": {
+  "value": 125.77,
+  "mean": 119.2,
+  "sd": 9.9,
+  "source": "NIOSH (the most lateral points of the angles, on the skin)"
+ },
+ "bitragion breadth t-t": {
+  "value": 143.33,
+  "mean": 148.7,
+  "sd": 6.0,
+  "source": "3DFN (F94: 146.8)"
+ },
+ "face height n-gn": {
+  "value": 124.02,
+  "mean": 128.6,
+  "sd": 6.8,
+  "source": "3DFN (F94: 124.7)"
+ },
+ "face length sellion-menton": {
+  "value": 122.14,
+  "mean": 122.7,
+  "sd": 6.9,
+  "source": "NIOSH"
+ },
+ "upper face height n-sto": {
+  "value": 78.22,
+  "mean": 79.5,
+  "sd": 4.6,
+  "source": "3DFN (F94: 76.6)"
+ },
+ "lower face height sn-gn": {
+  "value": 69.46,
+  "mean": 74.2,
+  "sd": 5.6,
+  "source": "3DFN (F94: 72.6)"
+ },
+ "subnasale-menton": {
+  "value": 73.07
+ },
+ "jaw height sto-gn": {
+  "value": 46.03,
+  "mean": 48.0,
+  "sd": 4.0,
+  "source": "F07 (spread not given: taken as 4)"
+ },
+ "chin height sl-gn": {
+  "value": 28.46,
+  "mean": 33.1,
+  "sd": 3.5,
+  "source": "F07 (spread not given: taken as 3.5)"
+ },
+ "ear before the root of the nose t-n": {
+  "value": 123.91,
+  "mean": 127.6,
+  "sd": 4.9,
+  "source": "3DFN (F94: 126.6)"
+ },
+ "ear before the base of the nose t-sn": {
+  "value": 130.78,
+  "mean": 133.7,
+  "sd": 4.9,
+  "source": "3DFN (F94: 133.0)"
+ },
+ "ear before the chin t-gn": {
+  "value": 152.22,
+  "mean": 152.7,
+  "sd": 6.4,
+  "source": "3DFN (F94: 148.5)"
+ },
+ "between the inner corners en-en": {
+  "value": 32.1,
+  "mean": 32.7,
+  "sd": 3.1,
+  "source": "3DFN (F94: 33.3)"
+ },
+ "between the outer corners ex-ex": {
+  "value": 90.01,
+  "mean": 88.7,
+  "sd": 4.0,
+  "source": "3DFN (F94: 91.2)"
+ },
+ "eye fissure length en-ex": {
+  "value": 29.7,
+  "mean": 28.7,
+  "sd": 2.0,
+  "source": "3DFN (F94: 31.3 by caliper)"
+ },
+ "eye fissure height ps-pi": {
+  "value": 8.7,
+  "mean": 9.0,
+  "sd": 1.2,
+  "source": "Rana 2023 (Price 2009: 9.4)"
+ },
+ "upper lid over the pupil (MRD1)": {
+  "value": 3.71,
+  "mean": 3.5,
+  "sd": 0.8,
+  "source": "Rana 2023"
+ },
+ "lower lid under the pupil (MRD2)": {
+  "value": 4.95,
+  "mean": 5.5,
+  "sd": 0.9,
+  "source": "Rana 2023"
+ },
+ "slant of the eye fissure, degrees": {
+  "value": 0.66
+ },
+ "outer corner of the eye over the inner": {
+  "value": 0.33,
+  "mean": 2.0,
+  "sd": 1.5,
+  "source": "van den Bosch 1999 (kept low on purpose: the covers, the user 2026-12-29)"
+ },
+ "between the pupils": {
+  "value": 62.64,
+  "mean": 64.0,
+  "sd": 3.4,
+  "source": "ANSUR"
+ },
+ "eyeball diameter": {
+  "value": 25.2,
+  "mean": 24.2,
+  "sd": 1.9,
+  "source": "Bekerman 2014"
+ },
+ "iris diameter": {
+  "value": 11.8,
+  "mean": 11.8,
+  "sd": 0.4,
+  "source": "Ruefer 2005"
+ },
+ "pupil to outer corner, from the front": {
+  "value": 13.68
+ },
+ "pupil to inner corner, from the front": {
+  "value": 15.27
+ },
+ "lids off the ball at most, between the corners": {
+  "value": 0.17
+ },
+ "front of the eye before the outer rim of the socket": {
+  "value": 14.62,
+  "mean": 17.0,
+  "sd": 2.65,
+  "source": "Barretto & Mathog 1999 (Migliori & Gladstone 1984: 16.5)"
+ },
+ "front of the eye behind the root of the nose": {
+  "value": 10.88,
+  "mean": 11.5,
+  "sd": 2.5,
+  "source": "Byrd & Hobar 1993: 9 to 14 mm"
+ },
+ "front of the eye behind the brow, glabella": {
+  "value": 13.99
+ },
+ "outer corner behind the front of the eye": {
+  "value": 9.77
+ },
+ "brow over the pupil, its middle": {
+  "value": 12.82
+ },
+ "nose height n-sn": {
+  "value": 56.24,
+  "mean": 57.0,
+  "sd": 4.0,
+  "source": "3DFN (F94: 54.8)"
+ },
+ "nose length sellion-subnasale": {
+  "value": 51.75,
+  "mean": 52.3,
+  "sd": 3.9,
+  "source": "NIOSH"
+ },
+ "bridge of the nose n-prn": {
+  "value": 47.45,
+  "mean": 50.4,
+  "sd": 3.9,
+  "source": "3DFN (F94: 50.0)"
+ },
+ "nose breadth al-al": {
+  "value": 34.15,
+  "mean": 36.2,
+  "sd": 2.9,
+  "source": "3DFN (F94: 34.9)"
+ },
+ "root of the nose, breadth": {
+  "value": 22.24
+ },
+ "tip of the nose sn-prn": {
+  "value": 22.57,
+  "mean": 21.0,
+  "sd": 2.0,
+  "source": "3DFN (F94: 19.5)"
+ },
+ "nostril across, each": {
+  "value": 8.97
+ },
+ "mouth breadth ch-ch": {
+  "value": 53.13,
+  "mean": 51.2,
+  "sd": 3.9,
+  "source": "3DFN (F94: 54.5 by caliper)"
+ },
+ "upper lip sn-sto": {
+  "value": 23.73,
+  "mean": 23.7,
+  "sd": 2.5,
+  "source": "3DFN (F94: 22.3)"
+ },
+ "skin of the upper lip sn-ls": {
+  "value": 16.28,
+  "mean": 17.7,
+  "sd": 2.4,
+  "source": "3DFN (F94: 15.9)"
+ },
+ "red of the upper lip ls-sto": {
+  "value": 6.75,
+  "mean": 7.2,
+  "sd": 1.7,
+  "source": "3DFN (F94: 8.0)"
+ },
+ "red of the lower lip sto-li": {
+  "value": 7.9,
+  "mean": 8.3,
+  "sd": 2.6,
+  "source": "3DFN (F94: 9.3)"
+ },
+ "lower lip sto-sl": {
+  "value": 17.55,
+  "mean": 19.8,
+  "sd": 2.9,
+  "source": "3DFN (F94: 19.7)"
+ },
+ "ear length sa-sba": {
+  "value": 59.99,
+  "mean": 62.4,
+  "sd": 3.7,
+  "source": "Farkas, as quoted"
+ },
+ "ear breadth pra-pa": {
+  "value": 34.09,
+  "mean": 36.1,
+  "sd": 3.0,
+  "source": "ANSUR (greatest breadth across the long axis)"
+ },
+ "ear-eye plane rises to the front, degrees": {
+  "value": 7.33
+ },
+ "before the plumb line through subnasale: glabella": {
+  "value": -7.96,
+  "mean": -8.0,
+  "sd": 2.5,
+  "source": "ARNETT"
+ },
+ "before the plumb line through subnasale: lower rim of the socket": {
+  "value": -20.47,
+  "mean": -22.4,
+  "sd": 2.7,
+  "source": "ARNETT"
+ },
+ "before the plumb line through subnasale: cheekbone": {
+  "value": -30.05,
+  "mean": -25.2,
+  "sd": 4.0,
+  "source": "ARNETT (set back on purpose: the user, 2026-12-29)"
+ },
+ "before the plumb line through subnasale: base of the wing of the nose": {
+  "value": -13.81,
+  "mean": -15.0,
+  "sd": 1.7,
+  "source": "ARNETT"
+ },
+ "before the plumb line through subnasale: tip of the nose": {
+  "value": 15.85,
+  "mean": 17.4,
+  "sd": 1.7,
+  "source": "ARNETT"
+ },
+ "before the plumb line through subnasale: upper lip": {
+  "value": 1.82,
+  "mean": 3.3,
+  "sd": 1.7,
+  "source": "ARNETT"
+ },
+ "before the plumb line through subnasale: lower lip": {
+  "value": 0.29,
+  "mean": 1.0,
+  "sd": 2.2,
+  "source": "ARNETT"
+ },
+ "before the plumb line through subnasale: fold over the chin": {
+  "value": -6.93,
+  "mean": -7.1,
+  "sd": 1.6,
+  "source": "ARNETT"
+ },
+ "before the plumb line through subnasale: chin": {
+  "value": -4.7,
+  "mean": -3.5,
+  "sd": 1.8,
+  "source": "ARNETT"
+ },
+ "forehead leans back, degrees": {
+  "value": 30.11
+ },
+ "angle brow-root-tip of the nose, degrees": {
+  "value": 130.79,
+  "mean": 130.3,
+  "sd": 7.4,
+  "source": "F07"
+ },
+ "angle columella-upper lip, degrees": {
+  "value": 107.46,
+  "mean": 99.8,
+  "sd": 11.8,
+  "source": "F07"
+ },
+ "angle lip-fold-chin, degrees": {
+  "value": 134.6,
+  "mean": 133.3,
+  "sd": 11.8,
+  "source": "HWANG (F07: 113.5 +- 20.7)"
+ },
+ "convexity glabella-subnasale-chin, degrees": {
+  "value": 11.64
+ },
+ "jaw angle: before the ear, angle, chin, degrees": {
+  "value": 111.56
+ },
+ "lower edge of the jaw against the ear-eye plane, degrees": {
+  "value": 31.16
+ },
+ "jaw angle under the pupils": {
+  "value": 78.2
+ }
+}

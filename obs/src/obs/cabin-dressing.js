@@ -143,8 +143,10 @@ function arrangeConsoleChairs(parent,floor,metals){
   const chair=parent.children.find(object=>object.isGroup&&object.position.x===-8.8&&
     object.position.y===floor&&object.position.z===.82&&object.rotation.y===Math.PI);
   chair?.removeFromParent();
-  const baked=[0,1,2].map(pilotSeat);
+  const middle=pilotSeat(1,{moving:true}),baked=[pilotSeat(0),middle?.seat,pilotSeat(2)];
   if(baked[0]){
+    // (the middle one turns when somebody sits down in it, its foot does not: buildShip takes the seat out of the fixed parts)
+    middle.foot.name='Console chair 2 / foot';middle.foot.position.set(CONSOLE_SEAT.x,floor,CONSOLE_SEAT.z);middle.foot.rotation.y=CONSOLE_SEAT.yaw;parent.add(middle.foot);
     baked.forEach((seat,index)=>{
       seat.name=`Console chair ${index+1}`;
       // The middle one stands turned as Milo sits in it; the others look at their desks.

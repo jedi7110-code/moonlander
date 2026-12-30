@@ -42,7 +42,7 @@ for(const who of MEN){
       let white=0,iris=0;
       for(let a=-1;a<=1.001;a+=.08)for(let b=-1;b<=1.001;b+=.08){
         const at=eye.position.clone().add(v(a*radius*1.4,b*radius*1.4,3));
-        if(seen(open,eye,at)){white++;if(Math.hypot(a,b)*1.4<.45)iris++;}
+        if(seen(open,eye,at)){white++;if(Math.hypot(a,b)*1.4<eye.userData.iris)iris++;}
         assert.ok(!seen(shut,eye,at),`the shut lid leaves a gap at ${a.toFixed(2)}, ${b.toFixed(2)}`);
       }
       assert.ok(iris>24&&white>iris*1.4,`${iris} places of the iris and ${white} of the eye are in view`);
@@ -93,6 +93,23 @@ test('looked at from the side and from below, the eyes have no gap into the head
     }
     assert.ok(rays>600&&through/rays<.004,`${who}: ${through} of ${rays} looks go in behind a lid`);
   }
+});
+// The user, 2026-12-30: "the nose is lopsided after all", and of the two halves, "match it to the left".
+test('Milo\'s nose is the same on both sides and has the round tip it was given',()=>{
+  const {face}=crewHead('milo').userData,eye=crewHeadData('milo').eyes[0].centre,skin=posed(face,[0,0]),ray=new Raycaster(),MM=1/55;
+  skin.geometry=triangleSubset(skin.geometry,new Box3(v(-26*MM,eye[1]-56*MM,eye[2]-12*MM),v(26*MM,eye[1]+4*MM,9)));
+  const ahead=(x,y)=>{ray.set(v(x*MM,eye[1]+y*MM,9),v(0,0,-1));const [hit]=ray.intersectObject(skin);return hit?hit.point.z/MM:null;};
+  const under=(x,z)=>{ray.set(v(x*MM,eye[1]-52*MM,z*MM),v(0,1,0));const [hit]=ray.intersectObject(skin);return hit?hit.point.y/MM-eye[1]/MM:null;};
+  let tip=null;for(let y=-34;y<=-18;y+=.5){const z=ahead(0,y);if(!tip||z>tip.z)tip={y,z};}
+  // seen from in front and from below, one half against the other (not at an edge, where a hair's breadth is a step,
+  // nor up inside the nostrils)
+  const off=[];
+  for(let y=-10;y>=-38;y-=2)for(let x=1.5;x<=15;x+=1.5){const a=ahead(x,y),b=ahead(-x,y);if(Math.abs(ahead(x+.5,y)-ahead(x-.5,y))<1.5)off.push(Math.abs(a-b));}
+  for(let z=tip.z-20;z<=tip.z-2;z+=2)for(let x=1;x<=10;x+=1){const a=under(x,z),b=under(-x,z),roof=tip.y-.45*(tip.z-z);if(a!==null&&b!==null&&Math.max(a,b)<roof&&Math.abs(under(x+.5,z)-under(x-.5,z))<1.5)off.push(Math.abs(a-b));}
+  off.sort((a,b)=>a-b);assert.ok(off.length>120,`${off.length} places`);
+  assert.ok(off[Math.floor(off.length*.9)]<.35&&off.at(-1)<1,`90% within ${off[Math.floor(off.length*.9)].toFixed(2)} mm, the worst ${off.at(-1).toFixed(2)}`);
+  const width=back=>[1,-1].map(s=>{let x=0;while(x<20&&ahead(s*x,tip.y)>tip.z-back)x+=.1;return x;});
+  for(const [back,least,most]of [[1,4.2,6],[3,6.4,8.4]])for(const x of width(back))assert.ok(x>least&&x<most,`${back} mm behind the tip it is ${width(back).map(x=>x.toFixed(1))} mm to either side`);
 });
 test('the two men do not share a face',()=>{
   const across=who=>{const p=crewHead(who).userData.face.geometry.attributes.position,out={nose:0,mouth:0};for(let i=0;i<p.count;i++){const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i)-SET+.4545;if(y>.78&&y<.95&&z>2.45)out.nose=Math.max(out.nose,x);if(z>2.72)out.mouth++;}return out;};

@@ -9,7 +9,7 @@ import {MiloWalker,planMiloWalk,poseMiloGait} from '../src/obs/milo-gait.js';
 import {CrewMotion,CREW_GAIT,FLOORS,getStation} from '../src/obs/state.js';
 import {CabinStairs} from '../src/obs/stair-traffic.js';
 import {stationStep,stationVisit,stationWrap,plannedPassage} from '../src/obs/station-step.js';
-import {MiloPoseBlend,MILO_POSE_BLEND} from '../src/obs/milo-pose-blend.js';
+import {MiloPoseBlend,MILO_POSE_BLEND,quickness} from '../src/obs/milo-pose-blend.js';
 
 const body=await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url));
 await loadMiloBody(`data:application/json;base64,${body.toString('base64')}`);
@@ -220,6 +220,28 @@ test('a pose swapped within one frame is taken up over a moment; exact quick mot
   moved(-.05);root.rotation.y=2;assert.equal(blend.apply(dt),false);root.rotation.y=0;moved(-.05);blend.apply(dt);
   // asked for at a hand-over
   blend.begin();moved(-.3);assert.equal(blend.apply(dt),true);
+});
+
+test('at the paces of the chase he takes his full strides: running is not a jump',()=>{
+  // The feet and hands from the hips, over two seconds of a steady run.
+  const reach=(speed,fps,net)=>{
+    const blend=new MiloPoseBlend(root),limbs=[...root.userData.legs.map(l=>l.boot),...root.userData.arms.map(a=>a.hand)],low=limbs.map(()=>[9,9]),high=limbs.map(()=>[-9,-9]);let took=0;
+    for(let i=0;i<fps*2;i++){
+      animateMilo(root,{...idle,moving:true,walkYaw:0,walkDistance:speed*i/fps});root.position.set(0,0,0);root.rotation.set(0,0,0);
+      if(net&&blend.apply(i?1/fps:0,{quick:quickness(speed)}))took++;
+      root.updateMatrixWorld(true);
+      limbs.forEach((limb,k)=>{const {y,z}=limb.getWorldPosition(new Vector3());[y,z].forEach((v,j)=>{low[k][j]=Math.min(low[k][j],v);high[k][j]=Math.max(high[k][j],v);});});
+    }
+    return{took,swing:high.map((v,k)=>v.map((q,j)=>q-low[k][j]))};
+  };
+  // walking up to the spray, the stairs, thrown back, running flat out (curtis-incident.js)
+  for(const speed of [1.55,2.02,-2.1,2.58])for(const fps of [30,60]){
+    const own=reach(speed,fps,false),shown=reach(speed,fps,true);
+    assert.equal(shown.took,0,`${speed} m/s at ${fps} fps: blended in ${shown.took} frames`);
+    shown.swing.forEach((v,k)=>v.forEach((q,j)=>assert.ok(Math.abs(q-own.swing[k][j])<.02,`${speed} m/s, limb ${k}: ${q.toFixed(2)} m of ${own.swing[k][j].toFixed(2)}`)));
+    assert.ok(shown.swing[0][1]>.7&&shown.swing[0][0]>.12,'a whole stride, the foot well off the deck');
+  }
+  assert.equal(quickness(1.2),1,'the cabin walk is held to the limits as they are');
 });
 
 // ---- Found by an independent review of the first version

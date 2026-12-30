@@ -30,7 +30,7 @@ export function lensOpening(position,jaw,mouth,full=lipDrop(position,jaw,mouth))
 // in front of them.
 export function insideMouth(position,normal,index,[mx,my,mz]){
   const inside=new Float32Array(position.length/3),near=[],faces=[];
-  const here=i=>Math.abs(position[i*3]-mx)<1.25&&Math.abs(position[i*3+1]-my)<.45&&position[i*3+2]>mz-REACH.back;
+  const here=i=>Math.abs(position[i*3]-mx)<1.25&&position[i*3+1]-my<.27&&my-position[i*3+1]<.45&&position[i*3+2]>mz-REACH.back; // (not as high as the nostrils)
   // (at the sides only what faces inwards: the angle of the jaw lies behind the cheeks as well)
   const outer=i=>Math.abs(position[i*3]-mx)>.60&&normal[i*3]*Math.sign(position[i*3]-mx)>0;
   for(let i=0;i<inside.length;i++)if(here(i)&&!outer(i))near.push(i);

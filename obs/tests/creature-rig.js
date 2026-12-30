@@ -5,11 +5,13 @@ import {Matrix4,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {dressCreature} from '../src/obs/creature-model.js';
 import {CreatureActor,SCALE} from '../src/obs/creature-motion.js';
+import {parseMatch} from '../src/obs/creature-match.js';
 
 export async function loadActor(){
   const file=await readFile(new URL('../public/assets/obs/creature/creature.glb',import.meta.url));
   const gltf=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
-  return new CreatureActor(dressCreature(gltf.scene));
+  const places=await readFile(new URL('../public/assets/obs/creature/from-curtis.bin',import.meta.url));
+  return new CreatureActor(Object.assign(dressCreature(gltf.scene),{data:{match:parseMatch(places.buffer.slice(places.byteOffset,places.byteOffset+places.byteLength))}}));
 }
 
 // Every nth skinned vertex, in carrier metres, with the bone that owns it.

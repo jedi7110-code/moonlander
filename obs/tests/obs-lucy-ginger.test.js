@@ -19,6 +19,14 @@ async function create(){
   const root=createCabinLucy({gltf:await new GLTFLoader().parseAsync(bytes('lucy-cabin.glb'),''),poses},{random:()=>.5}),run=createLucyRunRig(root),asset=readGinger(bytes('lucy-body.bin'));
   new Scene().add(root);return {root,run,asset,dress:wearGinger(root,asset)};
 }
+test('the lamps come back green out of her pupils only where that is asked for, as in the observation mode',async()=>{
+  const {root,asset,dress}=await create(),plain=dress.cat.eyes[0].material;assert.ok(!('TAPETUM' in plain.defines),'the cabin keeps her eyes as they were');
+  dress.dispose();const shining=wearGinger(root,asset,{eyeshine:true}).cat.eyes[0].material;assert.ok('TAPETUM' in shining.defines);
+  const shader={uniforms:{},vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <lights_pars_begin>\n#include <map_fragment>\n#include <lights_fragment_end>'};
+  shining.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/vec3 tapetum\(IncidentLight lamp/);assert.match(shader.fragmentShader,/totalEmissiveRadiance\+=\d+\.\d+\*back\*hole/,'a number GLSL reads as a float');
+  assert.match(fs.readFileSync(new URL('../src/obs/character-cast.js',import.meta.url),'utf8'),/wearGinger\(root,asset,\{[^}]*eyeshine:true/);
+});
 const point=new Vector3();
 function play({root,run,dress},options,seconds,each=()=>{},{rate=60,clock=i=>i/rate}={}){
   for(let i=0;i<seconds*rate;i++){

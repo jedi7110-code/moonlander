@@ -26,8 +26,18 @@ export function middles({mesh,bone,rings}){
     return low.add(high).multiplyScalar(.5);
   });
 }
-// How far, in degrees, the line through the middles leans away from how it lay at rest, section by section.
-export function strays(rest,now){
-  const out=[];for(let k=1;k<now.length-1;k++){const a=rest[k+1].clone().sub(rest[k-1]),b=now[k+1].clone().sub(now[k-1]);out.push(a.angleTo(b)*DEG);}
+// The front of each section, seen from the bone: the upper line of a thigh one sees, and the front of a shin. (Trousers with room
+// in them hang down under a level thigh, and take the middle of it along: that is no bend.)
+export function fronts({mesh,bone,rings}){
+  into.copy(bone.matrixWorld).invert().multiply(mesh.matrixWorld);
+  return rings.map(ring=>{
+    const depth=[];let high=0;for(const i of ring){mesh.getVertexPosition(i,v).applyMatrix4(into);depth.push(v.z);high+=v.y;}
+    depth.sort((a,b)=>b-a);return new Vector3(0,high/ring.length,(depth[0]+depth[1]+depth[2]+depth[3])/4);
+  });
+}
+// How far, in degrees, the line through the middles leans away from how it lay at rest, section by section (reach: to how many
+// sections on either side it is drawn; over one of them a fold of the cloth counts for as much as a bend).
+export function strays(rest,now,reach=1){
+  const out=[];for(let k=reach;k<now.length-reach;k++){const a=rest[k+reach].clone().sub(rest[k-reach]),b=now[k+reach].clone().sub(now[k-reach]);out.push(a.angleTo(b)*DEG);}
   return out;
 }

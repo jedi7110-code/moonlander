@@ -90,6 +90,7 @@ const upright=new THREE.Quaternion(),standElbow=new THREE.Quaternion().setFromEu
 //         floor, `pitch` 0..1 scaling the roll of the foot (default: lift), `turnout` 0..1
 //         scaling how far the toes point outward, `stride` the local scale of the step (for the knee),
 //         `rest` 0..1 how far the leg is simply the standing leg (only where the foot stands at rest),
+//         `bend` (x,z) => {x,z,yaw}: where that place is, and how the foot is turned, on a bent way (lane-walk.js),
 //         `ahead` how far the knee's aim is put forward of the measured one (m, default .30)
 // Without options this is the plain mocap pose.
 export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift=0,bob=1,centre=0,sideSway=1,aside=0,forward=0,feet=null}={}){
@@ -129,7 +130,9 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
       const rest=leg.position.clone().add(knee.position).add(boot.position);
       target.x=placed.x;target.z=placed.z+rest.z*(1-(placed.turnout??1));target.y-=.003*(1-walk);
     }
-    stood.set(side,{foot,target,placed});
+    const turned=placed?.bend?.(target.x,target.z);
+    if(turned){target.x=turned.x;target.z=turned.z;foot.premultiply(new THREE.Quaternion().setFromAxisAngle(yAxis,turned.yaw));}
+    stood.set(side,{foot,target,placed,turned:turned?.yaw??0});
     const joint=leg.position.clone().sub(hipPivot).applyQuaternion(pelvis).add(hip),x=target.x-joint.x,z=target.z-joint.z;
     reaches.push(target.y-joint.y+Math.sqrt(Math.max(.01,STANCE_REACH**2-x*x-z*z))+4*Math.max(0,clearance-.015));
   }
@@ -168,7 +171,7 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
     relaxMiloHand({fingers,thumb,side});
   }
   for(const {leg,knee,boot,side} of legs){
-    const prefix=side<0?'Left':'Right',{foot,target,placed}=stood.get(side);
+    const prefix=side<0?'Left':'Right',{foot,target,placed,turned}=stood.get(side);
     target.sub(body.position).applyQuaternion(inversePelvis);
     const pole=p[prefix+'Leg'].clone();pole.y+=.107-data.ankleHeight+.006;
     if(placed){
@@ -181,7 +184,8 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
     // The recorded knee says which way it bends. Off a nearly straight leg that is a matter of millimetres:
     // there it points ahead, a little out, and the thigh is not wrung by them.
     const along=target.clone().sub(leg.position).normalize(),way=pole.sub(leg.position);way.addScaledVector(along,-way.dot(along));
-    solveHingeLeg({leg,knee,boot},target,way.add(KNEE_AHEAD));
+    way.add(KNEE_AHEAD);if(turned)way.applyAxisAngle(yAxis,turned/2);   // (the knee between the hips and the foot)
+    solveHingeLeg({leg,knee,boot},target,way);
     if(placed?.rest>0){leg.quaternion.slerp(upright,placed.rest);knee.quaternion.slerp(upright,placed.rest);}
     boot.quaternion.copy(pelvis).multiply(leg.quaternion).multiply(knee.quaternion).invert().multiply(foot);
   }

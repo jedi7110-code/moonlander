@@ -1,8 +1,13 @@
-import {CABIN_AISLE,LOUNGE_TABLE,LOUNGE_ACCESS,getStation,ladderApproachDepth,LADDER_WAY} from './layout.js';
+import {CABIN_AISLE,CONSOLE_SEAT,DECK,LOUNGE_TABLE,LOUNGE_ACCESS,getStation,ladderApproachDepth,LADDER_WAY} from './layout.js';
 
 const loungeEntry=(getStation('lounge').x-700)*.022+LOUNGE_ACCESS.sideX;
 export const LOUNGE_TABLE_PASSAGE=Object.freeze({floor:1,x:LOUNGE_TABLE.x,
   halfWidth:LOUNGE_TABLE.x-loungeEntry,depth:LOUNGE_TABLE.z+LOUNGE_TABLE.depth/2+.45});
+// The three pilots' chairs stand in the aisle of LEVEL 1: it bends out behind them, level over all three and so
+// also where he stops for the middle one, and is back in line before the stair tower on the left.
+// (laneOnly: the robot in its dock beside the first desk is not in the way)
+export const CONSOLE_PASSAGE=Object.freeze({laneOnly:true,floor:DECK.OPERATIONS,x:CONSOLE_SEAT.x,halfWidth:3.32,level:1.90,depth:1.57});
+export const inConsolePassage=(floor,x)=>floor===CONSOLE_PASSAGE.floor&&Math.abs(x-CONSOLE_PASSAGE.x)<CONSOLE_PASSAGE.halfWidth;
 // Both bends share the narrow robot lane; reserve them while the crew passes.
 export function crewPassages(actor){
   const sofa=actor?.loungeAvoidance?.robot?null:actor?.loungeAvoidance;
@@ -14,7 +19,9 @@ export function crewPassages(actor){
     const right=Math.max(sofa.x+sofa.halfWidth,table.x+table.halfWidth);
     return [{floor:table.floor,x:(left+right)/2,halfWidth:(right-left)/2}];
   }
-  return [sofa,table].filter(Boolean);
+  // (once he sits in the chair, turned to his desk, the lane behind him is free again)
+  const console=actor?.floor===CONSOLE_PASSAGE.floor&&!actor.aside?.clear?CONSOLE_PASSAGE:null;
+  return [sofa,table,console].filter(Boolean);
 }
 
 // The aisle line, straight past the ladder's doorway. ladderSide: on the way to the ladder or from
@@ -36,6 +43,10 @@ export function crewWalkway(x,floor,facing=1,avoidance=null,tableAccess=false,la
     z+=height*t*t*t*(10+t*(-15+6*t));
     slope-=Math.sign(x-LOUNGE_TABLE.x)*height*30*t*t*(1-t)*(1-t)/(outer-inner);
     detouring||=t>0;
+  }
+  if(inConsolePassage(floor,x)){
+    const {halfWidth:outer,level:inner,depth}=CONSOLE_PASSAGE,dx=x-CONSOLE_PASSAGE.x,t=Math.min(1,(outer-Math.abs(dx))/(outer-inner)),height=depth-CABIN_AISLE.crewZ;
+    z+=height*t*t*t*(10+t*(-15+6*t));slope-=Math.sign(dx)*height*30*t*t*(1-t)*(1-t)/(outer-inner);detouring=true;
   }
   if(avoidance&&avoidance.floor===floor){
     const dx=x-avoidance.x,r=avoidance.halfWidth;

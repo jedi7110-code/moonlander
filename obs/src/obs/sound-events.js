@@ -107,11 +107,9 @@ export class CabinSoundEvents {
     const encounter=cat?.curtisEncounter;
     const fleeing=encounter?.phase==='flee'?encounter:null;
     if(fleeing&&this.fleeingCat!==fleeing){
-      // The close-up cuts to Lucy as she twists to run. The cabin overview
-      // listener stays on the previous room during the film.
+      // (in the film her cries go with the picture: incident-audio.js)
       const m=cat.motion;
-      const position=encounter.story?.active?null:{x:(m.x-700)*.022,y:(870-m.y)*.016+(m.elevation??0)+.3,z:m.z};
-      this.audio.play('catChirp',{position,rate:1.14,volume:1.45});
+      if(!encounter.story?.active)this.audio.play('catChirp',{position:{x:(m.x-700)*.022,y:(870-m.y)*.016+(m.elevation??0)+.3,z:m.z},rate:1.14,volume:1.45});
     }
     this.fleeingCat=fleeing;
   }

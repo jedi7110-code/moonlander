@@ -11,7 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '../../stair-tower/build'))
 import shop
 import tower
-from kit import A, box, circle, drum, frame, lathe, move, nut, plate, rect, tube, turn
+from atlas import BANDS
+from kit import A, SHEET, box, circle, drum, frame, lathe, move, nut, plate, rect, tube, turn
 from shop import FINE, UP, Body, loft, panel, strip
 from tower import post, rivets
 shop.kit.FINISH.update(ops=(0x5f645c, 0, .62, .20, .06), opsdark=(0x474b46, 0, .64, .20, .08), wall=(0xaaa591, 0, .68, .20, .07), dado=(0x6d7b6c, 0, .62, .26, .08), kickplate=(0x43463f, .05, .60, .10, .16), band=(0x969080, 0, .62, .34, .08), nose=(0x969080, 0, .58, .40, .12), hull2=(0x5b5a50, .10, .62, .36, .30), floor=(0x4a453b, .40, .60, .16, .14), treadplate=(0x5a5449, .60, .46, .30, .30),
@@ -96,10 +97,34 @@ def outlet(b, m):
     b.add(box(.105, .010, .012, .003), 'steel', m @ move(0, .041, .020))
 
 
+# Where hands have rubbed the paint of a hand hold through: metres along the bar from its middle, upward. They close
+# round it between hip and chest, which is its upper two thirds; the bends and the foot nobody holds.
+GRIP = ((-.197, 0), (-.160, .15), (-.098, .44), (-.020, .50), (.100, .50), (.197, .44), (.235, 0))
+KNOCKS = (.055, .075)                                    # the paint elsewhere: only chipped where something struck it, mostly on the side of the room
+
+
 def grab(b, x, y, h=.46, z=WALL):
-    """Hand hold beside a hatch: paint gone where hands close round it."""
-    pts = [(x, y - h / 2, z), (x, y - h / 2, z + .068), (x, y + h / 2, z + .068), (x, y + h / 2, z)]
-    b.add(tube(pts, .0155, 10, 'paint', radius=.045, steps=4, caps=False), 'rail', wear=.45)
+    """Hand hold beside a hatch: paint gone where hands close round it, lower down only the chips of knocks."""
+    sides, r = 10, .0155
+    rng = np.random.default_rng([int(round(abs(v) * 1e4)) for v in (x, y, z)] + [int(x > 0)])
+    foot = rng.uniform(0, .015)                           # no two are worn down to the same height
+    grip = [(t + foot * (0 < i < 3), w) for i, (t, w) in enumerate(GRIP)]
+    rings = [t for t, _ in grip if abs(t) < h / 2 - .068]    # nearer the ends a point would pull the bends tighter
+    pts = [(x, y - h / 2, z), (x, y - h / 2, z + .068), *[(x, y + t, z + .068) for t in rings], (x, y + h / 2, z + .068), (x, y + h / 2, z)]
+    P, F, U = tube(pts, r, sides, 'paint', radius=.045, steps=4, caps=False)
+    P = np.asarray(P, float)
+    centres = P.reshape(-1, sides, 3).mean(1)
+    run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(centres, axis=0), axis=1))]
+    held = np.interp(run - run[-1] / 2, *zip(*grip)) * rng.uniform(.94, 1.04)
+    room = np.clip((P - np.repeat(centres, sides, 0))[:, 2] / r, -1, 1) * .5 + .5
+    # A hand does not stop at a line: the edge of the bare part wanders round the bar.
+    worn = np.maximum(KNOCKS[0] + KNOCKS[1] * room, np.repeat(held, sides) * rng.uniform(.80, 1.20, len(P)))
+    # The sheet lies on the bar at one scale both ways (a pipe stretches it fourteen times along itself: streaks, no chips),
+    # and every bar takes a place of its own in it, or each would be chipped in the same spots.
+    lo, hi = BANDS['paint']
+    at, across = rng.uniform(0, SHEET * 2.5), rng.uniform(lo + 46, hi - 46)
+    U = [np.column_stack([at + u[:, 0] * 3, across + (u[:, 1] - (lo + hi) / 2) / 3]) for u in U]
+    b.add((P, F, U), 'rail', wear=[worn[list(f)] for f in F])
     for s in (-1, 1):
         q = frame((x, y + s * h / 2, z), (1, 0, 0), (0, 0, 1))
         b.add(lathe([(0, 0), (0, .036), (.007, .036), (.013, .020), (.013, 0)], 12, 'paint'), 'rail', q @ UP, wear=.25)

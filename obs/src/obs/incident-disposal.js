@@ -11,7 +11,7 @@ import {updateMiloBandage} from './milo-bandage.js';
 import {poseArm} from './incident-extinguisher.js';
 import {disposalFrame,transportFrame} from './incident-ending.js';
 import {CONTROL_AT,ease} from './curtis-incident.js';
-import {fallShift} from './incident-path.js';
+import {fallPlace} from './incident-path.js';
 import {fitting,fittingReady} from './fittings.js';
 
 const v=(...args)=>new T.Vector3(...args);
@@ -168,7 +168,7 @@ export function disposalScene(view,cast){
       const cut=CUTS[second?1:0];
       const u=T.MathUtils.clamp((t-cut.at)/1.16,0,1);
       const press=ease(0,.55,u)-ease(.7,1,u);
-      const cx=f.curtisX-f.side*cut.d,aisle=Math.min(2,f.curtisZ),z=aisle-fallShift(aisle);
+      const aisle=Math.min(2,f.curtisZ),place=fallPlace(f.floor,f.curtisX,f.side,aisle,f.gap),cx=f.curtisX-f.side*(cut.d-place.recoil),z=aisle-place.shift;
       tool.rotation.set(0,-Math.PI/2,-.27-.18*press,'YXZ');
       tool.position.set(cx,f.y+(second?1.24:1.31)-.28*press,z-.55+.27*u);
       handle(milo,t,cx,f.y,z-.97,null,tool,.24+.27*press);

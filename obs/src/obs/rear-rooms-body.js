@@ -9,6 +9,7 @@ export const useRearRooms=(data,maps)=>useCabinPlate('rear',data,maps);
 export const rearRoomsReady=()=>cabinPlateReady('rear');
 export const rearPieceReady=name=>cabinPlateReady('rear',name);
 let weave=null;
+export const clothWeave=()=>weave;
 export async function loadRearRooms({base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/`,...options}={}){
   const sheet=new THREE.TextureLoader().loadAsync(`${base}fittings/weave.webp`);sheet.catch(()=>{});
   await loadCabinPlate('rear',{base,...options});

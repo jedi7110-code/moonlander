@@ -6,7 +6,7 @@ import {loadMiloClothes} from './milo-clothes.js';
 import {loadCrewBoots} from './crew-boots.js';
 import {attachHeldHand} from './held-hand.js';
 import {HAND_FIT,createForearm,updateForearm} from './milo-forearm.js';
-import {fleshLight,SKIN_GRAIN} from './crew-skin.js';
+import {fleshLight,SHEEN,SKIN_GRAIN} from './crew-skin.js';
 
 let bodyData=null,tattooMaps=null,tattooRightUpper=null,shirtBackPrint=null;
 // Pose changes only flag the skin bounds; the next raycast recomputes them.
@@ -171,9 +171,9 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
         float det=dot(sx,rx)*faceDirection;vec3 slope=sign(det)*(dFdx(skinRelief)*rx+dFdy(skinRelief)*ry);
         normal=normalize(abs(det)*normal+clamp(slope,-abs(det)*.6,abs(det)*.6));
       }`);
-    fleshLight(shader);
+    fleshLight(shader,undefined,{dry:true,sheen:lean?SHEEN*.45:1}); // (lean: Curtis)
   };
-  material.customProgramCacheKey=()=> 'crew-bare-body-v47';
+  material.customProgramCacheKey=()=>`crew-bare-body-v52${lean?'-lean':''}`;
   const mesh=new THREE.SkinnedMesh(geometry,material);mesh.name='Continuous sample-based human body';
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;body.add(mesh);
   // Only raycasts need pose-accurate bounds. Discarding them every frame made the

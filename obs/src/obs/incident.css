@@ -11,7 +11,7 @@
 .incident{position:absolute;inset:0;z-index:10;overflow:hidden;user-select:none;touch-action:none;color:#fff;--bar:clamp(34px,9.5vh,134px);--hurt:0;--hit:0}
 [data-incident=film] .incident{background:linear-gradient(to bottom,#030404 0 var(--bar),transparent var(--bar) 63%,#0304077d calc(100% - var(--bar)),#030404 calc(100% - var(--bar))),radial-gradient(ellipse at 50% 48%,transparent 39%,#02040585 95%)}
 .incident-sub{position:absolute;left:4%;right:4%;bottom:calc(var(--bar) * .65);text-align:center;font-weight:500;font-size:clamp(16px,2.75vh,32px);letter-spacing:.055em;line-height:1.6;text-shadow:0 2px 5px #000,0 1px 2px black,0 0 12px #000}
-.incident-sub b{display:block;color:#f0cf95;font:600 clamp(13px,1.89vh,21px) var(--mono);letter-spacing:.21em;margin-bottom:.36em}
+[data-incident=play] .incident-sub{bottom:max(13%,112px);z-index:1;pointer-events:none}
 .incident-paused,.incident-end{position:absolute;inset:0;background:#060a0bbd;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:clamp(18px,3.3vh,30px);letter-spacing:.09em;gap:22px}
 .incident-end button{background:#eceddc;color:#162024;font-size:15px;font-weight:600;padding:12px 21px}
 .incident-hud{position:absolute;inset:0;background:linear-gradient(#050a0dd1,transparent 18% 75%,#020508e6),radial-gradient(ellipse at center,transparent 45%,rgb(166 23 9 / var(--hurt))),rgb(255 225 185 / calc(.12 * var(--hit)))}

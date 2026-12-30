@@ -1,9 +1,12 @@
 import {pursuitContact} from './incident-gait.js';
+import {createCabinRoom} from './cabin-room.js';
 import {CONTROL_AT,incidentFrame} from './curtis-incident.js';
 
 const startDistance=incidentFrame(CONTROL_AT).advance;
 
 // Mechanical effects only. All character vocals use the recorded reel.
+// The whole scene is held back by 4 dB (the user, 2026-12-28): these here, and the reel by its gain in sound-library.js.
+const SCENE=.63;
 function samples(kind,rate){
   const length={cutter:1.16,bite:.5,hatch:.85,vent:1.84,swing:.31,spray:.76,impact:.46,smash:.84,table:.74,stomp:.28,tread:.36,scrape:.31,pickup:.32}[kind];
   const data=new Float32Array(Math.ceil(rate*length));
@@ -64,13 +67,12 @@ function samples(kind,rate){
     peak=Math.max(peak,Math.abs(data[i]));
   }
   const volume={hatch:.27,vent:.23,bite:.37,cutter:.22,swing:.22,spray:.22,stomp:.22,tread:.26,scrape:.16}[kind]??.55;
-  for(let i=0;i<data.length;i++)data[i]*=volume/peak;
+  for(let i=0;i<data.length;i++)data[i]*=SCENE*volume/peak;
   return data;
 }
 // [start, duration] in the mono voice reel. Leave the intervening silence
 // out of the clip so the following take can never leak into an attack.
 const takes={
-  pain:[[0,1.76],[16.12,1.12]],
   change:[[2,5.65]],
   lunge:[[7.85,1.11]],
   growl:[[7.85,1.11]],
@@ -80,16 +82,31 @@ const takes={
   hurt:[[17.42,.755],[18.32,.72],[19.19,.57]],
   miloFall:[[19.96,1.32]]
 };
+// What goes on under Milo's words, not over them, and how far it is held back.
+const UNDER={change:.24,lunge:.4,snarl:.45};
+// Lucy, startled and then running: her one recorded cry (cat-meow.wav), quicker and higher than when she is hungry.
+// [start, duration] in it, rate, volume. As the picture comes down to her, and as she bolts.
+const lucy={catStartled:[.15,.61,1.3,2.8],catFleeing:[.15,1.12,1.2,2.6]};
 export function incidentAudio(audio,random=Math.random){
   const cache=new Map(),playing=new Set(),last=new Map();
   let voice=null,changing=false,jet=null,speech=null,said=null;
   void audio.loadDeferred('incidentVoices');
+  // Words, groans and cries are all heard in the same narrow cabin.
+  let room;
+  const utter=(options,id='incidentVoices')=>{
+    const heard=audio.play(id,options);
+    if(room===undefined&&audio.context)room=createCabinRoom(audio.context,audio.master);
+    return room?.hear(heard)??heard;
+  };
   function stopVoice(){
     if(voice&&!voice.ended&&!voice.stopping)audio.stopVoice(voice);
     voice=null;
   }
   function play(kind,{pursuit=false,volume=1,pitch=1}={}){
     if(!audio.audible)return;
+    if(lucy[kind]){
+      const [offset,duration,rate,volume]=lucy[kind];utter({offset,duration,rate,volume},'catMeow');return;
+    }
     if(takes[kind]){
       // A distant chase call must never cut off pain, a hit or a fall.
       if(pursuit&&voice&&!voice.ended&&!voice.stopping)return;
@@ -103,7 +120,7 @@ export function incidentAudio(audio,random=Math.random){
       // Small changes of inflection are confined to combat. The whole
       // transformation is one take locked to the cutscene clock.
       const rate=kind==='growl'?.69:pursuit?.78+random()*.10:kind==='snarl'||kind==='flinch'?.95+random()*.10:1;
-      voice=audio.play('incidentVoices',{offset,duration,rate,volume});
+      voice=utter({offset,duration,rate,volume});if(voice)voice.yields=UNDER[kind];
       return;
     }
     const ctx=audio.context;
@@ -127,6 +144,11 @@ export function incidentAudio(audio,random=Math.random){
     }else if(!output)node.connect(audio.master);
     node.onended=()=>{playing.delete(node);node.disconnect();output?.disconnect();};
     playing.add(node);node.start();
+  }
+  function under(speaking){
+    const level=voice?.gain?.gain;if(!voice?.yields||!level||voice.ended||voice.stopping||Boolean(voice.under)===speaking)return;
+    voice.full??=voice.volume;voice.under=speaking;voice.volume=voice.full*(speaking?voice.yields:1);
+    level.setTargetAtTime(voice.volume,audio.context.currentTime,speaking?.06:.20);
   }
   let chase=null,nextCall=0;
   return {play,
@@ -162,18 +184,23 @@ export function incidentAudio(audio,random=Math.random){
       if(!changing||!audio.audible||!voice?.stopping)return;
       const [start,length]=takes.change[0];
       if(elapsed>=0&&elapsed<length-.05){
-        voice=audio.play('incidentVoices',{offset:start+elapsed,duration:length-elapsed});
+        voice=utter({offset:start+elapsed,duration:length-elapsed});if(voice)voice.yields=UNDER.change;
       }else changing=false;
     },
-    // What Milo is saying (milo-voice.js), and how far into it the film is. Paused, muted or loaded late, he goes on
-    // from there: the words stay with his mouth.
+    // What is being said (milo-voice.js), and how far into it the film is. Paused, muted or loaded late, it goes on
+    // from there: the words stay with the mouth.
     syncSpeech(clip,elapsed){
       const silence=()=>{if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=null;};
       if(clip!==said){if(clip)silence();said=clip;if(clip)speech=null;}
+      // (and it stays there from one line to the next)
+      under(Boolean(clip)&&elapsed>(voice?.under?-.5:.10)&&elapsed<clip.seconds+.15);
       if(!clip||!audio.audible||elapsed<0||elapsed>clip.seconds-.08)return;
       if(speech&&!speech.stopping)return;
-      speech=audio.play('incidentVoices',{offset:clip.at+elapsed,duration:clip.seconds-elapsed});
+      speech=utter({offset:clip.at+elapsed,duration:clip.seconds-elapsed});
     },
-    stop(){stopVoice();if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=null;for(const node of playing)node.stop();playing.clear();}
+    // He is cut off in the middle of a word.
+    hush(){if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=said=null;},
+    stop(){stopVoice();if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=null;for(const node of playing)node.stop();playing.clear();
+      const left=room;room=undefined;if(left)setTimeout(()=>left.close(),900)?.unref?.();} // (once it has rung out)
   };
 }
