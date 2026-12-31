@@ -50,8 +50,7 @@ test('the dressed cabin lights all three rear rooms with sixteen local lights (s
   }
   assert.ok(CABIN_PIXEL_RATIO<=1.25);assert.ok(CABIN_SHADOW_SIZE<=1024);
   assert.notEqual(CABIN_LIGHT_COLOR,CABIN_WARM_LIGHT_COLOR);
-  assert.equal(ship.bunk.glow.emissive.getHex(),CABIN_WARM_LIGHT_COLOR);
-  assert.equal(ship.bunk.light.color.getHex(),CABIN_WARM_LIGHT_COLOR);
+  assert.ok(ship.bunk.root.userData.berthLighting.power===ship.bunk.power&&ship.bunk.power.value>0,'the lamp of the berth burns, worked out in the shaders');
   const loungeDiffuser=ship.staticMesh.getObjectByName('Lounge warm diffuser');
   assert.ok(loungeDiffuser);assert.equal(loungeDiffuser.material.emissive.getHex(),CABIN_WARM_LIGHT_COLOR);
   assert.ok(lights.filter(l=>l.name==='Lounge seat light').every(l=>l.color.getHex()===CABIN_WARM_LIGHT_COLOR));

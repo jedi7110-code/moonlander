@@ -8,7 +8,9 @@ import {disposalScene,followPatrol,endingCamera} from './incident-disposal.js';
 import {LUCY_REFUGE} from './curtis-cat-encounter.js';
 import {FLOORS} from './layout.js';
 import {shoutAt,speakLine} from './crew-speech.js';
-import {BattleCalls} from './incident-battle.js';
+import {BattleCalls,goneAt,wordAt} from './incident-battle.js';
+import {enclosing} from './film-enclosure.js';
+import {saying,wakingCamera,wakingLine} from './incident-waking.js';
 import './incident.css';
 
 const v=(x,y,z)=>new THREE.Vector3(x,y,z),CRY=screenTime(VOICE_CHANGE_AT);
@@ -16,6 +18,7 @@ function cameraCut(view,cast,frame,t,fight){
   const point=object=>object.getWorldPosition(new THREE.Vector3());
   const fixed=(x,y,z)=>v(x,DECK_Y+y,z);
   const shot=(target,offset,h,w)=>endingCamera(view,target,offset,h,w);
+  if(fight?.waking!=null)return wakingCamera(view,cast,fight);
   if(fight){
     if(fight.stairs){
       const {trip,at,chaser}=fight.stairs;
@@ -72,7 +75,7 @@ function cameraCut(view,cast,frame,t,fight){
   }
 }
 export async function createIncidentScene({view,incident,audio,words,study=false,setPause,isPaused}){
-  const sound=incidentAudio(audio),calls=new BattleCalls(),cast=await createIncidentCast(view);
+  const sound=incidentAudio(audio),calls=new BattleCalls(),enclosed=enclosing(),cast=await createIncidentCast(view);
   const layout=document.getElementById('observation'),layer=document.createElement('div');
   layer.className='incident';layer.hidden=true;
   layer.innerHTML=`
@@ -145,7 +148,7 @@ export async function createIncidentScene({view,incident,audio,words,study=false
     incident.fight=new CabinFight(incident.guard);resetInput();view.canvas.focus({preventScroll:true});
   };
   // Voice and mouth go with the words on the screen. They speak English; the words are in the visitor's language.
-  const loud={arm:1,swelling:1,wait:1,stop:1,curtis:.7,dead:.65,sorry:.65};
+  const loud={arm:1,swelling:1,wait:1,stop:1,itsme:1,back:1,dont1:1,dont2:1,run:1,curtis:.7,why:.65,moon:.7,infected:.7,sorry:.65};
   function speak(line,t){
     const said=voiceOf(line),since=said?t-line[0]-(line[6]??0):0;
     sound.syncSpeech(said,since);
@@ -153,14 +156,15 @@ export async function createIncidentScene({view,incident,audio,words,study=false
   }
   const lineAt=t=>lines.find(([from,to])=>t>=from&&t<to);
   function display(t,fight,film){
-    const playing=Boolean(fight)&&!ending;
+    const waking=ending?null:fight?.waking??null,playing=Boolean(fight)&&!ending&&waking===null;
     const mode=playing?'play':'film';
     if(layout.dataset.incident!==mode)layout.dataset.incident=mode;
     const label=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
     fade.hidden=!film?.black;
     if(!fade.hidden)fade.style.opacity=film.black;
-    const call=playing?calls.now(fight):null,line=ending?film?.line:call??lineAt(t);
-    sub.hidden=!line;speak(call&&calls.cut?null:line,ending?film?.at:call?fight.time:t);
+    // (what he was calling out as it came over Curtis, he says to the end)
+    const awake=waking===null?null:wakingLine(waking),call=fight&&!ending&&!awake?calls.now(fight):null,line=ending?film?.line:awake??call??lineAt(t);
+    sub.hidden=!line;speak(call&&!calls.voiced(fight)?null:line,ending?film?.at:awake?waking:call?fight.time:t);
     if(line){
       label(sub.firstElementChild,words(line[3],line[4]));
     }
@@ -208,9 +212,12 @@ export async function createIncidentScene({view,incident,audio,words,study=false
     },
     step(dt){
       const f=incident.fight,previous=f?.stride,route=f?.curtisStairs;
-      const line=calls.cut?null:calls.now(f);
+      const line=calls.voiced(f);
       incident.tick(dt,input,(kind,options)=>{sound.play(kind,options);calls.hear(kind,incident.fight);});input.attack=false;
-      if(line&&(calls.cut||calls.now(incident.fight)!==line)&&incident.fight.time<line[1])sound.hush();
+      const {motion,curtisEncounter}=incident.cat,hides=curtisEncounter?.phase==='hide'?motion.floor:null; // (not while she still runs)
+      if(calls.lucy(incident.fight,hides))sound.play('catHidden',{volume:incident.fight.floor===hides?1:.6});
+      calls.mutter(incident.fight);if(incident.fight)incident.fight.holds=Boolean(calls.words);
+      if(line&&calls.voiced(incident.fight)!==line&&incident.fight.time<line[1])sound.hush();
       if(f&&!ending)sound.syncPursuit(f,previous,route);
       if(!study&&f?.finished){
         if(!ending){
@@ -244,12 +251,19 @@ export async function createIncidentScene({view,incident,audio,words,study=false
         // (his body starts into a scream a moment before it is heard, and comes out of it a moment after)
         const line=fight?null:lines.find(l=>l[2]==='CURTIS'&&voiceOf(l)&&frame.clock>l[0]-.15&&frame.clock<l[1]+.25);
         frame.shout=line?shoutAt(voiceOf(line).mouth,frame.clock-line[0]):0;
-        const call=calls.now(fight);frame.call=call&&!calls.cut?ease(call[0]-.02,call[0]+.28,fight.time)*(1-ease(call[1]-.35,call[1],fight.time)):0;
+        const call=calls.now(fight);frame.call=call?.[2]==='MILO'&&!calls.cut?ease(call[0]-.02,call[0]+.28,fight.time)*(1-ease(call[1]-.35,call[1],fight.time)):0;
+        // He shouts at Lucy where she hides, or toward the stairs she took, not at Curtis.
+        frame.callTo=call?.[5]==='run'?(({x,z,floor})=>floor===fight.floor?Math.atan2((x-700)*.022-fight.miloX,z-fight.miloZ):-1.2)(incident.cat.motion):null;
+        const his=fight&&call===calls.words?.line&&call?calls.words:null;
+        frame.say=fight?.waking!=null?saying(fight.waking):0;frame.words=his&&{say:wordAt(his,fight.time),gone:goneAt(his,fight.time)};
         cast.render(frame,t,fight);
         cameraCut(view,cast,frame,t,fight);
       }
+      view.characterCamera?.enclose(enclosed(view.camera.position));view.cabinToon?.update(); // (and the outlines with it)
       display(fight?Infinity:frame.clock,fight,film);
     },
+    // (once the picture is drawn: view.js)
+    drawn(){cast.smear(incident.fight);},
     dispose(){speakLine(view.milo,null);speakLine(cast.curtis,null);listeners.abort();sound.stop();layer.remove();delete layout.dataset.incident;}
   };
 }

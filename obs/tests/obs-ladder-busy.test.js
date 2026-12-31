@@ -2,16 +2,14 @@
 // stretch that a walker's change of decks shares, the walker takes the stairs instead, however
 // much longer the way round; only when the stairs are not usable either does it wait for the
 // ladder (stair-traffic.js: ladderBusy, prefersLadder; state.js: CrewMotion.ladderToStairs;
-// droid-routine.js: stairsForLadder; Curtis keeps the quicker way, see curtis-routine.js changeDeck).
+// Curtis keeps the quicker way, see curtis-routine.js changeDeck; the droid goes by the stairs anyway).
 // Replay with PBT_SEED=<seed> PBT_RUNS=1.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {forAll,gen} from './support/property.js';
 import {CabinStairs,ladderQuicker,tripLadderPath} from '../src/obs/stair-traffic.js';
-import {CrewMotion,Supplies,advanceCabinTraffic,VISITOR_BACK_OFF} from '../src/obs/state.js';
-import {DroidRoutine,DROID_FLOORS,DROID_LANE} from '../src/obs/droid-routine.js';
+import {CrewMotion,advanceCabinTraffic,VISITOR_BACK_OFF} from '../src/obs/state.js';
 import {CurtisRoutine} from '../src/obs/curtis-routine.js';
-import {PlantBed} from '../src/obs/plant-state.js';
 import {CABIN_FLOOR_Y,CABIN_AISLE} from '../src/obs/layout.js';
 import {LADDER_ENTRY,LADDER_LANDING} from '../src/obs/pace.js';
 
@@ -106,70 +104,6 @@ test('Milo held up on his way to the ladder by somebody using it goes round by t
   },{runs:300});
   assert.ok(checked>=60,`${checked} ladder routes`);
   assert.ok(sides>=30,`${sides} of them with a tower on his side`);
-});
-
-// A droid that has planned the quicker ladder, and the stretch of the cabin it walks.
-function droidOnLadderRoute(from,to,x0,x1){
-  const r=new DroidRoutine({care:new Supplies(),brain:{plants:new PlantBed(),actStation:null},actor:new CrewMotion({floor:2,x:1500}),cat:{mode:'sleep'}});
-  r.stairs=new CabinStairs({right:true});
-  r.position={x:x0,y:DROID_FLOORS[from],z:DROID_LANE,floor:from,yaw:0};r.plan={...r.position};
-  r.travel(to,x1,DROID_LANE);
-  return r;
-}
-const droidEnd=r=>{const last=[...r.steps].reverse().find(s=>s.to);return last.to;};
-
-test('a droid setting off for a ladder that somebody is using goes round by the stairs to the same place, without a jump',()=>{
-  let checked=0;
-  forAll(gen.record({decks,x0:gen.float(-11,11),x1:gen.float(-11,11)}),({decks:[from,to],x0,x1})=>{
-    const r=droidOnLadderRoute(from,to,x0,x1);
-    if(!r.steps.some(s=>s.kind==='climb'))return;
-    checked++;
-    const end={...droidEnd(r)};
-    assert.equal(r.stairsForLadder(),false,'nobody on the ladder: it keeps the ladder');
-    r.stairs=busyStairs([user(from,to),from]);
-    assert.equal(r.stairsForLadder(),true);
-    assert.ok(!r.steps.some(s=>s.kind==='climb'||s.ladderEntry),'no ladder left in the plan');
-    assert.ok(r.steps.some(s=>s.kind==='stairs'));
-    const now=droidEnd(r);
-    for(const k of ['x','y','z','floor'])assert.ok(Math.abs(now[k]-end[k])<1e-6,`ends at the same ${k}`);
-    assert.ok(Math.abs(Math.atan2(Math.sin(now.yaw-end.yaw),Math.cos(now.yaw-end.yaw)))<1e-6,'facing the same way');
-    // each step starts where the one before it ended (the stairs step runs from the trip's start to its end)
-    let at={...r.position};
-    for(const s of r.steps){
-      if(s.kind==='stairs'){
-        assert.ok(Math.hypot(at.x-s.trip.from.x,at.z-s.trip.from.z)<.06,'the trip starts where the droid stands');
-        at={x:s.trip.to.x,y:DROID_FLOORS[s.floor],z:DROID_LANE,floor:s.floor,yaw:at.yaw};continue;
-      }
-      if(!s.from)continue;
-      assert.ok(Math.hypot(s.from.x-at.x,s.from.y-at.y,s.from.z-at.z)<1e-6,`a ${s.kind} step starts where the last one ended`);
-      at=s.to;
-    }
-  },{runs:300});
-  assert.ok(checked>=60,`${checked} ladder routes`);
-});
-
-test('a droid with somebody on the ladder all along changes decks by the stairs and arrives',()=>{
-  let checked=0;
-  forAll(gen.record({decks,x0:gen.float(-11,11),x1:gen.float(-11,11)}),({decks:[from,to],x0,x1})=>{
-    const r=droidOnLadderRoute(from,to,x0,x1);
-    if(!r.steps.some(s=>s.kind==='climb'))return;
-    checked++;
-    const end={...droidEnd(r)};r.stairs=busyStairs([user(from,to),from]);
-    let climbed=false;
-    for(let i=0;i<240/dt&&r.steps.length;i++){r.stairs.update(dt);r.update(dt);climbed||=r.step?.kind==='climb';}
-    assert.equal(climbed,false,'it never climbs the ladder');
-    assert.equal(r.steps.length,0,'it arrives');
-    for(const k of ['x','z'])assert.ok(Math.abs(r.position[k]-end[k])<1e-6,`at the planned ${k}`);
-    assert.equal(r.position.floor,to);
-  },{runs:40});
-  assert.ok(checked>=8,`${checked} trips`);
-});
-
-test('a droid that gave the stairs up for the ladder waits for the ladder rather than going back to them',()=>{
-  const r=droidOnLadderRoute(1,0,6,-6);
-  r.steps=[];r.plan={...r.position};r.ladderSteps(0,-6,-6);
-  r.stairs=busyStairs([user(1,0),1]);
-  assert.equal(r.stairsForLadder(),false);
 });
 
 test('Curtis on the ladder, holding it or queued for it counts as using it; he himself keeps the quicker way',()=>{

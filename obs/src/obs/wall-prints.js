@@ -13,9 +13,9 @@ export const LOUNGE_LOCKER_MAGAZINES=[
   {x:2.6073,height:1.25,width:.21,angle:2*Math.PI/180,file:'newyorker.jpg',aspect:1442/1091},
 ];
 export const BUNK_FAMILY_PHOTOS=[
-  {x:-5.43,height:1.50,width:.19,angle:-4*Math.PI/180,file:'milo-family-01.webp'},
-  {x:-5.19,height:1.46,width:.19,angle:3*Math.PI/180,file:'milo-family-02.webp'},
-  {x:-5.34,height:1.26,width:.19,angle:-2*Math.PI/180,file:'milo-family-03.webp'},
+  {x:-4.915,height:1.485,width:.19,angle:-4*Math.PI/180,file:'milo-family-01.webp'},
+  {x:-4.695,height:1.455,width:.19,angle:3*Math.PI/180,file:'milo-family-02.webp'},
+  {x:-4.835,height:1.285,width:.19,angle:-2*Math.PI/180,file:'milo-family-03.webp'},
 ];
 
 // Print on the existing wall surface; there is no overlapping decal mesh.
@@ -57,7 +57,7 @@ export function applyWallPrintSurface(material,prints){
 }
 
 // On a baked wall or locker door a print is a sheet of paper of its own, a hair off the plate.
-const BAKED_WALL=/^Cabin plate \/ (wall|locker)/;
+const BAKED_WALL=/^Cabin plate \/ (wall|locker|berth)/;
 function hangSheet(root,point,width,height,angle,name){
   const material=new MeshStandardMaterial({name:`Wall print / ${name}`,color:0xc9c6bd,roughness:.8,metalness:0,transparent:true,alphaTest:.5});
   material.userData.castShadow=false;material.userData.cabinNoOutline=true;

@@ -195,7 +195,7 @@ export function pursuitGait(frame,t,fight){
     const i=side===1?0:1;
     gait.hands[i].x=-side*mix(FIST_LANE[i],TUCKED_LANE,furniture)/CREATURE.width;
   }
-  if(fight&&!fight.down&&!fight.pushed&&!fight.stun&&!fight.smash&&!fight.tableStrike){
+  if(fight&&!fight.down&&!fight.pushed&&!fight.stun&&!fight.smash&&!fight.tableStrike&&fight.waking==null){
     const open=stairs?1-ease(-2.8,-1.4,stairs.chaser)+ease(0,.70,stairs.chaser-stairs.trip.exitStart):1;
     charge(gait,distance,fight,weight*open);
   }

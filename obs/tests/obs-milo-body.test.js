@@ -7,7 +7,7 @@ import {SHOULDER,ELBOW_HEIGHT,FOREARM,BIND_ARM_X} from '../src/obs/figure-size.j
 import {MILO_HEAD_FORWARD} from '../src/obs/head.js';
 import {crewHead} from './support/head.js';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
-import {FOREARM_JOINTS} from '../src/obs/milo-forearm.js';
+import {FOREARM_JOINTS,WRIST_DROP} from '../src/obs/milo-forearm.js';
 import {wearClothes} from './support/clothes.js';
 
 wearClothes();
@@ -51,7 +51,7 @@ test('tattoos stay attached to the forearm skin and away from clothing and hands
 test('the supplied human surface is one connected mesh across every body joint',()=>{
   const root=character(),skin=root.userData.bodySkin;
   assert.ok(skin?.isSkinnedMesh);assert.equal(root.userData.bodySource,'studies/crew-figures/body.py');
-  assert.equal(skin.skeleton.bones.length,105,'four spine levels, two elbow supports, seven for the flesh of each shoulder, two for each sleeve of the T-shirt, four joints along each forearm and fifteen in each hand preserve the bends');
+  assert.equal(skin.skeleton.bones.length,107,'four spine levels, two elbow supports, seven for the flesh of each shoulder, two for each sleeve of the T-shirt, five joints along each forearm down to the wrist and fifteen in each hand preserve the bends');
   const parent=Array.from({length:data.positions.length/3},(_,i)=>i),used=new Set();
   function find(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
   for(let i=0;i<data.indices.length;i+=3){
@@ -233,9 +233,10 @@ test('the palm\'s turn passes up the forearm, its fold stays at the wrist',()=>{
     hand.quaternion.setFromAxisAngle(new Vector3(1,0,0),.9).multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),side*(Math.PI/2+1)));
     root.userData.updateWristTwists();
     for(const {driver,turn,fold}of drivers){
-      const along=new Vector3(0,-1,0).applyQuaternion(driver.quaternion);
-      assert.ok(Math.abs(along.angleTo(new Vector3(0,-1,0))-.9*fold)<1e-6,'nothing above the wrist folds');
-      if(!fold)assert.ok(Math.abs(2*Math.atan2(driver.quaternion.y,driver.quaternion.w)-side*(Math.PI/2+1)*turn)<1e-6,'the forearm takes its share of the turn');
+      // (the forearm goes to the joint of the wrist, WRIST_DROP below the hand's own: over 26 cm that is a lean of 4 degrees)
+      const along=new Vector3(0,-1,0).applyQuaternion(driver.quaternion),most=Math.atan(WRIST_DROP*Math.sin(.9)/(FOREARM+WRIST_DROP))+.004;
+      assert.ok(Math.abs(along.angleTo(new Vector3(0,-1,0))-.9*fold)<most,'nothing above the wrist folds');
+      if(!fold)assert.ok(Math.abs(2*Math.atan2(driver.quaternion.y,driver.quaternion.w)-side*(Math.PI/2+1)*turn)<.003,'the forearm takes its share of the turn');
     }
   }
 });

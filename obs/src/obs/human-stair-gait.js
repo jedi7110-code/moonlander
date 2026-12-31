@@ -19,6 +19,8 @@
 // and reversing reproduce the same pose.
 import * as THREE from 'three';
 import {animateMilo} from './characters.js';
+import {cycleWalkState} from './milo-gait.js';
+import {laneFacing} from './lane-walk.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {solveStandingLeg} from './leg-ik.js';
@@ -533,6 +535,7 @@ function poseHumanSample(root,sample,time,{moving=true,waiting=false,walkDistanc
 // and last flight and between two flights. While the walker slows down the
 // cabin walk's step no longer matches the ground (it cannot shorten), so it
 // takes them with a shortened stride and fades out as they shorten.
+const TIGHT_FROM=.3; // m from either end of a trip, where its bends count as tight ones (lane-walk.js, mocap-walk.js) in full
 export const HUMAN_TRIP_POSE=Object.freeze({full:.5});
 export function humanTripWeight(trip,t,speed=CREW_WALK_SPEED*.022){
   if(trip.betweenFlights(t))return 1;
@@ -542,13 +545,18 @@ function blendJoints(root){
   const {body,chest,head,arms,legs}=root.userData;
   return [body,chest,head,...legs.flatMap(l=>[l.leg,l.knee,l.boot]),...arms.flatMap(a=>[a.arm,a.elbow,a.hand])];
 }
+// cabinPose(walkDistance,walkStride,gait,walkYaw): gait is the cabin walk as a pose state whose feet come down along `lane`
+// (ahead => {x,z,yaw}, by default the trip's own line; none while he waits), walkYaw which way he faces on it.
 // `arrival`: {speed, entry} of the walker (see humanTripDistance; without it
 // the crew's usual cabin speed and a walk counter of 0 are assumed).
-export function poseHumanTrip(root,trip,t,time,{cabinPose=null,arrival,moving=true,waiting=false}={}){
+export function poseHumanTrip(root,trip,t,time,{cabinPose=null,arrival,moving=true,waiting=false,lane=ahead=>trip.frame(t+ahead)}={}){
   const walk=tripWalk(arrival,Boolean(trip.mirrorOf)),distance=humanTripDistance(trip,t,arrival),w=cabinPose?humanTripWeight(trip,t,walk.speed):1;
   let saved=null;
   if(w<1){
-    cabinPose(distance,humanTripStride(trip,t,arrival));
+    const stride=humanTripStride(trip,t,arrival),facing=laneFacing(lane);
+    // (held up here he stands facing as he walked: turned to the line itself, he turned back at once, by up to 16 degrees, as he went on)
+    if(waiting)root.rotation.y=facing;
+    cabinPose(distance,stride,waiting?undefined:{...cycleWalkState(distance/cabinWalkCycle().cycle,stride),lane,tight:clamp(Math.min(t,trip.length-t)/TIGHT_FROM,0,1)},facing);
     if(w<=0)return {handover:0,walkDistance:distance};
     saved={position:root.position.clone(),rotation:root.rotation.clone(),
       joints:blendJoints(root).map(joint=>({joint,position:joint.position.clone(),quaternion:joint.quaternion.clone()}))};

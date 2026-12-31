@@ -1,4 +1,4 @@
-"""The berth to a file. Inside Blender: … --python studies/bunk-recess/build/build.py -- WORK OUT.bin [--check]"""
+"""The berth and its blanket to files. Inside Blender: … --python studies/bunk-recess/build/build.py -- WORK OUTFOLDER [--check]"""
 import os
 import sys
 import time
@@ -7,6 +7,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import berth                                            # first: it adds its finishes to the shared kit
+import blanket
 import kit
 import pack
 
@@ -35,5 +36,6 @@ if __name__ == '__main__':
         sys.exit(1 if turned or report else 0)
     import shade
     shades = {name: .30 + .70 * value ** .52 for name, value in shade.bake(bodies, berth).items()}
-    pack.write(args[1], bodies, shades, {})
+    pack.write(os.path.join(args[1], 'berth.bin'), bodies, shades, {})
+    blanket.write(os.path.join(args[1], 'blanket.bin'))
     print('done', round(time.time() - t0, 1), 's')

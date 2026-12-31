@@ -26,6 +26,7 @@ kit.NAMES[:] = list(kit.FINISH)
 
 SCALE = 4.                          # the ship's plates are drawn four times as large as a room's
 FINE = 2.                           # sheet pixels: 384 a metre
+CHIPS = 576.                        # and on a bar in the hand, where the chips are small
 
 
 def panel(b, place, outline, top=.0, base=-.04, finish='ivory', holes=(), corner=.03, edge=.008, cell=.40, wear=.0, rim=.22, folds=(), creases=(), **more):
@@ -44,6 +45,58 @@ def panel(b, place, outline, top=.0, base=-.04, finish='ivory', holes=(), corner
     folds = [*folds, *[t for t in turns if t > lo and all(abs(t - f) > .02 for f in folds)]]
     sheet(b, lambda s, t, h: place(s / k, t / k, h / k), [(x * k, y * k) for x, y in outline], top * k, base * k, finish, [[(x * k, y * k) for x, y in q] for q in holes],
           corner=corner * k, edge=edge * k, cell=cell * k, wear=wear, rim=rim, folds=[f * k for f in folds], creases=[c * k for c in creases], **more)
+
+
+# The paint where nobody takes hold: chipped only where something carried past has struck it.
+KNOCK, KNOCKS = .06, (.045, .140)
+
+
+def smooth(a, c, x):
+    t = min(1, max(0, (x - a) / (c - a)))
+    return t * t * (3 - 2 * t)
+
+
+def lying(place, way, end):
+    """Hands run along the lying part of a rail and let go in the bend, where it turns down."""
+    return 1 - smooth(.80, .985, abs(way[1]))
+
+
+def bar(b, points, r, sides, held=None, rub=.48, radius=None, steps=4, caps=True, finish='rail', seam=(0, -1, 0)):
+    """A painted bar, its paint rubbed through where hands hold it and chipped by knocks elsewhere.
+    held(place, way, end): 0..1 for a point on it, its direction there and the metres to its nearer end. `seam`: the side nobody looks at."""
+    points = [A(*q) for q in points]
+    for foot, top in ((-1, -2), (0, 1))[len(points) == 2:]:
+        rise = points[top] - points[foot]                 # a ring half way up a standing part: see `down` below
+        tall = np.linalg.norm(rise)
+        if tall > .5 and abs(rise[1]) > .98 * tall:
+            points.insert(foot or 1, points[foot] + rise * (tall - (radius or 0)) / 2 / tall)
+    P, F, U = tube(points, r, sides, 'paint', radius, steps, caps)
+    P = np.asarray(P, float)
+    rng = np.random.default_rng([int(round(abs(v) * 1e4)) for q in (points[0], points[-1]) for v in q])
+    middle = P.reshape(-1, sides, 3).mean(1)
+    n, out = len(middle), (P - np.repeat(middle, sides, 0)) / r
+    run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(middle, axis=0), axis=1))]
+    way = [unit(middle[min(i + 1, n - 1)] - middle[max(i - 1, 0)]) for i in range(n)]
+    hold = np.array([held(middle[i], way[i], min(run[i], run[-1] - run[i])) if held else 0. for i in range(n)])
+    # On a lying rail the palm wears the top bare and the fingers rub less below; an upright one they close round. And a hand does not stop at a line.
+    palm = 1 - .325 * (1 - out[:, 1]) * np.repeat([math.hypot(w[0], w[2]) for w in way], sides)
+    worn = np.maximum(rng.uniform(*KNOCKS, len(P)), rub * np.repeat(hold * rng.uniform(.84, 1.08, n), sides) * palm * rng.uniform(.86, 1.14, len(P)))
+    # The sheet lies on the bar at one scale both ways (`tube` stretches it along the pipe: streaks, no chips),
+    # and every bar takes a place of its own in it, or each would be chipped in the same spots.
+    (lo, hi), wide = BANDS['paint'], min(240, math.tau * r * CHIPS)
+    at, low = rng.uniform(0, kit.SHEET), rng.uniform(lo + 4, hi - 4 - wide)
+    first = int((out.reshape(-1, sides, 3)[n // 2] @ A(*seam)).argmax())
+    for k in range((n - 1) * sides):
+        i, j = divmod(k, sides)
+        v = wide * ((j - first) % sides) / sides
+        w = v + wide / sides
+        if max(hold[i], hold[i + 1]) < .02 and run[i + 1] - run[i] > .2:      # down: dirt runs down a post, not round it; back and forth, so no seam shows
+            a, c = (lo + 4, hi - 4)[::1 if i % 2 else -1]
+            U[k] = np.array([(at + v, a), (at + w, a), (at + w, c), (at + v, c)])
+        else:
+            a, c = at + run[i] * CHIPS, at + run[i + 1] * CHIPS
+            U[k] = np.array([(a, low + v), (a, low + w), (c, low + w), (c, low + v)])
+    b.add((P, F, U), finish, wear=[worn[list(f)] for f in F])
 
 
 def extrude(b, m, outline, length, finish, c=.002, **more):

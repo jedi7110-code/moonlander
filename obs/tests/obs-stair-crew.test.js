@@ -173,7 +173,7 @@ test('Milo walks into, over and out of the stairs without a jump in any limb',as
       root.position.set(px(actor.x),py(actor.y),walkway.z);
       if(stair){const f=stair.trip.frame(stair.t);root.position.set(f.x,f.y,f.z);walkway.yaw=f.yaw;}
       const pose={moving:actor.busy,waiting:false,climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:actor.walkDistance*.022,time,dt:1/60};
-      if(stair){const h=poseHumanTrip(root,stair.trip,stair.t,time,{arrival:stair.arrival,cabinPose:(walkDistance,walkStride)=>animateMilo(root,{...pose,walkDistance,walkStride})});if(h.handover>0&&h.handover<1)blended++;}
+      if(stair){const h=poseHumanTrip(root,stair.trip,stair.t,time,{arrival:stair.arrival,cabinPose:(walkDistance,walkStride,gait,walkYaw)=>animateMilo(root,{...pose,gait,walkYaw,walkDistance,walkStride})});if(h.handover>0&&h.handover<1)blended++;}
       else animateMilo(root,pose);
       root.updateMatrixWorld(true);
       const u=root.userData,at=o=>o.getWorldPosition(new THREE.Vector3());

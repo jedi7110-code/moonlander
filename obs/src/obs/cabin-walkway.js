@@ -62,4 +62,24 @@ export function crewWalkway(x,floor,facing=1,avoidance=null,tableAccess=false,la
 
 // The short approach to the adjacent cushion is behind the table's left
 // corner. It starts/ends at the normal entrance before using that lane.
-export const actorWalkway=(actor,x=(actor.x-700)*.022)=>crewWalkway(x,actor.floor,actor.facing,actor.loungeAvoidance,actor.loungeTableAccess,actor.ladderSide);
+export const actorWalkway=(actor,x=(actor.x-700)*.022)=>walkwayFor(actor,x,actor.facing);
+export function walkwayFor(actor,x,facing){
+  const along=actor.lead?leadAlong(actor.lead,actor.floor,x):null;
+  if(along===null||along<=STAIR_LEAD.straight)return crewWalkway(x,actor.floor,facing,actor.loungeAvoidance,actor.loungeTableAccess,actor.ladderSide);
+  const f=actor.lead.trip.frame(along),slope=f.dz/f.dx;
+  return {z:f.z,yaw:Math.atan2(facing,slope*facing)};
+}
+// Milo, held up as he walks into the stairs, stops a little past where they are entered and sets off again from there
+// (CrewMotion.leadIn). A stair trip runs straight along the aisle at first and then turns off it: from there on his lane is
+// the trip's own line, so that he joins it where he walks. lead: {trip, direction}, which way along x the trip sets off.
+// m past the entrance. straight: along the aisle so far; from: the farthest he sets off from (he stops within .69);
+// join: on the trip from here at the latest; reach: and as far along x the line is followed.
+export const STAIR_LEAD=Object.freeze({straight:.4,from:.75,join:.95,reach:.87});
+// metres along the trip where it is at x, or null where the lead does not go
+export function leadAlong({trip,direction},floor,x){
+  const past=(x-trip.from.x)*direction;
+  if(trip.fromFloor!==floor||past<0||past>STAIR_LEAD.reach)return null;
+  let t=past;
+  if(past>STAIR_LEAD.straight)for(let i=0;i<8;i++){const f=trip.frame(t);t+=(past-(f.x-trip.from.x)*direction)/Math.max(.3,f.dx*direction);}
+  return t;
+}

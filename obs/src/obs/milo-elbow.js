@@ -79,7 +79,7 @@ export function attachMiloElbow(root){
     const support=new Bone();support.name=`Milo skin ${prefix}_elbow support`;
     const elbowZ=rig.elbow.position.z,handZ=rig.hand.position.z;
     rig.elbow.position.z=ELBOW_CENTRE_Z;rig.hand.position.z-=ELBOW_CENTRE_Z;
-    support.position.copy(rig.elbow.position);rig.arm.add(support);
+    support.position.copy(rig.elbow.position);rig.arm.add(support);rig.skinHinge=ELBOW_CENTRE_Z;rig.skinSupport=support;
     const centre=new Matrix4().makeTranslation(-rig.side*BIND_ARM_X,-1.178,-ELBOW_CENTRE_Z);
     inverses[lower]=centre.clone();const middle=bones.length;bones.push(support);inverses.push(centre);
     const turning=new Set(rig.forearm.map(({name})=>bones.findIndex(b=>b.name===`Milo skin ${prefix}_${name}`)));
@@ -114,8 +114,6 @@ export function attachMiloElbow(root){
   function update(){
     originalUpdate?.();
     for(const rig of rigs){
-      rig.support.quaternion.identity().slerp(rig.elbow.quaternion,.5);
-      for(const {driver,along}of rig.forearm)driver.position.z-=ELBOW_CENTRE_Z*(1-along);
       rig.bend=2*Math.acos(MathUtils.clamp(Math.abs(rig.elbow.quaternion.w),0,1));
     }
     updateSurface(skin.geometry,rigs);
@@ -124,6 +122,7 @@ export function attachMiloElbow(root){
   root.userData.updateWristTwists=update;update();
   return root.userData.elbowDeformation={geometry,changed,update,dispose(){
     root.userData.updateWristTwists=originalUpdate;
+    for(const rig of root.userData.arms){rig.skinHinge=0;rig.skinSupport=null;}
     for(const rig of rigs){rig.support.removeFromParent();rig.elbow.position.z=rig.elbowZ;rig.hand.position.z=rig.handZ;}
     skin.geometry=originalGeometry;skin.skeleton.dispose();skin.skeleton=originalSkeleton;geometry.dispose();originalUpdate?.();
     if(root.userData.bandage?.isSkinnedMesh)root.userData.bandage.skeleton=originalSkeleton;

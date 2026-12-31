@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
-import {ObservationXR,frameXRViewer} from '../src/obs/xr.js';
+import {ObservationXR,frameXRViewer,inQuestBrowser} from '../src/obs/xr.js';
 import {ObservationView} from '../src/obs/view.js';
 import {XR_MOVE_SPEED,XR_TURN_SPEED} from '../src/obs/xr-navigation.js';
 
@@ -14,7 +14,7 @@ class FakeSession extends EventTarget {
   visibilityState='visible';ended=false;inputSources=[];
   async end(){this.ended=true;this.dispatchEvent(new Event('end'));}
 }
-function setup({secure=true,supported=true,missing=false,reject=null,setupError=false,request=null}={}){
+function setup({quest=true,secure=true,supported=true,missing=false,reject=null,setupError=false,request=null}={}){
   const button=new FakeButton(),notices=[],actions=[],stations=[];
   const session=new FakeSession(),controllers=[new THREE.Group(),new THREE.Group()];
   const manager={enabled:false,isPresenting:false,setReferenceSpaceType(){},setFramebufferScaleFactor(){},setFoveation(){},getReferenceSpace(){return{};},getController:i=>controllers[i],
@@ -27,7 +27,7 @@ function setup({secure=true,supported=true,missing=false,reject=null,setupError=
     resize(){this.resized=(this.resized||0)+1;},setMode(mode){this.mode=mode;this.zoom=1;this.onModeChange?.(mode);},onStation:id=>stations.push(id)};
   view.camera.position.set(7,8,40);view.camera.rotation.set(.1,.2,.3);
   const panels=[];
-  const immersive=new ObservationXR(view,{button,words:(ja,en)=>en,getLang:()=> 'en',notify:m=>notices.push(m),action:id=>actions.push(id),secure,xr:missing?null:xr,
+  const immersive=new ObservationXR(view,{button,words:(ja,en)=>en,getLang:()=> 'en',notify:m=>notices.push(m),action:id=>actions.push(id),quest,secure,xr:missing?null:xr,
     makePanel:()=>{const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1.44,.72),new THREE.MeshBasicMaterial());const p={mesh,draw(){},buttonAt:()=> 'pause',dispose(){this.disposed=true;mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();}};panels.push(p);return p;}});
   view.immersive=immersive;view.onModeChange=mode=>immersive.focus(mode);
   return{immersive,view,button,xr,session,manager,notices,actions,stations,panels};
@@ -52,6 +52,8 @@ test('the immersive toggle is a lettered key of the control panel with a fuller 
   assert.match(button,/class="key"/);assert.match(button,/<span data-ja="立体視" data-en="VR">立体視<\/span>/);
   assert.match(button,/aria-label="立体視 \/ Meta Quest"/);
   assert.match(button,/aria-pressed="false"/);
+  assert.match(button,/<button\b[^>]* hidden>/,'not there until the headset browser is recognised');
+  assert.match(readFileSync(new URL('../src/obs/control-panel.css',import.meta.url),'utf8'),/#obs-vr\[hidden\]\{display:none\}/);
 });
 
 test('the immersive key keeps its labels and pressed state through language and session changes',async()=>{
@@ -95,16 +97,20 @@ test('the click requests XR before yielding; double clicks cannot create two ses
   await s.immersive.exit();s.immersive.dispose();
 });
 
-test('mobile visibility exposes the 3D control only when immersive VR is available',async()=>{
-  const s=setup();assert.equal(s.button.dataset.xrReady,'false','hidden during initial support detection on mobile');
-  await s.immersive.ready;assert.equal(s.button.dataset.xrReady,'true','Quest keeps its entry point');
-  await s.immersive.toggle();assert.equal(s.button.dataset.xrReady,'true');
-  await s.immersive.exit();assert.equal(s.button.dataset.xrReady,'true');
-  s.xr.isSessionSupported=async()=>false;await s.immersive.checkSupport();assert.equal(s.button.dataset.xrReady,'false');
-  s.immersive.dispose();
-  for(const options of [{secure:false},{supported:false},{missing:true}]){
-    const phone=setup(options);await phone.immersive.ready;phone.immersive.localize();
-    assert.equal(phone.button.dataset.xrReady,'false');phone.immersive.dispose();
+test('the 3D key is shown in the browser of the Quest (Oculus) headsets only',async()=>{
+  const agent=userAgent=>inQuestBrowser({userAgent});
+  // desktop and mobile mode of the headset's browser
+  assert.ok(agent('Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/39.2.0.0.56.754450099 Chrome/136.0.7103.177 VR Safari/537.36'));
+  assert.ok(agent('Mozilla/5.0 (Linux; Android 14; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/39.2.0.0.56.754450099 Chrome/136.0.7103.177 Mobile VR Safari/537.36'));
+  for(const other of ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Mobile Safari/537.36',''])assert.equal(agent(other),false,other);
+  assert.equal(inQuestBrowser(null),false);
+  // elsewhere it stays away even where the browser could show VR; on the headset it also stays to say what is missing
+  for(const options of [{},{secure:false},{supported:false},{missing:true}])for(const quest of [true,false]){
+    const s=setup({...options,quest});assert.equal(s.button.hidden,!quest);
+    await s.immersive.ready;s.immersive.localize();assert.equal(s.button.hidden,!quest);s.immersive.dispose();
   }
 });
 

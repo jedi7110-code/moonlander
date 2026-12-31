@@ -153,16 +153,17 @@ export function rod(parent,mat,a,b,r=.035) {
   mesh.position.copy(from).add(to).multiplyScalar(.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),to.sub(from).normalize());mesh.castShadow=true;parent.add(mesh);return mesh;
 }
-export function label(parent,text,x,y,z,w,h,{fg='#d4dbcc',bg='#232b2b',size=48}={}) {
+// middle, share: where across the plate the words stand, and how much of its width they may take.
+export function label(parent,text,x,y,z,w,h,{fg='#d4dbcc',bg='#232b2b',size=48,middle=.5,share=.92}={}) {
   // Match the physical plate's aspect ratio; a minimum canvas height alone squashes lettering.
   const density=Math.max(1024/w,128/h),canvas=document.createElement('canvas');
   canvas.width=Math.round(w*density);canvas.height=Math.round(h*density);const ctx=canvas.getContext('2d');
-  const lines=text.split('\n'),width=canvas.width*.92,height=canvas.height*.78;
+  const lines=text.split('\n'),width=canvas.width*share,height=canvas.height*.78;
   let fontSize=height/(lines.length*1.2)*Math.min(size/48,1);
   ctx.font=`600 ${fontSize}px monospace`;
   fontSize*=Math.min(1,width/Math.max(...lines.map(line=>ctx.measureText(line).width)));
   ctx.fillStyle=bg;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle=fg;ctx.font=`600 ${fontSize}px monospace`;ctx.textAlign='center';ctx.textBaseline='middle';
-  lines.forEach((line,i)=>ctx.fillText(line,canvas.width/2,canvas.height/2+(i-(lines.length-1)/2)*fontSize*1.2));
+  lines.forEach((line,i)=>ctx.fillText(line,canvas.width*middle,canvas.height/2+(i-(lines.length-1)/2)*fontSize*1.2));
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;
   // Three.js inserts the material name into a single-line shader directive.
   const material=new THREE.MeshBasicMaterial({map:texture,toneMapped:false});material.name=`Sign: ${text.replace(/\s+/g,' ')}`;

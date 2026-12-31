@@ -69,7 +69,7 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
   const bones=data.bones.map(spec=>{const bone=new THREE.Bone();bone.name='Milo skin '+spec.name;drivers[spec.name].add(bone);return bone;});
   const inverses=data.bones.map(({target})=>new THREE.Matrix4().makeTranslation(...target.map(v=>-v)));
   // (nothing hangs on these until he takes something in his fingers)
-  for(const rig of arms){const held=attachHeldHand(rig);bones.push(...held.bones);inverses.push(...held.inverses);}
+  for(const rig of arms){rig.skinElbow=bones.find(b=>b.name===`Milo skin ${rig.side<0?'L':'R'}_elbow`);const held=attachHeldHand(rig);bones.push(...held.bones);inverses.push(...held.inverses);}
   yield;
   const geometry=bodyGeometry(data,lean);
   yield;

@@ -66,7 +66,7 @@ test('mounting keeps soles on the deck until both hands grip, then transfers one
 const SOLE_SUPPORT=[[-.04,-.107,-.09],[.04,-.107,-.09],[-.055,-.107,.105],[.055,-.107,.105],[-.02,-.107,.175],[.02,-.107,.175],[0,-.107,.183]];
 function mountFeet(root,deck){
   root.updateMatrixWorld(true);
-  return root.userData.legs.map(rig=>({side:rig.side,toe:rig.boot.localToWorld(new Vector3(0,-.107,.183)),way:new Vector3(0,0,1).applyQuaternion(rig.boot.getWorldQuaternion(new Quaternion())).setY(0).normalize(),
+  return root.userData.legs.map(rig=>({side:rig.side,toe:rig.boot.localToWorld(new Vector3(0,-.107,.183)),ball:rig.boot.localToWorld(new Vector3(0,-.107,.105)),way:new Vector3(0,0,1).applyQuaternion(rig.boot.getWorldQuaternion(new Quaternion())).setY(0).normalize(),
     clearance:Math.min(...SOLE_SUPPORT.map(p=>rig.boot.localToWorld(new Vector3(...p)).y))-deck-.003}));
 }
 test('turning from the aisle to face the ladder steps around planted soles instead of skating',()=>{
@@ -86,15 +86,17 @@ test('turning from the aisle to face the ladder steps around planted soles inste
         if(foot.clearance>.008)lifted.add(foot.side);
         const prior=previous?.find(f=>f.side===foot.side);
         if(prior&&prior.clearance<loaded&&foot.clearance<loaded){
-          drift[foot.side]+=Math.hypot(foot.toe.x-prior.toe.x,foot.toe.z-prior.toe.z);
-          spin[foot.side]+=foot.way.angleTo(prior.way);
+          // (up on its toe the heel swings over that; and it turns on its ball while the other foot is in the air, as people do: milo-turn.js)
+          drift[foot.side]+=Math.min(...['toe','ball'].map(p=>Math.hypot(foot[p].x-prior[p].x,foot[p].z-prior[p].z)));
+          const turned=foot.way.angleTo(prior.way);spin[foot.side]+=turned;
+          if(turned>.002)assert.ok(Math.max(...feet.map(f=>f.clearance),...previous.map(f=>f.clearance))>loaded,`${label}: a boot turns on the floor with both feet down at ${u}`);
         }
       }
       previous=feet;
     }
     for(const side of [-1,1]){
       assert.ok(drift[side]<.003,`${label}: a loaded boot slides ${(drift[side]*1000).toFixed(1)} mm while turning`);
-      assert.ok(spin[side]<.01,`${label}: a loaded boot spins ${spin[side].toFixed(3)} rad while turning`);
+      assert.ok(spin[side]<.35,`${label}: a loaded boot spins ${spin[side].toFixed(3)} rad while turning`);
     }
     assert.equal(lifted.size,2,`${label}: both feet step into the ladder-facing stance`);
     assert.ok(Math.abs(Math.sin(root.rotation.y))<1e-9&&Math.cos(root.rotation.y)<0,`${label}: faces the ladder before the first rung step`);
@@ -102,7 +104,7 @@ test('turning from the aisle to face the ladder steps around planted soles inste
     // when the turn's last step carried it there; otherwise it waits at the aisle.
     for(const rig of root.userData.legs){
       const sole=flatSole(rig,.183),edge=ladderStanceDepth(depth)-.133;
-      const expected=rig.side===1||startYaw<0?edge:depth-.133;
+      const expected=rig.side===1||startYaw>0?edge:depth-.133;
       assert.ok(Math.abs(sole.x+rig.side*.1)<1e-5&&Math.abs(sole.z-expected)<1e-5,`${label}: ends in the mounting stance`);
     }
   }
@@ -165,7 +167,9 @@ test('deck transfers stay continuous and ladder mesh resets on seated, tablet an
   }
   for(const action of ['lounge','medical',null]){
     pose(root,1.7);animateMilo(root,{action,time:12,moving:false});
-    assert.equal(root.userData.bodySkin.geometry,original);
+    // (on the couch he has his flat hands, fitted anew from the source hand)
+    if(action==='medical')assert.ok(root.userData.diningHandFit.original===original);
+    else assert.ok(root.userData.bodySkin.geometry===original);
   }
   pose(root,1.7);animateMilo(root,{action:'lounge',leisure:'tablet',time:3,moving:false});
   assert.equal(root.userData.tabletHandFit.original,original);

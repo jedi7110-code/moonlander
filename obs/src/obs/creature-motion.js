@@ -7,7 +7,7 @@
 // Blink: gorillas, 29 a minute, 335 ms (PMC3669291); shutting is faster.
 import {Group,Quaternion,Euler,MathUtils} from 'three';
 import {v} from './creature-model.js';
-import {CREATURE,GUARD,ease} from './curtis-incident.js';
+import {CREATURE,GUARD,WAKING,ease} from './curtis-incident.js';
 import {FIST_LANE,TUCKED_LANE} from './incident-gait.js';
 
 const {lerp,clamp}=MathUtils,TAU=Math.PI*2;
@@ -60,6 +60,26 @@ const TABLE_HAND=[
 const TABLE_BODY=[
   [0,0,0,0,0,0,0],[.20,-.08,.06,-.05,.14,-.08,.02],[.34,-.16,.10,-.08,.26,-.14,.04],[.54,.05,-.10,.10,-.16,.12,-.05],[.66,.08,-.12,.14,-.20,.15,-.09],[1.03,0,0,0,0,0,0]
 ];
+// Curtis comes to himself inside it, and it locks: up off his hands, both of them drawn in before his chest, the wrists bent
+// down and the fingers set, his face to the ceiling. Wrist from its shoulder (x: towards the middle), hand pitch, yaw, roll,
+// the fingers' three joints. The two sides are never alike, nor quite in time: as in a dystonia, or a catatonic posture.
+const LOCKED={
+  RF:{at:[.36,-.40,.44],turn:[.22,.62,-.30],fingers:[-.22,1.15,1.05],fan:.34,from:0,took:.46},
+  LF:{at:[.25,-.35,.51],turn:[.10,-.80,.42],fingers:[.30,1.35,.35],fan:.42,from:.10,took:.50}
+};
+// A jerk goes through him: up within 45 ms, gone in about 200. When they come, and how hard, follows no beat.
+const JERKS=Array.from({length:60},(_,k)=>({at:.40+k*.215+.17*hash(k+3.7),hard:.35+.65*hash(k*1.7+11)**1.5,way:[0,1,2,3,4].map(i=>2*hash(k*3.1+i*7.3)-1)}));
+function jerks(age,until){
+  const out=[0,0,0,0,0,0];
+  for(const {at,hard,way}of JERKS){
+    const a=age-at;if(a<=0||at>until)continue;
+    const s=hard*ease(0,.045,a)*Math.exp(-Math.max(0,a-.045)/.085);out[0]+=s;way.forEach((x,i)=>{out[i+1]+=x*s;});
+  }
+  return out;
+}
+// The clock of the convulsions: while he has Milo before his eyes they come at not half their pace (the user, 2026-12-31).
+const PACE=.45,past=(a,b,t)=>{const u=Math.min(1,Math.max(0,(t-a)/(b-a)));return (b-a)*(u**3-u**4/2)+Math.max(0,t-b);};
+const fitful=age=>age-(1-PACE)*(past(WAKING.sees,WAKING.sees+.5,age)-past(WAKING.answers,WAKING.answers+.3,age));
 // Struck on the skull: head pitch yaw roll, back pitch roll, root z.
 const STUN=[
   [0,0,0,0,0,0,0],[.055,.50,.10,.20,.10,.05,.01],[.15,.18,-.10,.36,-.10,.13,-.06],[.30,-.24,-.18,.22,-.20,.10,-.10],
@@ -117,7 +137,7 @@ export class CreatureActor{
   constructor(creature){
     this.creature=creature;this.group=new Group();this.group.name='Curtis / changed';this.group.add(creature.group);
     creature.group.scale.setScalar(SCALE);creature.group.position.z=BEHIND*SCALE;
-    this.shield=0;this.last=0;
+    this.shield=this.talking=0;this.last=0;
   }
   // Carrier metres (from the hind feet) to the sculpt's own space.
   local(x,y,z){return v(x/SCALE,y/SCALE,z/SCALE-BEHIND);}
@@ -127,7 +147,7 @@ export class CreatureActor{
      whatever he is doing. look: a point in the sculpt's space. */
   pose(t,{gait=null,acts={},look=v(0,1.4,5),menace=0,adjust}={}){
     const p=neutral(),dt=clamp(t-this.last,0,.1),cut=t<this.last||t-this.last>.5;
-    if(cut){this.shield=0;this.from=null;this.shown=null;}
+    if(cut){this.shield=this.talking=0;this.from=null;this.shown=null;}
     // A blow stopped halfway: carry on from where the limbs really are.
     const broke=['swipe','smash','table'].some(k=>{const was=this.doing?.[k];return was!=null&&acts[k]==null&&(was.age??was)<(k==='swipe'?.80:.95);});
     if(broke&&this.shown)this.from={at:t,...this.shown};
@@ -142,6 +162,10 @@ export class CreatureActor{
     if(acts.swipe!=null)this.swipe(p,acts.swipe);
     if(acts.smash!=null)this.smash(p,acts.smash,gait);
     if(acts.table)this.table(p,acts.table);
+    // (into it and out of it over a moment, also where he is cut short)
+    this.talking+=((acts.talk?1:0)-this.talking)*(1-Math.exp(-dt*9));if(acts.talk)this.words=acts.talk;
+    if(this.talking>.002&&acts.fall==null)this.talk(p,this.talking,this.words,t);
+    if(acts.wake)this.wake(p,acts.wake);
     if(acts.stun!=null)this.stun(p,acts.stun);
     if(this.shield>.002)this.cover(p,this.shield,t);
     if(acts.feed)this.feed(p,acts.feed);
@@ -248,6 +272,56 @@ export class CreatureActor{
     add(p.pelvis,b[0],q*b[1],0);add(p.back,b[2],q*b[3],q*b[4]);p.root.y+=b[5];
     const roar=ease(.05,.30,age)*(1-ease(.6,.95,age));
     p.open=lerp(p.open,.9,roar);p.sneer=lerp(p.sneer,1,roar);p.cheek+=.4*roar;
+  }
+
+  // waking: all of it by the one clock (WAKING): the hands lock, his face goes up; he sees Milo and speaks to him; then it has
+  // him again. say: how far his mouth opens for a word, 0 to 1.
+  // out: on which of his sides the bundle of cables hangs that he gets up under (1: his left); under: how high (m).
+  wake(p,{age,say=0,out=0,under=2.42}){
+    const {locks,lifts,lets,fits,sees,lost,slam,over}=WAKING,held=ease(locks,locks+.42,age)*(1-ease(lost+.12,slam,age));
+    // One long stretch of the neck, from where he stands to the ceiling; then a little down again, and in convulsions.
+    const clear=ease(lets,fits-.12,age),up=ease(locks+.15,lifts+1.05,age)*(1-ease(sees,sees+.72,age)),face=up*(1-.10*clear),seen=ease(sees+.12,sees+.80,age)*(1-ease(lost,lost+.14,age));
+    const wild=ease(lost,lost+.10,age)*(1-ease(over-.45,over,age)),calm=1-.52*seen,[jolt,a,b,d,e,f]=jerks(fitful(age)-fits+.36,fitful(lost-.12)-fits+.36).map(x=>x*calm);
+    // Under it all a tremor, ten in a second, that swells and ebbs; hardly any as long as he heaves.
+    const swell=held*(.55+.45*Math.sin(age*2.9+.6))*(1-.35*seen)*(.30+.70*ease(fits-.2,fits+.2,age)),beat=fitful(age)*TAU,shiver=k=>swell*(Math.sin(beat*(9.6+.5*k)+k*1.9)+.55*Math.sin(beat*(12.7-.4*k)+k*4.1));
+    // His head comes to the cables, goes slower, and then takes them up with it, a hand's breadth, with all their weight. (T: how
+    // high he reaches with his face up and his legs as they are. All of it in the sculpt's own measure.)
+    const T=2.21,to=y=>(y-T)/SCALE,rise=lerp(to(under-.015)*ease(locks+.25,lifts+.10,age)+.135/SCALE*ease(lifts-.05,lets-.15,age),to(under-.09),clear)*(1-ease(sees,sees+.80,age));
+    const g=out||1,off=out*held*up,rear=ease(lost-.02,lost+.17,age)*(1-ease(lost+.30,slam,age));
+    const land=ease(slam-.05,slam+.03,age)*(1-ease(slam+.06,slam+.42,age)),thrash=wild*Math.exp(-Math.max(0,age-lost)*2.6)*Math.sin((age-lost)*23);
+    // Off his hands and back over his hind legs, so that he does not go over, and out over the edge of the aisle: there his head
+    // comes up under the cables slung along the ceiling (incident-cables.js). Every jerk pulls him together.
+    add(p.pelvis,-.24*held+.05*jolt+.006*shiver(0)+.06*land,.05*a,.05*b-.08*off);
+    add(p.back,-.03*held+.13*jolt+.010*shiver(1)+.05*seen*held+.16*land,.10*b+.05*held+.16*thrash,.07*a+.06*held-.08*off);
+    p.root.y+=-.46*held+rise+.15*rear-.035*jolt+.003*shiver(2)-.07*land;p.root.z+=-.38*held+.06*land;
+    // His face goes up, and a little aside, as if to get out from under it; then it comes down to Milo, still aslant.
+    add(p.neck,-.60*face+.16*jolt+.016*shiver(3)+.02*seen+.20*land-.12*wild,g*.30*up+.13*d+.30*thrash,.10*e+.10*seen);
+    add(p.head,-.52*face+.12*f+.020*shiver(4)-.20*seen-.10*wild,g*.12*up+.13*e+.26*thrash,.12*d+.13*seen+.12*thrash);
+    for(const [s,q]of [['R',-1],['L',1]]){p.clavicle[s][1]+=q*(.20*held+.07*jolt);p.clavicle[s][0]-=q*.16*held;}
+    for(const [k,limb]of ['RF','LF'].entries()){
+      const {at:[x,y,z],turn:[tx,ty,tz],fingers,fan,from,took}=LOCKED[limb],s=k?-1:1,w=ease(locks+from,locks+from+took,age)*(1-ease(lost+.14+.05*k,slam+.05*k,age)),j=k?b:a;
+      this.free(p.hands[limb],w,v(s*x+.035*j+.007*shiver(5+k),y+.05*jolt*(k?.7:1)+.008*shiver(7+k),z-.05*jolt+.006*shiver(9+k)),
+        turnTo(tx+.16*j+.030*shiver(6+k),ty+.10*d,tz+.14*e),fingers.map((x,i)=>x+.10*jolt+.035*shiver(8+k+i)),fan,true);
+      p.hands[limb].pole.x-=s*(s===out?.55:.20)*w;p.hands[limb].pole.y-=.35*w;
+    }
+    // A cry that hardly comes out: the mouth open and set, the lids pressed together, the eyes rolled up. Then the brows go
+    // up and there is somebody behind the eyes. Then teeth.
+    const mouth=lerp(.30+.05*shiver(1),.85,say);
+    p.open=lerp(lerp(lerp(p.open,.92-.55*Math.min(1,jolt)+.05*shiver(1),up),mouth,seen),1.12,wild);
+    p.sneer=lerp(lerp(lerp(p.sneer,.55,up),-.15,seen),1,wild);p.brow=lerp(lerp(lerp(p.brow,1.25,up),-1.05,seen),1.35,wild);
+    p.cheek+=.55*up+.6*wild;p.throat+=.10*jolt*up+.05*say*seen;
+    p.lids=lerp(lerp(p.lids,.42+.30*Math.min(1,jolt)+.05*shiver(2),up),.13+.20*Math.min(1,jolt),seen)*(1-.7*wild);p.shut*=1-Math.max(up,wild,.6*seen);
+    p.steady=Math.max(p.steady??0,up);p.rolled=up;
+  }
+
+  // A few words, on his way after Milo: the head to one side, the brows up, small jerks through the neck. gone: it is a roar already.
+  talk(p,w,{say,gone=0},t){
+    const n=Math.floor(t/.31),a=t-(n+.5*hash(n+5))*.31,twitch=a>0?ease(0,.045,a)*Math.exp(-Math.max(0,a-.045)/.07)*(2*hash(n*1.9)-1):0;
+    const his=w*(1-gone),beast=w*gone;
+    add(p.neck,-.10*his-.16*beast,(.12*his+.22*beast)*twitch,.14*his);add(p.head,-.10*his-.10*beast,(.16*his+.26*beast)*twitch,.20*his+.10*his*twitch);
+    for(const [s,q]of [['R',-1],['L',1]])p.clavicle[s][1]+=q*.10*w;
+    p.brow=lerp(lerp(p.brow,-1.05,his),1.3,beast);p.sneer=lerp(lerp(p.sneer,-.10,his),1,beast);p.cheek+=.55*beast;
+    p.lids=lerp(p.lids,.12,his);p.shut*=1-w;p.open=lerp(lerp(p.open,.20+.62*say,his),.80+.30*say,beast);
   }
 
   stun(p,age){
@@ -433,9 +507,9 @@ export class CreatureActor{
       c.turn(s+'up',(.60*shut-.10*(1-shut)*p.sneer)*wide);c.turn(s+'low',-.17*shut-.07*p.sneer*(1-shut));
     }
     c.turn('sneer');c.P.sneer.add(v(0,.010,-.003).multiplyScalar(p.sneer-.2).applyQuaternion(c.D.head));
-    this.gaze(look,t,limp);
+    this.gaze(look,t,limp,p.rolled??0);
   }
-  gaze(look,t,limp){
+  gaze(look,t,limp,rolled=0){
     // Eyes lead the head and jump rather than slide.
     const c=this.creature,beat=Math.floor(t*1.7),inverse=c.D.head.clone().invert(),to=look.clone().sub(c.P.head).normalize();
     for(const side of ['R','L']){
@@ -443,6 +517,7 @@ export class CreatureActor{
       g.copy(to).applyQuaternion(inverse);
       g.x+=(hash(beat)-.5)*.09+(side==='R'?-.10:0);g.y+=(hash(beat+99)-.5)*.05+(side==='R'?.03:0);
       if(limp)g.lerp(v(.18,-.25,.95),limp);
+      if(rolled)g.lerp(v(.04,.34,.93),rolled);
       g.x=clamp(g.x,-.5,.5);g.y=clamp(g.y,-.35,.35);g.z=Math.max(g.z,.80);g.normalize();
     }
   }

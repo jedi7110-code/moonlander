@@ -3,6 +3,7 @@ import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {armPose,contactArm,moveArm,solveHingeArm} from './arm-ik.js';
 import {setHand} from './arm-limits.js';
+import {updateForearm} from './milo-forearm.js';
 import {setHeldHandFit} from './cup-hand-fit.js';
 import {RESTING_HAND,mixHand,poseHeldHand} from './held-hand.js';
 
@@ -52,6 +53,7 @@ const shiver=(hand,clock,much)=>({fingers:hand.fingers.map((f,k)=>f.map((n,j)=>j
 // and how the hand hangs on it (degrees, arm-limits.js): before his chest, clutched to him, and lifted before his face as he screams.
 export const WOUNDED={held:{at:[.055,-.170,.330],hand:[38,22,4]},hugged:{at:[.050,-.175,.290],hand:[26,40,6]},lifted:{at:[.020,-.085,.390],hand:[48,-26,-6]},pole:[-1,-1.1,-.10],along:.5};
 const between=(a,b,t)=>a.map((n,i)=>MathUtils.lerp(n,b[i],t));
+const LOCAL=new Quaternion(),ARM=new Quaternion();
 const local=new Matrix4(),place=new Matrix4(),inBody=new Matrix4(),size=vec(),facing=new Quaternion();
 function clutch(root,right,left,{clock,amount,agony,shout,tear,swell,spasm,shake}){
   const {body,chest}=root.userData;setHeldHandFit(root,0);
@@ -68,11 +70,11 @@ function clutch(root,right,left,{clock,amount,agony,shout,tear,swell,spasm,shake
   if(grown)right.elbow.scale.multiplyScalar(1+grown);
   // ---- the good one, round it
   if(press>0){
-    root.updateMatrixWorld(true);
-    // (goes with the arm whatever that does; torn off it, the hand flies back)
+    // (goes with the arm whatever that does, to where the skin of it lies; torn off it, the hand flies back)
+    if(right.forearm)updateForearm(right);root.updateMatrixWorld(true);
     local.compose(vec(...between(slim.at,thick.at,full)),new Quaternion(...slim.turn).slerp(new Quaternion(...thick.turn),full).normalize(),vec(1,1,1));
-    place.multiplyMatrices(inBody.copy(body.matrixWorld).invert(),right.elbow.matrixWorld).multiply(local);
-    const at=vec();place.decompose(at,facing,size);
+    place.multiplyMatrices(inBody.copy(body.matrixWorld).invert(),(right.skinElbow??right.elbow).matrixWorld).multiply(local);
+    const at=vec();place.decompose(at,facing,size);if(right.skinElbow)facing.slerp(ARM.copy(right.arm.quaternion).multiply(right.elbow.quaternion).multiply(LOCAL.setFromRotationMatrix(local)),.3); // (turned not quite as far as the skin leans: his wrist has no more)
     at.add(vec(.15,.09,.07).multiplyScalar(tear));
     const before=armPose(left),hold=contactArm(left,at,facing,vec(1,-.85,-.15).applyQuaternion(follow),chest);
     moveArm(left,before,hold,press,vec(.03,.05,.09).multiplyScalar(Math.sin(Math.PI*press)));
@@ -99,8 +101,8 @@ export function clutchInjury(root,t,amount,{onset=false,clock=t,agony=0,shout=0,
     aim(right,vec(.04,1.232+spasm*.4,.305),vec(-1,-.9,.38),amount,tuckedFist);
     const press=smooth(t,.20,.95)*(1-smooth(t,2.04,2.87));
     if(press>0){
-      // Follow the live elbow and wrist as the torso bends.
-      const band=right.elbow.getWorldPosition(vec()).lerp(right.hand.getWorldPosition(vec()),.54),wrist=body.worldToLocal(band).add(vec(.078,.068,.021));
+      // Follow the live forearm, as the skin of it lies, as the torso bends.
+      if(right.forearm)updateForearm(right);const band=(right.skinElbow??right.elbow).localToWorld(right.hand.position.clone().multiplyScalar(.54)),wrist=body.worldToLocal(band).add(vec(.078,.068,.021));
       // Lift over the clenched fist before settling on the gauze.
       wrist.addScaledVector(vec(.14,.14,.14),Math.sin(Math.PI*press));
       aim(left,wrist,vec(.8,0,.62),press,palmDown);

@@ -10,6 +10,9 @@ const BUTTONS=[
   ['reply','応答 / HQ','Reply / HQ'],['pause','停止 / 再開','Pause / Play'],['recenter','正面に戻す','Recenter'],['exit','2Dへ戻る','Exit to 2D'],
 ];
 
+// The key is there in the browser of the Meta (Oculus) headsets only: elsewhere there is nothing it could start.
+export const inQuestBrowser=(navigator=globalThis.navigator)=>/\bOculusBrowser\//.test(navigator?.userAgent??'');
+
 // Scale the viewer, not the habitat: lights, physics and character rigs stay in
 // their original units. One metre of head/controller motion maps to scale units.
 export function frameXRViewer(rig,transform,target,scale,distance){
@@ -72,8 +75,9 @@ function createPanel(){
 }
 
 export class ObservationXR {
-  constructor(view,{button,words,getLang,status=()=>({}),action=()=>{},notify=()=>{},onChange=()=>{},xr=globalThis.navigator?.xr,secure=globalThis.isSecureContext,makePanel=createPanel}){
+  constructor(view,{button,words,getLang,status=()=>({}),action=()=>{},notify=()=>{},onChange=()=>{},xr=globalThis.navigator?.xr,secure=globalThis.isSecureContext,quest=inQuestBrowser(),makePanel=createPanel}){
     Object.assign(this,{view,button,words,getLang,status,action,notify,onChange,xr,secure,makePanel});
+    button.hidden=!quest;
     this.support='checking';this.pending=false;this.session=null;this.disposed=false;this.controllers=[];
     this.raycaster=new THREE.Raycaster();this.rotation=new THREE.Matrix4();
     const manager=view.renderer.xr;manager.enabled=true;manager.setReferenceSpaceType('local');
@@ -93,7 +97,6 @@ export class ObservationXR {
   }
   localize(){
     this.button.disabled=this.pending||this.support==='checking';
-    this.button.dataset.xrReady=String(this.support==='ready'||this.active);
     this.button.setAttribute('aria-pressed',String(this.active));
     this.button.classList.toggle('active',this.active);
     const label=this.active?this.words('立体視を終了','Exit VR'):this.words('立体視 / Meta Quest','VR / Meta Quest');

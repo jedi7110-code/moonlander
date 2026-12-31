@@ -3,6 +3,7 @@
 // docs/motion-invariants/cat-mouse.md). Replay a failure with PBT_SEED=<seed> PBT_RUNS=1.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {BERTH} from '../src/obs/bunk.js';
 import {forAll,gen} from './support/property.js';
 import {CatMotion,CatRoutine,CrewMotion,Supplies,FLOORS,advanceCabinTraffic} from '../src/obs/state.js';
 import {CAT_PORT,CAT_SOFA,CAT_BOWL,CABIN_AISLE} from '../src/obs/layout.js';
@@ -46,7 +47,8 @@ test('bug: MB-31 — every mouse route stays in its authored corridor and on the
     const r=routes[route],s=u*r.length,p=r.sample(s,d);
     // the rounded corners cut a corner by less than their 0.12 m radius; nothing overshoots
     assert.ok(polylineDistance(r.points,p.x+r.center,p.z)<=.12,`off the corridor by ${polylineDistance(r.points,p.x+r.center,p.z)}`);
-    assert.ok(p.z>=CABIN_AISLE.deckBack&&p.z<=CABIN_AISLE.deckFront);
+    // (the opening one begins under the berth, in the room for the feet)
+    assert.ok((p.z>=CABIN_AISLE.deckBack||(r===OPENING_MOUSE_ROUTE&&Math.abs(p.x+r.center-BERTH.x)<BERTH.toe.half-.045&&p.z>BERTH.toe.rear+.045))&&p.z<=CABIN_AISLE.deckFront);
     // heading is the direction of travel (central difference, both ends clamped)
     const e=.01,a=r.sample(Math.max(0,s-e),d),b=r.sample(Math.min(r.length,s+e),d);
     assert.ok(Math.abs(wrap(Math.atan2(b.x-a.x,b.z-a.z)-p.yaw))<.03,`heading ${p.yaw} vs travel ${Math.atan2(b.x-a.x,b.z-a.z)}`);

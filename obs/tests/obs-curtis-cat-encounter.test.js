@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {CurtisIncident} from '../src/obs/curtis-incident.js';
 import {CurtisRoutine} from '../src/obs/curtis-routine.js';
 import {CURTIS_CAT} from '../src/obs/curtis-cat-encounter.js';
 import {CatRoutine,Supplies,CAT_WALK_SPEED} from '../src/obs/state.js';
@@ -16,8 +17,8 @@ function scene(floor=1,{second=true}={}){
   Object.assign(cat.motion,{floor,y:FLOORS[floor].y,x:px(6.1),onSofa:false,elevation:0,z:CAT_PORT.walkZ,heading:-Math.PI/2,turn:null,visitor:c,stairs});
   return {c,cat,stairs};
 }
-test('lounge gathering rolls at 20 percent on arrival and 80 percent on later visits',()=>{
-  for(const [previous,roll,expected] of [[0,0,true],[0,.1999,true],[0,.2,false],[1,.7999,true],[1,.8,false],[2,.7999,true]]){
+test('lounge gathering rolls at 60 percent on arrival and 80 percent on later visits',()=>{
+  for(const [previous,roll,expected] of [[0,0,true],[0,.5999,true],[0,.6,false],[1,.7999,true],[1,.8,false],[2,.7999,true]]){
     const c=new CurtisRoutine({random:()=>roll});
     c.visits=previous;c.beginVisit();
     const seat=c.steps.find(s=>s.kind==='relax');
@@ -25,6 +26,20 @@ test('lounge gathering rolls at 20 percent on arrival and 80 percent on later vi
     if(expected)assert.equal(seat.painAt,undefined);
     assert.ok(!c.steps.some(s=>s.kind==='catEncounter'));
   }
+});
+test('Lucy may get down beside Curtis while he sits there, not while he is getting up, nor come up onto the seat beside him',()=>{
+  // (bug: he waited on the sofa for her to come round, she on the next cushion for him to get up, until the gathering was given up)
+  const c=new CurtisRoutine({planned:true,random:()=>0});c.beginVisit();c.steps.splice(0,c.steps.findIndex(s=>s.kind==='relax'));c.position={...c.step.from};
+  const cat=new CatRoutine(new Supplies(),{turns:true,mouseChase:true,random:()=>.5}),m=cat.motion;
+  Object.assign(m,{floor:1,y:FLOORS[1].y,x:px(7.37),visitor:c});m.hop={up:false,phase:'prepare',age:0,duration:.14};
+  // (bug CABIN-CC-04: only for the gathering at first; the rest of the time she waited until he got up, as long as Milo sat there too)
+  assert.equal(c.blocksCat(m),false);
+  c.step.gathering=true;assert.equal(c.blocksCat(m),false);
+  m.hop.up=true;assert.equal(c.blocksCat(m),true,'not up onto the seat beside him');
+  m.hop.up=false;c.step.gathering=false;c.step.kind='stand';assert.equal(c.blocksCat(m),true);c.step.kind='relax';
+  const incident=new CurtisIncident({actor:{goTo(){}},brain:{deferDeparture:()=>true,health:{}},curtis:c,cat,droid:null,prepare:async()=>{}});
+  c.age=2;incident.gather();assert.equal(incident.gathering,true);assert.equal(c.step.gathering,true);
+  incident.release();assert.equal(c.steps.some(s=>s.gathering),false);
 });
 test('standalone cat previews bring Lucy from any deck, then notice, startle, turn, run and watch once',()=>{
   for(const floor of [0,1,2])for(const dt of [1/60,1/30]){

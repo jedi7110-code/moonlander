@@ -8,7 +8,10 @@ import {STAIRS} from './stair-route.js';
 import {CABIN_FLOOR_Y,LOUNGE_TABLE,DECK} from './layout.js';
 
 export const DECK_Y=CABIN_FLOOR_Y[CURTIS_CAT.floor];
-export const MEET_X=2.83, CONTROL_AT=17.8;
+// FETCH_AT: from here he is on his own feet (incident-footwork.js), to the wall for the extinguisher and back from it.
+export const MEET_X=2.83, FETCH_AT=12.78, CONTROL_AT=17.8;
+// When nothing of Curtis is left (creature-change.js).
+export const CHANGED_AT=12.9;
 export const WATCH_X=MEET_X+.70;
 // Distances are measured between the actors' feet. The enlarged head and
 // planted fists occupy the first 1.55 m in front of Curtis.
@@ -43,7 +46,7 @@ const agonyAt=s=>Math.max(ease(1.28,1.55,s)*(1-ease(3.85,4.4,s)),ease(6.0,6.6,s)
 // pose, even if the tab is paused or the renderer misses a frame.
 export function incidentFrame(t){
   const clock=t<CONTROL_AT?screenTime(t):t+CONTROL_ON_SCREEN-CONTROL_AT;
-  const retreat=ease(9.5,12.7,t),dodge=ease(12.85,14.86,t),turn=ease(14,14.88,t),returning=ease(15.68,17.8,t);
+  const retreat=ease(9.5,12.7,t),dodge=ease(12.85,14.86,t),turn=ease(13.28,14.12,t),returning=ease(15.68,17.8,t);
   const leap=ease(12.95,13.8,t),land=ease(13.8,14.48,t);
   const advance=.81*leap-.21*land+.67*ease(16.3,17.8,t);
   return {
@@ -55,7 +58,7 @@ export function incidentFrame(t){
     grip:1-ease(8.02,8.86,t),tear:ease(7.62,7.90,t),
     miloX:MEET_X-1.42*retreat-.56*dodge-.55*returning,
     miloZ:.78+.63*retreat-2.28*dodge+2.39*returning,
-    yaw:1.08+.49*retreat+1.57*turn-1.57*returning,
+    yaw:1.08+.49*retreat+1.57*turn-1.57*ease(15.85,17.62,t),
     walk:-1.55*retreat-2.36*dodge+2.45*returning,
     advance,curtisX:CURTIS_CAT.x-advance,
     curtisYaw:-.32*ease(1,3,t)-1.25*ease(9.65,11.92,t),
@@ -69,7 +72,17 @@ export const MAX_HP={milo:3,curtis:6};
 export const FALL_SECONDS=1.32;
 const TABLE_GIVES=.34;                                     // s into his fall
 // Metres per second. Even the fastest pursuit leaves room to disengage.
-const PACE={run:2.58,backpedal:1.55,close:1.34,chase:1.90,stairApproach:2.42};
+// (m/s²: how he gets up to it, and how he stops)
+const PACE={gain:11.5,brake:15,run:2.58,backpedal:1.55,close:1.34,chase:1.90,stairApproach:2.42};
+// The blow (s): it lands, he can walk again, turn about, and strike once more.
+export const SWING={hit:.40,walk:.62,turn:.72,done:.94};
+// Half of him beaten down, Curtis comes to himself inside it: once in a fight, and as a film (incident-waking.js). By its own
+// clock (s): his hands lock before him; slowly his face goes up, and his head heaves up the cables that hang there; he sinks a
+// little, clear of them, and only when they hang still do the convulsions come (the user, 2026-12-31: never both at once);
+// he sees Milo, and they go slower while he speaks to him, until Milo answers; it has him again, his hands are back on the
+// deck, and the fight goes on.
+export const WAKING=Object.freeze({hits:MAX_HP.curtis/2,locks:.25,lifts:1.30,lets:2.85,fits:3.50,sees:5.65,answers:10.05,lost:14.10,slam:14.66,over:15.70,lane:2});
+const WAKING_CUES=[[.28,'gasp'],[1.22,'strain'],[WAKING.lifts+.05,'heave'],[WAKING.lets+.22,'slump'],[4.57,'cry'],[WAKING.lost+.02,'roar'],[WAKING.slam,'stomp'],[WAKING.slam+.07,'stomp']];
 export const SPRAY={start:.18,lower:.25,capacity:14,reach:4.85,speed:16};
 // Keep a reproducible interception in the preview. Live visits use the
 // service robot's world position at the start of the cutscene.
@@ -150,7 +163,9 @@ export class CabinFight {
     if(Math.abs(this.guard.y-this.y)>.55||this.stairs||Math.abs(this.guard.z-1.52)>1.25)return 0;
     return ease(.05,.42,this.wreckAge)*(1-ease(1.46,2.72,Math.abs(this.miloX-this.guard.x+this.wreckSide*1.24)));
   }
+  // (while Curtis comes to himself: under the cables along the open side, and Milo before him)
   get miloZ(){
+    if(this.waking!==null)return Math.max(WAKING.lane-.04,passDroid(this.floor,this.miloX,this.guard,this.dodge,this.passWreck));
     return passDroid(this.floor,this.miloX,this.guard,this.dodge,this.passWreck);
   }
   get curtisPath(){
@@ -158,7 +173,7 @@ export class CabinFight {
     const floor=s?(s.chaser<s.trip.exitStart?s.trip.fromFloor:s.trip.toFloor):this.floor;
     return deckPath(floor,this.curtisX,true);
   }
-  get curtisZ(){return this.curtisStairs?.point.z??this.curtisPath.z;}
+  get curtisZ(){return this.waking!==null?WAKING.lane:this.curtisStairs?.point.z??this.curtisPath.z;}
   get dodgeYaw(){
     const dx=this.miloX-this.guard.x;
     const u=clamp((Math.abs(dx)-.65)/1.47,0,1);
@@ -180,7 +195,7 @@ export class CabinFight {
   get jet(){return this.spray>=SPRAY.start&&Number.isFinite(this.spray);}
   get aim(){return ease(0,1,this.hose);}
   discharge(dt,held,sound){
-    if(!held||!this.remaining||this.hurt>=.34||this.swing<.60){
+    if(!held||!this.remaining||this.hurt>=.34||this.swing<SWING.turn){
       this.spray=Infinity;this.hose=Math.max(0,this.hose-dt/SPRAY.lower);
       return;
     }
@@ -205,11 +220,12 @@ export class CabinFight {
     const frame=incidentFrame(CONTROL_AT);
     this.miloX=frame.miloX;this.curtisX=frame.curtisX;this.facing=1;
     this.floor=CURTIS_CAT.floor;this.side=1;this.stairs=null;this.pursuit=[];
-    this.travel=0;this.stride=0;this.stepWeight=0;this.velocity=0;this.time=0;this.life=MAX_HP.milo;this.hits=0;this.fall=0;
+    this.travel=0;this.stride=0;this.stepWeight=0;this.velocity=0;this.pace=this.carry=0;this.time=0;this.life=MAX_HP.milo;this.hits=0;this.fall=0;
     this.swing=Infinity;this.spray=Infinity;this.pushed=0;this.sprayAlarm=false;this.remaining=SPRAY.capacity;this.hose=0;
     this.tableStrike=0;this.tableBrokenAt=this.tableCrushedAt=Infinity;this.tableSide=1;
     this.smash=0;this.brokenAt=Infinity;
-    this.stun=0;this.hurt=0;this.pounce=0;this.cooldown=.9;this.result=null;
+    this.stun=0;this.hurt=0;this.pounce=0;this.cooldown=.9;this.result=null;this.waking=null;this.woke=false;
+    this.holds=false; // (he has words to say, and does not go for Milo while they last: incident-battle.js)
   }
   strikeTable(dt,sound){
     if(!this.tableStrike){
@@ -249,6 +265,12 @@ export class CabinFight {
     if(this.smash>=GUARD.recovery)this.smash=0;
     return true;
   }
+  // Neither of them moves from where he stands, whatever is pressed.
+  wake(dt,sound){
+    const before=this.waking;this.waking+=dt;this.swing+=dt;this.velocity=0;
+    for(const [at,id]of WAKING_CUES)if(before<at&&this.waking>=at)sound(id);
+    if(this.waking>=WAKING.over){this.waking=null;this.cooldown=1.1;}
+  }
   queuePursuit(trip){
     // Milo can start another trip before Curtis has cleared the previous one.
     // The negative part of each route is the walk across its starting deck.
@@ -277,7 +299,7 @@ export class CabinFight {
     this.miloX=trip.frame(s.at).x;
     if(s.at>=s.exit){
       this.floor=trip.toFloor;this.side=trip.side;
-      this.stairs=null;this.velocity=0;
+      this.stairs=null;this.velocity=0;this.pace=0;this.carry=-this.side*PACE.run; // (he runs on, if he is told to)
     }
   }
   followStairs(dt,sound){
@@ -316,36 +338,47 @@ export class CabinFight {
     }
     if(!this.time&&!left&&!right&&!attack&&!(spray&&this.remaining))return;
     this.time+=dt;
+    if(this.waking!==null){this.wake(dt,sound);return;}
     if(this.stairs){this.climb(dt);this.followStairs(dt,sound);return;}
     this.hurt=Math.max(0,this.hurt-dt);this.stun=Math.max(0,this.stun-dt);
     this.cooldown=Math.max(0,this.cooldown-dt);
     this.pushed=Math.max(0,this.pushed-dt);
+    // (once he has done reeling from that blow, on a level deck, and Milo is on his feet)
+    if(!this.woke&&this.hits>=WAKING.hits&&!this.stun&&!this.hurt&&!this.curtisStairs&&this.swing>=SWING.done){
+      this.woke=true;this.waking=0;this.pounce=this.pushed=this.smash=this.tableStrike=0;
+      this.hose=0;this.spray=Infinity;this.pace=this.velocity=0;this.facing=this.side;return;
+    }
     const side=this.side;
     const axis=up&&this.floor===1&&this.miloX<=-8?-1:Number(!!right)-Number(!!left);
     this.discharge(dt,spray,sound);
-    if(this.swing>=.60&&!this.hose&&this.hurt<.34){
+    if(this.swing>=SWING.turn&&!this.hose&&this.hurt<.34){
       if(shift)this.facing=side;
       else if(axis)this.facing=axis;
-      if(attack){this.swing=0;sound('swing');}
+      // (after the blow that brings Curtis to himself none follows until that is over)
+      if(attack&&this.swing>=SWING.done&&(this.woke||this.hits<WAKING.hits)){this.swing=0;sound('swing');}
     }
+    if(this.carry){if(axis*this.carry>0&&!shift)this.pace=this.carry;this.carry=0;}
     const last=this.miloX;
     const speed=this.hurt>.36?-2.1*side:this.hose?-side*1.08*this.aim:
-      axis*(shift?PACE.backpedal:PACE.run)*(this.swing<.48?.32:1);
+      axis*(shift?PACE.backpedal:PACE.run)*(this.swing<SWING.walk?.22:1);
+    // Nobody is at full speed at once, nor stands still at once. A blow throws him back as it lands.
+    const change=(speed-this.pace),most=dt*(speed*this.pace<0||Math.abs(speed)<Math.abs(this.pace)?PACE.brake:PACE.gain);
+    this.pace=this.hurt>.36?speed:this.pace+clamp(change,-most,most);
     // Project along the aisle toward Curtis. After a stair turn the very
     // same distance and collision rules work with right and left exchanged.
     const trip=up&&this.floor===1&&side===1?stairTrip(1,0,combatLane(1,0,-1)):this.stairRoute;
     const limit=trip?trip.from.x*side:side<0?-HATCH_STOP:-10.8;
     const behind=this.pursuit.at(-1)?.endX??this.curtisX;
-    this.miloX=side*clamp((last+speed*dt)*side,limit,behind*side-CREATURE.contact);
-    this.velocity=(this.miloX-last)/dt;this.travel+=(this.miloX-last)*this.facing;
-    if(trip&&this.miloX*side<=limit+.001&&axis===-side&&this.swing>=.6&&!this.hose&&!this.hurt){
+    this.miloX=side*clamp((last+this.pace*dt)*side,limit,behind*side-CREATURE.contact);
+    this.velocity=(this.miloX-last)/dt;if(Math.abs(this.velocity)<Math.abs(this.pace))this.pace=this.velocity;this.travel+=(this.miloX-last)*this.facing;
+    if(trip&&this.miloX*side<=limit+.001&&axis===-side&&this.swing>=SWING.walk&&!this.hose&&!this.hurt){
       this.enterStairs(trip);return;
     }
     const previous=this.swing;this.swing+=dt;
     // The controls already work on the destination floor. Hits cannot
     // cross decks, and Curtis keeps moving even if Milo is stationary.
     if(this.curtisStairs){this.followStairs(dt,sound);return;}
-    if(previous<.245&&this.swing>=.245&&this.facing===side&&this.gap<=CREATURE.reach){
+    if(previous<SWING.hit&&this.swing>=SWING.hit&&this.facing===side&&this.gap<=CREATURE.reach){
       this.tableStrike=this.smash=0;this.hits++;this.stun=.92;this.pounce=0;this.cooldown=1.32;sound('impact');
       sound(this.curtisLife?'flinch':'fall');
       if(!this.curtisLife){this.sprayAlarm=false;this.result='defeated';this.velocity=0;return;}
@@ -371,7 +404,7 @@ export class CabinFight {
           this.life--;this.hurt=.61;this.spray=Infinity;this.hose=0;sound(this.life?'hurt':'miloFall');
           if(this.life===0){this.result='caught';this.velocity=0;return;}
         }
-      }else if(this.gap<CREATURE.stop+.16&&!this.cooldown){
+      }else if(this.gap<CREATURE.stop+.16&&!this.cooldown&&!this.holds){
         this.pounce=.88;this.cooldown=2.1;sound('snarl');
       }else if(this.gap>CREATURE.stop){
         const speed=PACE.close+(PACE.chase-PACE.close)*ease(2.7,4.3,this.gap);
@@ -394,13 +427,14 @@ export function miloNearCurtis(actor,brain,curtis){
 }
 
 export class CurtisIncident {
-  constructor({actor,brain,curtis,cat,droid,prepare}){
-    Object.assign(this,{actor,brain,curtis,cat,droid,prepare});
+  // onChanged(): he has changed, and it was seen.
+  constructor({actor,brain,curtis,cat,droid,prepare,onChanged=()=>{}}){
+    Object.assign(this,{actor,brain,curtis,cat,droid,prepare,onChanged});
     this.time=0;this.active=false;this.ready=false;this.gathering=false;
   }
   invite(){
     const {curtis,cat,actor,brain}=this;
-    this.gathering=true;this.seat=curtis.step;this.startedAt=curtis.time;
+    this.gathering=true;this.seat=curtis.step;this.seat.gathering=true;this.startedAt=curtis.time;
     this.riseAt=null;this.togetherAt=null;this.inviteLucy=false;this.backedAway=false;this.retreatGait=null;
     const e=cat.curtisEncounter;e.story=this;
     if(!this.ready&&!this.loading){
@@ -471,6 +505,7 @@ export class CurtisIncident {
   }
   release(){
     const {curtis,cat}=this,e=cat.curtisEncounter;
+    if(this.seat)this.seat.gathering=false;
     if(e.active)e.finish(cat,{cancelled:true});
     e.story=null;
     if(curtis.step===this.seat||curtis.step?.kind==='incident')curtis.step.duration=curtis.age;
@@ -487,6 +522,7 @@ export class CurtisIncident {
     for(const [at,id] of [[5.21,'catStartled'],[6.24,'catFleeing'],[VOICE_CHANGE_AT,'change'],[GROWL_AT,'growl'],[12.95,'lunge'],[15.25,'pickup']]){
       if(before<at&&this.time>=at)sound(id);
     }
+    if(before<CHANGED_AT&&this.time>=CHANGED_AT)this.onChanged();
     if(this.time>=CONTROL_AT)this.fight=new CabinFight(this.guard);
   }
 }

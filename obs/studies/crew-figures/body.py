@@ -4,7 +4,8 @@ The surface keeps the points, the skin weights and the hands of the figure the c
 used (first-body.json.gz), so every grip and every motion still fits. Everything else is drawn
 onto a real man (man.py), stood in the pose the arms hang in, with the palms facing in.
 
-  Blender -b --factory-startup --python studies/crew-figures/body.py
+  Blender -b --factory-startup --python studies/crew-figures/body.py               (all of it, the neck too)
+  Blender -b --factory-startup --python studies/crew-figures/body.py -- --wrists   (a written body: only how its wrists hang)
 """
 import gzip
 import json
@@ -26,9 +27,14 @@ SHOULDER, UPPER_ARM, FOREARM = (.186, 1.500), .322, .258
 ELBOW, WRIST = SHOULDER[1] - UPPER_ARM, SHOULDER[1] - UPPER_ARM - FOREARM
 OLD = dict(x=.207, shoulder=1.488, elbow=1.178, wrist=.934)
 HAND = dict(z=-.025, scale=(1.16, 1.05, 1.08))
+GROWN = 1.08  # by which createMilo enlarges the hands once more (src/obs/characters.js)
 # height, share of the hand's turn and of its fold, the middle of the forearm there (src/obs/milo-forearm.js)
 JOINTS = {'fore1': (1.050, .25, 0, (.0107, -.0287)), 'fore2': (1.000, .50, 0, (.0118, -.0160)),
-          'wrist1': (.950, .75, 0, (.0107, -.0047)), 'wrist2': (.915, .90, .5, (.0115, -.0012))}
+          'wrist1': (.950, .75, 0, (.0107, -.0047)), 'wrist2': (.915, .90, 0, (.0115, -.0012)), 'wrist3': (.904, .95, .5, (.0120, 0))}
+# The first figure's hand folded half at wrist2, higher up: its skin is still taken from there.
+FIRST_JOINTS = {**{k: JOINTS[k] for k in ('fore1', 'fore2', 'wrist1')}, 'wrist2': (.915, .90, .5, (.0115, -.0012))}
+# The wrist folds this far below the hand's own joint (WRIST_DROP in src/obs/milo-forearm.js), within so much above and below.
+WRIST_DROP, WRIST_FOLD = .020, .018
 WRIST_MIDDLE = .012
 
 
@@ -65,7 +71,8 @@ class Hang:
     the forearm. All grips and garments are written in it, so it stays; the joints it hangs on are
     the new ones. Every point is carried by its bones, a linear map that can be undone."""
 
-    def __init__(self, d, side):
+    def __init__(self, d, side, joints=JOINTS, grown=1.):
+        JOINTS = joints
         turn, fold, along, dx, dy, dz = [], [], [], [], [], []
         for b in d['bones']:
             m = re.search(r'_(arm|elbow|fore\d|wrist\d|hand|finger|thumb)', b)
@@ -83,7 +90,7 @@ class Hang:
         w, i = d['skinWeight'], d['skinIndex']
         total = lambda v: (w * v).sum(1)
         turn, fold, along, dx, dy, dz = (np.array(v)[i] for v in (turn, fold, along, dx, dy, dz))
-        sx, sy, sz = HAND['scale']
+        sx, sy, sz = (v * grown for v in HAND['scale'])
         c, s = np.cos(turn * side[:, None] * np.pi / 2), np.sin(turn * side[:, None] * np.pi / 2)
         x, y, z = (1 + (v - 1) * fold for v in (sx, sy, sz))
         self.a, self.b, self.c, self.d, self.sy = total(c * x), total(s * z), total(-s * x), total(c * z), total(y)
@@ -101,6 +108,11 @@ class Hang:
         k = self.a * self.d - self.b * self.c
         return np.stack([self.pivot + (self.d * x - self.b * z) / k, OLD['wrist'] + (y - OLD['wrist']) / self.sy, (self.a * z - self.c * x) / k], 1)
 
+    def matrix(self):
+        m = np.zeros((len(self.a), 3, 3))
+        m[:, 0, 0], m[:, 0, 2], m[:, 2, 0], m[:, 2, 2], m[:, 1, 1] = self.a, self.b, self.c, self.d, self.sy
+        return m
+
 
 def crotch(p):
     """How far the old figure's crotch is raised, to where the legs of a man of 1.82 m part."""
@@ -112,7 +124,7 @@ def build():
     P, f, region = d['position'], d['index'], d['armRegion']
     side = np.where(P[:, 0] < 0, -1., 1.)
     # The old skin on the new bones is where it starts; from there it is drawn onto the real man.
-    q = Hang(d, side).hang(P)
+    q = Hang(d, side, FIRST_JOINTS).hang(P)
     q[:, 1] += np.where(region < .5, crotch(q), 0)
     m, quads, w = man.stand()
     share = w[quads].mean(1)
@@ -325,6 +337,58 @@ def ease_turn(d, y, region, side):
             d['skinIndex'][i], d['skinWeight'][i] = top, w[top] / w[top].sum()
 
 
+def fold_wrist(d, y, region, side):
+    """Hang the skin round the wrist so that all of it folds at the joint of the wrist, and the forearm above it, watch and
+    all, stays straight. The turn it takes from the hand stays as it was drawn, up to what the last joint of the forearm has."""
+    d['bones'] += [letter + 'wrist3' for letter in ('L_', 'R_')]
+    for s, letter in ((-1, 'L_'), (1, 'R_')):
+        at = {b: d['bones'].index(letter + b) for b in ('fore2', 'wrist1', 'wrist2', 'wrist3', 'hand')}
+        turns = {at['fore2']: .50, at['wrist1']: .75, at['wrist2']: .90, at['hand']: 1.}
+        above = y - (WRIST - WRIST_DROP)
+        for i in np.flatnonzero((side == s) & (region > .9) & (above > -.06) & (np.isin(d['skinIndex'], (at['wrist2'], at['hand'])) & (d['skinWeight'] > 0)).any(1)):
+            w = np.zeros(len(d['bones']))
+            np.add.at(w, d['skinIndex'][i], d['skinWeight'][i])
+            own = list(turns)
+            held = w[own].sum()
+            turn = min(sum(w[k] * t for k, t in turns.items()) / held, .90)
+            w[own] = 0
+            f = smoothstep(WRIST_FOLD, -WRIST_FOLD, above[i])
+            half = np.sin(np.pi * f) ** 2
+            high, low, share = ('wrist1', 'wrist2', (turn - .75) / .15) if turn > .75 else ('fore2', 'wrist1', (turn - .50) / .25)
+            for k, v in ((high, (1 - half) * (1 - f) * (1 - share)), (low, (1 - half) * (1 - f) * share), ('wrist3', half), ('hand', (1 - half) * f)):
+                w[at[k]] += held * v
+            top = np.argsort(-w)[:4]
+            d['skinIndex'][i], d['skinWeight'][i] = top, w[top] / w[top].sum()
+
+
+def rewrist(path):
+    """The same, for a body that is already written: only the skin round the wrists changes, and at rest it lies where it lay.
+    (`write` makes all of it anew, the neck with it: README.md)"""
+    out = json.load(open(path))
+    if any(b['name'].endswith('wrist3') for b in out['bones']):
+        return print('>> the wrists are done already')
+    of = lambda k, n: np.array(out[k], float).reshape(-1, n)
+    p, n, slight = of('positions', 3), of('normals', 3), of('lean', 3)
+    d = dict(bones=[b['name'] for b in out['bones']], skinIndex=of('joints', 4).astype(int), skinWeight=of('weights', 4))
+    region, side = np.array(out['armRegions']), np.where(p[:, 0] < 0, -1., 1.)
+    was = Hang(d, side, FIRST_JOINTS, GROWN)
+    q = was.hang(p)
+    before = d['skinIndex'].copy(), d['skinWeight'].copy()
+    fold_wrist(d, q[:, 1], region, side)
+    new = Hang(d, side, grown=GROWN)
+    i = np.flatnonzero((before[0] != d['skinIndex']).any(1) | (abs(before[1] - d['skinWeight']) > 5e-5).any(1))
+    bound, over = new.bind(q)[i], np.linalg.solve(new.matrix()[i], was.matrix()[i])
+    for key, size, value, digits in (('positions', 3, bound, 5), ('normals', 3, unit((over @ n[i][..., None])[..., 0]), 3),
+                                     ('lean', 3, (over @ slight[i][..., None])[..., 0], 0), ('joints', 4, d['skinIndex'][i], 0), ('weights', 4, d['skinWeight'][i], 4)):
+        for k, row in zip(i, value):
+            out[key][k * size:(k + 1) * size] = [round(float(v), digits) if digits else int(round(float(v))) for v in row]
+    hand = next(b['target'] for b in out['bones'] if b['name'] == 'L_hand')
+    out['bones'] += [dict(name=name, target=[hand[0] * -s, *hand[1:]]) for s, name in ((-1, 'L_wrist3'), (1, 'R_wrist3'))]
+    plain = lambda v: [plain(x) for x in v] if isinstance(v, list) else {k: plain(x) for k, x in v.items()} if isinstance(v, dict) else int(v) if isinstance(v, float) and v == int(v) else v
+    json.dump(plain(out), open(path, 'w'), separators=(',', ':'))
+    print('>> wrists', len(i), 'points of', len(p), 'moved at most %.1f mm in the bind pose' % (np.linalg.norm(bound - p[i], axis=1).max() * 1000))
+
+
 def write(path):
     """The file the cabin loads: the body in its bind pose."""
     d, q, f, side, region, digit = build()
@@ -346,11 +410,9 @@ def write(path):
                 w[:] = w - given
                 w[k] += given.sum()
     ease_turn(d, y, region, side)
-    turn = Hang(d, side)
+    turn = Hang(d, side, FIRST_JOINTS)
     n = normals(q, f)
-    m = np.zeros((len(q), 3, 3))
-    m[:, 0, 0], m[:, 0, 2], m[:, 2, 0], m[:, 2, 2], m[:, 1, 1] = turn.a, turn.b, turn.c, turn.d, turn.sy
-    bound = unit(np.linalg.solve(m, n[..., None])[..., 0])
+    bound = unit(np.linalg.solve(turn.matrix(), n[..., None])[..., 0])
     p = turn.bind(q)
     digit = nails(d, p, side, region)
     slight = turn.bind(q + lean(q, f, region)) - p
@@ -369,8 +431,9 @@ def write(path):
                lean=[int(v) for v in np.round(slight * 1e5).ravel()], digits=flat(digit[:, :3], 4), tones=flat(np.stack([red, palm, digit[:, 3]], 1), 2),
                tattooUvs=flat(d['tattooUv'], 4), tattooMasks=flat(d['tattooMask'], 3), bruiseUvs=flat(d['bruiseUv'], 3), bruiseMasks=flat(d['bruiseMask'], 3))
     json.dump(out, open(path, 'w'), separators=(',', ':'))
+    rewrist(path)
     print('>> body', len(p), 'points', os.path.getsize(path), 'bytes')
 
 
 if __name__ == '__main__':
-    write(os.path.join(HERE, '../../public/assets/obs/milo/body.json'))
+    (rewrist if '--wrists' in sys.argv else write)(os.path.join(HERE, '../../public/assets/obs/milo/body.json'))

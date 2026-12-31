@@ -42,7 +42,7 @@ test('the assembled gate reveal has one surface per wall layer, without coplanar
     for(const offset of [-.3,0,.3]){
       const ray=new Raycaster(new Vector3(x+offset,y+1.5,0),new Vector3(0,0,-1));
       const hit=ray.intersectObject(ship.staticMesh,true)[0];
-      assert.ok(hit&&hit.point.z<-3,`${opening.id} exposes its recessed interior, not a solid wall`);
+      assert.ok(hit&&hit.point.z<(opening.id==='berth'?-2.6:-3),`${opening.id} exposes its recessed interior, not a solid wall`);
     }
   }
   // Check the assembled scene, including dressing, not just the isolated frame.

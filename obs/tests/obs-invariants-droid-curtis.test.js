@@ -235,10 +235,10 @@ test('DROID-CLIMB-Y: on every pair of decks the climb height joins up at the ent
 });
 
 // DROID-TURN-PLAN
-test('DROID-TURN-PLAN: a turn plans an even number of steps of at most 30 degrees a pair, and its yaw runs monotonically from start to end',()=>{
+test('DROID-TURN-PLAN: a turn plans two steps for each quarter turn (as people take: studies/milo/turn-research.md), and its yaw runs monotonically from start to end',()=>{
   forAll(gen.record({from:gen.float(-7,7),d:gen.float(-Math.PI,Math.PI),ages:gen.array(gen.float(-.2,1.2),2,30)}),({from,d,ages})=>{
     const turn=planDroidTurn(from,from+d);
-    assert.ok(turn.steps>=2&&turn.steps%2===0);assert.ok(Math.abs(d)/(turn.steps/2)<=Math.PI/6+1e-12);
+    assert.ok(turn.steps>=2&&turn.steps%2===0);assert.equal(turn.steps,2*Math.max(1,Math.ceil(Math.abs(d)/(Math.PI/2)-1e-6)));
     assert.ok(Math.abs(sampleDroidTurn(turn,turn.duration).yaw-(from+d))<1e-12);assert.equal(sampleDroidTurn(turn,0).yaw,from);
     const sorted=[...ages].sort((a,b)=>a-b).map(u=>sampleDroidTurn(turn,u*turn.duration).yaw);
     for(let i=1;i<sorted.length;i++)assert.ok((sorted[i]-sorted[i-1])*Math.sign(d||1)>=-1e-12,'monotone');

@@ -146,10 +146,12 @@ test('rear furniture hides both ends, while the mouse follows a visible, support
   const eye=new Vector3(0,HABITAT_VIEW.centerY+1.6,Math.sqrt(40**2-1.6**2)),ray=new Raycaster();
   // The additive screen glow batches nine separate glass apertures across
   // several decks. Its combined AABB includes empty space, not solid furniture.
-  const boxes=meshes.filter(mesh=>mesh.name!=='Telemetry screen halos').map(mesh=>new Box3().setFromObject(mesh));
+  // So does that of the hull behind the wall, with its rear rooms and the berth: a ray along the way tells whether it is open.
+  const hull=meshes.filter(mesh=>['Bulkhead with octagonal opening','Berth wall plate'].includes(mesh.name));assert.ok(hull.length>1);
+  const boxes=meshes.filter(mesh=>mesh.name!=='Telemetry screen halos'&&!hull.includes(mesh)).map(mesh=>new Box3().setFromObject(mesh));
   try{
     for(const [floor,route]of [...MOUSE_ROUTES.entries(),[DECK.HABITATION,OPENING_MOUSE_ROUTE]]){
-      const y=FLOOR_Y[floor];let visible=0;
+      const y=FLOOR_Y[floor];let visible=0,last=null;
       for(let i=0;i<=240;i++){
         const p=route.sample(route.length*i/240),x=route.center+p.x,z=p.z,head=new Vector3(x,y+.07,z);
         ray.set(eye,head.clone().sub(eye).normalize());ray.far=eye.distanceTo(head)-.01;
@@ -157,6 +159,8 @@ test('rear furniture hides both ends, while the mouse follows a visible, support
         ray.set(new Vector3(x,y+.10,z),new Vector3(0,-1,0));ray.far=.12;
         assert.ok(ray.intersectObjects(meshes,false).some(hit=>Math.abs(hit.point.y-y)<.02),'floor supports every part of the route');
         const body=new Box3(new Vector3(x-.045,y+.025,z-.045),new Vector3(x+.045,y+.12,z+.045));
+        const here=new Vector3(x,y+.07,z);
+        if(last){ray.set(last,here.clone().sub(last).normalize());ray.far=here.distanceTo(last);assert.equal(ray.intersectObjects(hull,false).length,0,`the hull is open on deck ${floor}, sample ${i}`);}last=here;
         assert.ok(!boxes.some(box=>box.intersectsBox(body)),`furniture clearance on deck ${floor}, sample ${i}`);
       }
       assert.ok(visible/241>.7,'the crossing remains visible between the hiding places');

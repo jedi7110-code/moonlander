@@ -19,8 +19,8 @@ import {createDiningStudy,applyDiningStudy,diningStudyDuration} from '../../stud
 import {createHarvestDelivery} from '../../src/obs/harvest-delivery.js';
 import {applyCabinLadder} from '../../src/obs/cabin-ladder.js';
 import {LADDER_ENTRY,LADDER_LANDING,LADDER_PACE} from '../../src/obs/pace.js';
-import {incidentFrame,ease,DECK_Y} from '../../src/obs/curtis-incident.js';
-import {holdExtinguisher,pickupGait} from '../../src/obs/incident-extinguisher.js';
+import {incidentFrame,ease,DECK_Y,FETCH_AT} from '../../src/obs/curtis-incident.js';
+import {holdExtinguisher,blowAt} from '../../src/obs/incident-extinguisher.js';
 import {applyLoungeSpine,updateMiloSpine} from '../../src/obs/milo-spine.js';
 import {CurtisView} from '../../src/obs/curtis-view.js';
 import {HEIGHT} from '../../src/obs/figure-size.js';
@@ -29,7 +29,10 @@ import {CurtisRoutine,curtisClimbProgress} from '../../src/obs/curtis-routine.js
 import {PAIN_DURATION} from '../../src/obs/curtis-pain.js';
 import {poseHumanTrip} from '../../src/obs/human-stair-gait.js';
 import {stairTrip} from '../../src/obs/stair-trip.js';
-import {handle as holdTrolley} from '../../src/obs/incident-disposal.js';
+import {pushing as holdTrolley,loading} from '../../src/obs/incident-disposal.js';
+import {mournAt} from '../../src/obs/incident-mourning.js';
+import {MOURNING} from '../../src/obs/incident-lines.js';
+import {Footwork,Heading,twistChest,CARRYING} from '../../src/obs/incident-footwork.js';
 
 // (also played in a browser, by studies/human-rebuild/sheet.js, with the real head and materials)
 let crewHead=()=>new THREE.Group();
@@ -92,22 +95,44 @@ function stairs(from,to){
   return function*(root,dt){
     const trip=stairTrip(from,to);
     for(let t=0;t*.9<trip.length;t+=dt)
-      {poseHumanTrip(root,trip,t*.9,t,{cabinPose:(walkDistance,walkStride)=>animateMilo(root,{...stand,moving:true,walkYaw:Math.PI/2,time:t,walkDistance,walkStride,dt})});yield t;}
+      {const at=trip.frame(t*.9);root.position.set(at.x,at.y,at.z);if(!t)root.rotation.y=at.yaw;   // (he stands on the trip's line: his feet are laid along it)
+        poseHumanTrip(root,trip,t*.9,t,{cabinPose:(walkDistance,walkStride,gait,walkYaw)=>animateMilo(root,{...stand,gait,moving:true,walkYaw,time:t,walkDistance,walkStride,dt})});yield t;}
   };
 }
-const swing=age=>({cock:ease(0,.145,age)-ease(.145,.31,age),hit:ease(.145,.31,age)-ease(.34,.59,age)});
+// When it is over he bends down and sets it on the deck (incident-mourning.js).
+function*settingDown(root,dt){
+  const bottle=new THREE.Object3D(),feet=new Footwork(root);
+  for(let s=0;s<=7;s+=dt){
+    const mourn=mournAt(s-MOURNING);root.rotation.set(0,Math.PI/2,0);root.position.set(0,DECK_Y,1.52);
+    animateMilo(root,{...stand,time:s,dt:0});feet.body(dt,{ready:0,bend:mourn.bend});applyLoungeSpine(root,mourn.lean+CARRYING.lean*(1-mourn.low),CARRYING.curl*(1-mourn.low));updateMiloSpine(root);feet.legs();
+    holdExtinguisher(root,bottle,{t:20,grab:1,held:true,low:mourn.low,down:mourn.down,loose:mourn.loose});
+    root.userData.updateWristTwists();yield s;
+  }
+}
+// To and fro in the fight, by his own feet.
+function*fighting(root,dt){
+  const feet=new Footwork(root),heading=new Heading(),bottle=new THREE.Object3D();let x=0,speed=0,facing=1;
+  for(let t=0;t<=6;t+=dt){
+    const part=t%6,to=part<1.4?2.58:part<1.9?0:part<3.1?-1.55:part<3.5?0:part<4.9?-2.58:0;facing=part>=3.5?-1:1;
+    speed+=Math.max(-13*dt,Math.min(13*dt,to-speed));x+=speed*dt;
+    root.position.set(x,DECK_Y,1.52);root.rotation.set(0,heading.step(facing*Math.PI/2,dt),0);
+    animateMilo(root,{...stand,time:18+t,dt:0});const steps=feet.body(dt);applyLoungeSpine(root,steps.lean,steps.curl);twistChest(root,steps.twist);updateMiloSpine(root);feet.legs();
+    holdExtinguisher(root,bottle,{t:18,grab:1,held:true,drift:steps.drift});root.userData.updateWristTwists();yield t;
+  }
+}
 function extinguisher(mode){
   return function*(root,dt){
-    const bottle=new THREE.Object3D(),home=new THREE.Vector3(.99,DECK_Y+1.02,-1.405),{arms}=root.userData;bottle.position.copy(home);
+    const bottle=new THREE.Object3D(),home=new THREE.Vector3(.99,DECK_Y+1.02,-1.405),{arms}=root.userData,feet=new Footwork(root);bottle.position.copy(home);
     const [from,to]=mode==='pickup'?[11,18]:[18,21];
     for(let t=from;t<=to;t+=dt){
-      const age=t-from,frame=mode==='pickup'?incidentFrame(t):{yaw:Math.PI/2,miloX:0,miloZ:1.52,walk:age,grab:1,held:true},gait=pickupGait(t);
+      const age=t-from,frame=mode==='pickup'?incidentFrame(t):{yaw:Math.PI/2,miloX:0,miloZ:1.52,walk:age,grab:1,held:true},afoot=mode==='swing'||mode==='pickup'&&t>=FETCH_AT;
       root.rotation.set(0,frame.yaw,0);root.position.set(frame.miloX,DECK_Y,frame.miloZ);
-      animateMilo(root,{moving:mode==='pickup'?!!gait:mode==='carry',gait:mode==='pickup'?gait:undefined,climbing:false,walkDistance:frame.walk,walkYaw:frame.yaw,time:t,dt:0,facing:1});
-      const alarm=1-ease(12.5,14.6,t),brace=ease(15.2,16.54,t),blow=mode==='swing'?age%1.2:Infinity,{cock,hit}=mode==='swing'?swing(blow):{cock:0,hit:0};
-      applyLoungeSpine(root,.1*alarm+.2*hit-.09*cock,.04*brace,.16*alarm);updateMiloSpine(root);
+      animateMilo(root,{moving:mode==='carry',climbing:false,walkDistance:frame.walk,walkYaw:frame.yaw,time:t,dt:0,facing:1});
+      const alarm=1-ease(12.5,14.6,t),brace=ease(15.2,16.54,t),swing=mode==='swing'?age%1.2:Infinity,blow=blowAt(swing);
+      const steps=afoot?feet.body(dt,{ready:mode==='swing'?1:0,step:blow?.step??0,lunge:blow?.lunge??0}):null;
+      applyLoungeSpine(root,.1*alarm+CARRYING.lean*brace+(steps&&mode==='pickup'?steps.lean-CARRYING.lean:0)+(blow?.lean??0),CARRYING.curl*brace,.16*alarm);if(blow)twistChest(root,blow.twist);else if(steps&&mode==='pickup')twistChest(root,steps.twist);updateMiloSpine(root);if(steps)feet.legs();
       arms[1].arm.rotation.x-=.65*alarm+.38*brace;arms[1].elbow.rotation.x-=.56*alarm+.65*brace;
-      if(frame.grab>0)holdExtinguisher(root,bottle,{t,home,grab:frame.grab,held:frame.held,cock,hit,swing:blow,aim:mode==='spray'?ease(0,.4,age)*(1-ease(2.4,2.8,age)):0});
+      if(frame.grab>0)holdExtinguisher(root,bottle,{t,home,grab:frame.grab,held:frame.held,swing,drift:mode==='pickup'?steps?.drift:null,aim:mode==='spray'?ease(0,.4,age)*(1-ease(2.4,2.8,age)):0});
       root.userData.updateWristTwists();yield t;
     }
   };
@@ -128,7 +153,12 @@ export const MILO_MOTIONS={
   conversation:talking('milo'),'conversation, as Curtis':talking('curtis'),
   'conversation, getting up':timed(LOUNGE_EXIT_SECONDS,(root,t,dt)=>animateMilo(root,{...stand,action:'lounge',time:5,actionTime:5,actionDuration:32,leisure:'conversation',dt,loungeExit:risen(root,t)})),
   'stairs, up':stairs(2,1),'stairs, down':stairs(1,2), // (level 0 is the top deck)
-  'disposal, pushing the trolley':timed(4,(root,t)=>holdTrolley(root,t,t*.5,0,1.1,null,null,.12)),
+  'disposal, pushing the trolley':timed(4,(root,t)=>holdTrolley(root,t,t*.5,0,1.1,null,.12,1)),
+  'over Curtis, setting the extinguisher down':settingDown,
+  'fight, running, stopping and backing off':fighting,
+  'disposal, letting the second capsule down':timed(2.1,(root,t)=>loading(root,2.95+t)),
+  'disposal, letting the last capsule down':timed(1.8,(root,t)=>loading(root,5.15+t)),
+  'disposal, his hands on the last capsule':timed(1.8,(root,t)=>loading(root,7+t)),
   'lounge, sitting down':timed(LOUNGE_EXIT_SECONDS,(root,t,dt)=>animateMilo(root,{...stand,action:'lounge',time:t,dt,loungeEntry:{age:t}})),
   'lounge, getting up':timed(LOUNGE_EXIT_SECONDS,(root,t,dt)=>animateMilo(root,{...stand,action:'lounge',time:5,actionTime:5,actionDuration:32,leisure:'tablet',dt,loungeExit:{age:t}})),
   gym:visiting(()=>new GymVisit(),(root,visit,t,dt)=>{if(t>14)visit.requestExit();animateMilo(root,{...stand,action:'gym',time:t,dt,gymVisit:visit});},

@@ -17,17 +17,28 @@ test('Curtis walks at Milo\'s normal speed without speeding up ladder transfers'
   }
 });
 
-test('Curtis does not load at startup, loads once before his visit, and pauses with simulation time',async()=>{
+test('Curtis loads once, as soon as the lights are on, waits for his model, and pauses with simulation time',async()=>{
   let calls=0,release;
   const c=new CurtisRoutine({random:()=>0,prepare:()=>{calls++;return new Promise(resolve=>release=resolve);}});
-  c.update(0);c.update(CURTIS_TIMING.first[0]-CURTIS_TIMING.prepareAhead-1);
-  assert.equal(calls,0);assert.equal(c.active,false);
-  c.update(1);await Promise.resolve();assert.equal(calls,1);
+  c.update(0);await Promise.resolve();assert.equal(calls,0);assert.equal(c.active,false);
+  c.update(1/60);await Promise.resolve();assert.equal(calls,1);
   c.update(100);assert.equal(c.active,false);assert.equal(calls,1);
   release();await new Promise(resolve=>setImmediate(resolve));
   c.update(1/60);assert.equal(c.active,true);assert.equal(c.step.kind,'climb');
   const before=JSON.stringify({position:c.position,age:c.age,time:c.time});
   c.update(0);assert.equal(JSON.stringify({position:c.position,age:c.age,time:c.time}),before);
+});
+
+test('Curtis first comes down 5 to 10 s after Milo has got out of bed, however long that takes',()=>{
+  assert.deepEqual(CURTIS_TIMING.first,[5,10]);
+  for(const [roll,wait] of [[0,5],[.5,7.5],[.9999,10]])for(const asleep of [0,3,16.5,90]){
+    const c=new CurtisRoutine({random:()=>roll}),brain={openingWake:{}};c.ready=true;
+    let time=0;for(;time<asleep;time+=1/60){c.update(1/60,{brain});assert.equal(c.active,false,'not while he is in bed');}
+    brain.openingWake=null;let after=0;while(!c.active&&after<20){c.update(1/60,{brain});after+=1/60;}
+    assert.ok(Math.abs(after-wait)<.05,`${after.toFixed(2)} s after he is up, not ${wait}`);
+  }
+  // later visits do not wait for anything of the opening
+  const c=new CurtisRoutine({random:()=>0});c.ready=true;c.visits=1;c.due=2;for(let i=0;i<125;i++)c.update(1/60,{brain:{openingWake:{}}});assert.equal(c.active,true);
 });
 
 test('a visit descends, visits all four activities through the room portal, leaves, and returns later',()=>{

@@ -39,7 +39,7 @@ function cabin(seed,seconds,each){
     const brain=new CabinBrain(scene,actor,{care,name:'MILO'}),airlock=new AirlockPassage();
     const crewDepth=a=>brain.smokingVisit?.pose?.depth??worldActor(a).z;
     const droid=new DroidRoutine({care,brain,actor,cat});droid.stairs=stairs;brain.droidRoutine=droid;
-    const curtis=new CurtisRoutine({planned:true,firstDelay:20});curtis.ready=true;curtis.stairs=stairs;
+    const curtis=new CurtisRoutine({planned:true,opening:true});curtis.ready=true;curtis.stairs=stairs;
     stairs.bodies=cabinBodies({actor,droid,catMotion:cat.motion,curtis,crewDepth});
     droid.visitor=curtis;cat.motion.visitor=curtis;brain.catRoutine=cat;brain.beginWakeUp();
     for(let i=0;i<seconds*60;i++){
@@ -72,6 +72,18 @@ test('in the production cabin nobody waits over 60 s, Curtis and Milo never hold
     });
     assert.ok(curtis.visits>=1);
   },{runs:2,seed:1});
+});
+
+test('in the production cabin Curtis starts down the ladder 5 to 12 s after Milo has got up: it is kept free for him',()=>{
+  forAll(gen.int(1,1e6),seed=>{
+    let up=null,down=null;
+    cabin(seed,42,({t,curtis,brain})=>{
+      if(!brain.openingWake)up??=t;
+      if(curtis.active&&curtis.position.y<CURTIS.top-.01)down??=t;
+    });
+    assert.ok(up!==null&&down!==null,'he comes');
+    assert.ok(down-up>=5-.05&&down-up<12,`${(down-up).toFixed(1)} s after Milo is up`);
+  },{runs:16});
 });
 
 // bug: STAIR-08
@@ -116,6 +128,41 @@ test('Milo passes Curtis seated, sitting down or getting up, keeps clear of him 
     }
     assert.equal(actor.busy,false,'Milo gets by');
   },{runs:30});
+});
+
+// Three of them where only one can get past another: Milo and Curtis coming towards each other in front of the lounge
+// table with Lucy in between, on her way past Curtis or to the sofa. Whichever of the three waited for whichever, they
+// stood there for good. (side: Curtis comes from the left, to the coffee machine, or from the right, along the deck)
+test('Lucy caught between Milo and Curtis in front of the lounge table: Milo goes back out once and the men get on',()=>{
+  const px=x=>700+x/.022,run=({side,gap,milo,lucy,sofa})=>{
+    const stairs=new CabinStairs({right:true}),curtis=new CurtisRoutine({planned:true,firstDelay:Infinity,random:()=>.5});curtis.stairs=stairs;curtis.active=true;
+    const at=x=>LOUNGE_TABLE.x+side*(x-LOUNGE_TABLE.x);
+    curtis.position={x:at(LOUNGE_TABLE.x-gap),y:3.392,z:.78};
+    if(side>0)curtis.coffee();else{curtis.aisleTo(-6,1);curtis.hold('coffee',30);}
+    const actor=new CrewMotion({floor:1,x:px(at(milo)),planned:true}),cat=new CatRoutine(new Supplies(),{turns:true,mouseChase:true,random:()=>.5}),m=cat.motion;actor.stairs=stairs;m.stairs=stairs;
+    actor.goTo({floor:1,x:px(side>0?2:11)});
+    Object.assign(m,{floor:1,x:px(at(lucy)),y:STATE_FLOORS[1].y,z:CAT_PORT.walkZ,onSofa:false,elevation:0,heading:side*Math.PI/2,facing:side,turn:null,visitor:curtis});
+    Object.assign(cat,{mode:'walk',modeTime:0,remaining:100,hunger:90,energy:90});
+    const rest=()=>{cat.mode='idle';cat.remaining=600;};
+    if(sofa)m.goTo({floor:1,x:px(10.6)},rest);else{m.queue=[{type:'walk',x:px(side>0?11.9:3)}];m.onArrive=rest;}
+    let time=0,backs=0,last=null,through=false;
+    for(;time<110&&(actor.busy||!through);time+=dt){
+      stairs.update(dt);curtis.update(dt,{actor,cat});through||=curtis.step?.kind==='coffee';
+      {const y=curtis.viewYaw??curtis.yaw,d=Math.atan2(Math.sin(curtis.yaw-y),Math.cos(curtis.yaw-y));curtis.viewYaw=y+Math.sign(d)*Math.min(Math.abs(d),3*dt);}
+      actor.waitingForVisitor=curtis.blocksCrew(actor,dt);advanceCabinTraffic(actor,cat,dt);
+      if(actor.letPast&&actor.letPast!==last)backs++;last=actor.letPast??null;
+      assert.ok(flat(worldActor(actor),curtis.trafficPosition)>.45,`Milo ${flat(worldActor(actor),curtis.trafficPosition).toFixed(2)} m from Curtis`);
+    }
+    assert.ok(time<110,`somebody is stuck: Milo ${actor.busy}, Curtis ${curtis.step?.kind}`);
+    return backs;
+  };
+  let caught=0;
+  const sample=o=>{const backs=run(o);assert.ok(backs<=2,`Milo went back ${backs} times`);caught+=backs>0;};
+  // (each of these once stayed stuck in its own way)
+  for(const o of [{side:1,gap:3.069,milo:8.485,lucy:7.368,sofa:false},{side:-1,gap:2.934,milo:8.155,lucy:7.075,sofa:false},{side:1,gap:2.932,milo:8.421,lucy:7.357,sofa:true},
+    {side:-1,gap:2.582,milo:8.380,lucy:7.248,sofa:true},{side:-1,gap:3.176,milo:8.025,lucy:7.436,sofa:false}])sample(o);
+  forAll(gen.record({side:gen.pick([1,-1]),gap:gen.float(2.1,3.2),milo:gen.float(8.0,8.5),lucy:gen.float(6.9,7.5),sofa:gen.bool()}),sample,{runs:9});
+  assert.ok(caught>3,'the three do meet there');
 });
 
 // bug: MB-05

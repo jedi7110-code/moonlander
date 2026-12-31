@@ -111,6 +111,7 @@ property failed. The mutations are listed in the last column.
 | CABIN-CAT-02 | `CABIN-CAT-02 — on the way up to the sofa, Lucy waits for a crew member standing anywhere in her crossing band` | yes | `&&!crossing.sofa` removed (the standing rule applied at the sofa too) |
 | CABIN-CAT-02 | `CABIN-CAT-02 — Lucy held on her way up to or down from the sofa settles again after CAT_GIVE_WAY.after; …` | yes | the settle-back in `CatRoutine.update` disabled |
 | CABIN-CAT-03 | `CABIN-CAT-03 — a walker never steps into the lane just in front of another going the same way; both arrive` | yes | each separately: the look-ahead in `CabinStairs.blockers` removed; its `other.order>walker.order` guard removed; its "already in the other's way" exception removed |
+| LUCY-SOFA-TAIL | `bug: LUCY-SOFA-TAIL - whichever way she rests or turns on the sofa, her tail lies along the backrest and past Milo, and she is in neither` (obs-lucy-sofa) | yes | the cabin before the change: her tail up to 42 cm in the backrest, her rump 8 cm, her head asleep 22 cm, her tail 20 cm in Milo. Now her tail goes along what she has close by (`walls` in lucy-ginger-motion.js, `CatMotion.seatWalls`), she is drawn 8 cm farther out at the far end (`seatOut`), lies there midway between Milo's two seats (`SOFA_FAR`) and only in ways that fit (`SOFA_WAYS`). Film: studies/lucy/preview/sofa-tail.mp4 |
 
 MB-38 also covers Milo's authored transitions (lounge, capsule, gym, smoking). Those belong to the
 crew units. Here it covers Lucy's jump and wall passage.
@@ -394,7 +395,7 @@ unplanned ones. The conclusion did not depend on that step.)
 - The explicit durations are:
   - 1.15 (chase);
   - 4 (passage turns);
-  - `BUNK_PHASE_SECONDS.waking − CAT_RISE_TIME − 0.3` = 2.7 − 1.2 − 0.3 = 1.2 > 0, asserted in the
+  - `BUNK_PHASE_SECONDS.waking − CAT_WAKE_RISE − 0.3` = 3.3 − 1.8 − 0.3 = 1.2 > 0, asserted in the
     test.
 
 **CM-17.**

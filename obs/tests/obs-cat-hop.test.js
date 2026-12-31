@@ -4,17 +4,17 @@ import {CatMotion} from '../src/obs/state.js';
 import {CAT_SOFA,CAT_PORT,LOUNGE_SEAT} from '../src/obs/layout.js';
 const advance=(motion,seconds)=>{for(let i=0;i<seconds*120;i++)motion.update(1/120);};
 
-for(const up of [true,false])test(`cat hops ${up?'onto':'off'} the sofa and lands before arrival`,()=>{
+for(const up of [true,false])test(`cat ${up?'hops onto':'gets down from'} the sofa and lands before arrival`,()=>{
   const cat=new CatMotion({floor:CAT_SOFA.floor,x:up?CAT_SOFA.floorX:CAT_SOFA.seatX}),phases=[];
   let arrived=0,peak=0,airSteps=0;
   cat.goTo({floor:CAT_SOFA.floor,x:up?CAT_SOFA.seatX:CAT_SOFA.floorX},()=>arrived++);
-  for(let i=0;i<6*120;i++){
+  for(let i=0;i<(up?6:10)*120;i++){
     const distance=cat.walkDistance;cat.update(1/120);peak=Math.max(peak,cat.elevation);
     if(cat.hop){if(phases.at(-1)!==cat.hop.phase)phases.push(cat.hop.phase);assert.equal(arrived,0);
       if(cat.hop.phase==='flight'){airSteps++;assert.equal(cat.walkDistance,distance);}
     }
   }
-  assert.deepEqual(phases,['prepare','flight','land']);assert.ok(airSteps>50);assert.ok(peak>LOUNGE_SEAT.top);
+  assert.deepEqual(phases,['prepare','flight','land']);assert.ok(airSteps>50);assert.ok(up?peak>LOUNGE_SEAT.top:peak<=LOUNGE_SEAT.top+1e-9,'up in a leap, down without one');
   assert.equal(cat.onSofa,up);assert.equal(cat.elevation,up?LOUNGE_SEAT.top:0);assert.equal(cat.z,up?LOUNGE_SEAT.centerDepth:CAT_PORT.walkZ);
   assert.equal(arrived,1);assert.equal(cat.busy,false);
 });

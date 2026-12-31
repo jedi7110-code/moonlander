@@ -36,7 +36,7 @@ test('soft bruises stay on the injured forearm and back of the hand through join
     }else{
       handCount++;
       assert.ok(y>.86&&y<.924&&position.getZ(i)>.001,'hand pigment stays off the fingers, palm and wrist');
-      assert.match(skin.skeleton.bones[skin.geometry.attributes.skinIndex.getX(i)].name,/L_hand/);
+      assert.match(skin.skeleton.bones[skin.geometry.attributes.skinIndex.getX(i)].name,/L_(hand|wrist3)$/);   // (its faint upper edge lies over the joint of the wrist)
     }
   }
   assert.ok(affected.length>20&&softEdge,'a feathered skin patch, not a hard-edged stamp');

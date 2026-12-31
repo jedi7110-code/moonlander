@@ -12,13 +12,20 @@ export const lines=[
   // (as the blow comes)
   [24.10,25.35,'MILO','よせ！','Stop!','stop',.05]
 ];
-// The film after it, by its own clock.
+// What he says over Curtis, from the last blow on (s): long silences between, as the user recorded it. The film after it
+// goes by its own clock (MOURNING is its nought): that passes nought during his last words, and is dark just after them.
+export const OVER_HIM=Object.freeze({name:1.5,why:4.2,moon:8.4,infected:14.6,leave:18.8,out:22,fit:26.5}),MOURNING=28.5;
+const over=(id,seconds,...words)=>[OVER_HIM[id]-MOURNING,OVER_HIM[id]+seconds-MOURNING,'MILO',...words,id];
 export const subtitles=[
-  [0,1.09,'MILO','……カーティス。','…Curtis.','dead',.1],
-  [1.1,3.04,'MILO','このままじゃ、ハッチを通らない。','He won’t fit through the hatch.','hatch'],
-  [6.4,9.12,'MILO','三つに分けた。全部、密封した。','Three pieces. All sealed.','sealed'],
+  over('name',1.5,'カーティス……','Curtis…'),
+  over('why',2.9,'なんでこんな事に……','How did it come to this…?'),
+  over('moon',4.8,'月面で、あの怪物にやられた傷口から……','That thing on the Moon… the wound it gave him…'),
+  over('infected',2.4,'感染していたのか……','He was infected all along…'),
+  over('leave',2.8,'カーティスを、このままにはしておけない……','I can’t leave him here…'),
+  over('out',3.9,'ハッチから、外に捨てなきゃならない……','I have to put him out… through the hatch.'),
+  over('fit',4.4,'でも……この体じゃ、通らない。','But… he won’t fit. Not like this.'),
   [19.81,21.79,'SYSTEM','船外待機室、減圧。','Depressurizing the outer chamber.'],
-  [22.04,24.3,'MILO','……すまない。','…I’m sorry.','sorry',.45]
+  [25.95,28.25,'MILO','……すまない。','…I’m sorry.','sorry',.45]
 ];
 // They speak English, whatever language the cabin is shown in: only the words on the screen follow it.
 // Once the change has him, Curtis has no words left, only the recorded cries (incident-audio.js).

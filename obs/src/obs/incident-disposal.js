@@ -1,5 +1,4 @@
 import {subtitles} from './incident-lines.js';
-import {separateCurtis,CUTS} from './incident-cut.js';
 import * as T from 'three';
 import {box,cylinder,rod,label} from './materials.js';
 import {EVA_BAY,animateAirlock} from './eva.js';
@@ -8,10 +7,11 @@ import {animateMilo} from './characters.js';
 import {applyLoungeSpine,updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {updateMiloBandage} from './milo-bandage.js';
+import {placeMiloTurnLegs} from './milo-turn.js';
 import {poseArm} from './incident-extinguisher.js';
-import {disposalFrame,transportFrame} from './incident-ending.js';
+import {disposalFrame,transportFrame,LOADED,LOCKED} from './incident-ending.js';
 import {CONTROL_AT,ease} from './curtis-incident.js';
-import {fallPlace} from './incident-path.js';
+import {mournAt} from './incident-mourning.js';
 import {fitting,fittingReady} from './fittings.js';
 
 const v=(...args)=>new T.Vector3(...args);
@@ -51,8 +51,8 @@ export function followPatrol(view,cast,f,p){
 // Three independently strapped sections on a low powered cargo trolley.
 // Their dimensions fit the clear aperture of the outer pressure plug.
 export function disposalProps(scene){
-  const group=new T.Group(),cart=new T.Group(),tool=new T.Group();
-  group.name='Quarantine transfer';group.add(cart,tool);scene.add(group);
+  const group=new T.Group(),cart=new T.Group();
+  group.name='Quarantine transfer';group.add(cart);scene.add(group);
   const mat=(color,metalness=.12,roughness=.57)=>new T.MeshStandardMaterial({color,roughness,metalness});
   const iron=mat(0x263135,.64),steel=mat(0xaab8b5,.68),strap=mat(0xe68028),rubber=mat(0x11181d);
   const cover=mat(0x536469,.08,.72);
@@ -63,7 +63,8 @@ export function disposalProps(scene){
     const pack=new T.Group();group.add(pack);
     if(baked){
       pack.add(fitting('transitCapsule'));
-      label(pack,'BIO  /  0'+(i+1),0,.010,.3432,.505,.118,{fg:'#d9b98a',bg:'#1c211f'});return pack;
+      // (the number to the left on its plate, the lamp beside it: they must not meet)
+      label(pack,'BIO / 0'+(i+1),0,.010,.3432,.505,.118,{fg:'#d9b98a',bg:'#1c211f',middle:.425,share:.72});return pack;
     }
     box(pack,cover,0,0,0,1.05,.394,.67,.13);
     for(const x of [-.35,.35]){
@@ -78,7 +79,7 @@ export function disposalProps(scene){
     label(pack,'BIO  /  0'+(i+1),0,.016,.344,.43,.109,{fg:'#ffce85',bg:'#131b1e'});
     return pack;
   });
-  const indicators=packs.map(pack=>box(pack,light,baked?.226:.24,baked?.010:.014,baked?.3465:.346,.022,.060,.006));
+  const indicators=packs.map(pack=>box(pack,light,baked?.196:.24,baked?.010:.014,baked?.3465:.346,.022,.060,.006));
   const platform=baked?fitting('transitDeck'):box(cart,steel,0,.323,0,1.35,.023,.81,.009);
   const jack=baked?fitting('transitBellows'):box(cart,iron,0,.31,0,.74,1,.45);
   if(baked)cart.add(fitting('transitTrolley'),platform,jack);else{
@@ -93,49 +94,87 @@ export function disposalProps(scene){
   }
   rod(cart,rubber,[-.71,1.103,-.32],[-.71,1.103,.32],.029);
   }
-  box(tool,strap,0,0,0,.42,.153,.158,.026);
-  box(tool,iron,.19,-.015,0,.17,.18,.174,.013);
-  for(let i=0;i<6;i++)box(tool,rubber,-.144+i*.031,.02,.081,.014,.068,.008);
-  for(const x of [-.14,.14]){
-    rod(tool,steel,[x,0,0],[x,.143,0],.019);
-    rod(tool,rubber,[x,.143,-.11],[x,.143,.11],.025);
-  }
-  const disc=cylinder(tool,steel,.224,-.124,0,.209,.023,.209,38);
-  disc.rotation.x=Math.PI/2;
-  cylinder(tool,iron,.224,-.124,.015,.045,.026).rotation.x=Math.PI/2;
-  const stars=new T.BufferGeometry(),positions=[];
-  for(let i=1;i<=1350;i++){
-    const rnd=k=>T.MathUtils.euclideanModulo(Math.sin(i*k)*1729,1);
-    positions.push(11+38*rnd(13),deck-8+20*rnd(42),-8-13*rnd(5));
-  }
-  stars.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  const sky=new T.Points(stars,new T.PointsMaterial({color:0xd8e4f1,size:.032,sizeAttenuation:true}));
+  // Stars all round, a few of them bright: he goes out into the open.
+  const stars=(count,size,seed)=>{
+    const positions=[],rnd=(i,k)=>T.MathUtils.euclideanModulo(Math.sin((i+seed)*k)*1729,1);
+    for(let i=1;i<=count;i++){
+      const up=2*rnd(i,42)-1,turn=2*Math.PI*rnd(i,13),flat=Math.sqrt(1-up*up),far=60+18*rnd(i,5);
+      positions.push(17+far*flat*Math.cos(turn),deck+far*up,lane+far*flat*Math.sin(turn));
+    }
+    const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    return new T.Points(geometry,new T.PointsMaterial({color:0xf2f7ff,size,sizeAttenuation:true,toneMapped:false}));
+  };
+  const sky=new T.Group();sky.add(stars(4200,.24,0),stars(320,.50,9000));
   group.add(sky);
-  return {group,cart,platform,jack,packs,indicators,tool,sky};
+  return {group,cart,platform,jack,packs,indicators,sky};
 }
 
-const palm=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,0,0));
-export function handle(milo,t,x,y,z,gait,tool,lean,grip=1){
-  milo.visible=true;milo.position.set(x,y,z);milo.rotation.set(0,tool?0:Math.PI/2,0);
-  animateMilo(milo,{moving:Boolean(gait),gait,walkYaw:milo.rotation.y,facing:1,time:t,dt:0});
-  const {body,chest,arms,head}=milo.userData;
-  applyLoungeSpine(milo,lean,0,0);updateMiloSpine(milo);head.rotation.x=lean+.08;
-  for(const arm of arms){
-    const s=arm.side;
-    const point=tool?tool.localToWorld(v(.14*s,.143,-.095*s)):v(x+.43,y+1.103,z-s*.211);
-    const q=body.getWorldQuaternion(new T.Quaternion()).invert().multiply(milo.quaternion).multiply(palm);
-    const target=body.worldToLocal(point).sub(v(0,-.075,-.016).applyQuaternion(q));
-    poseArm(arm,target,v(s*.85,-.95,-.22),q,grip,.92,chest);
+const palm=new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,0,0)),PALM=v(0,-.075,-.016);
+// A hand by where its fingers point and which way its palm faces, both in the room.
+function turned(fingers,facing){
+  const y=v(...fingers).normalize().negate(),z=v(...facing).negate();z.addScaledVector(y,-z.dot(y)).normalize();
+  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z),y,z));
+}
+// Milo at work here. hands: for each side where the palm goes, how the hand is turned there, and how far it closes.
+export function atWork(milo,t,{x,y,z,yaw,gait=null,lean=0,head=.08,turn=0,sink=0,grip=1,hands}){
+  milo.visible=true;milo.position.set(x,y,z);milo.rotation.set(0,yaw,0);
+  animateMilo(milo,{moving:Boolean(gait),gait,walkYaw:yaw,facing:1,time:t,dt:0});
+  const {body,chest,arms,legs}=milo.userData;
+  if(sink){
+    milo.updateMatrixWorld(true);
+    const feet=legs.map(rig=>({side:rig.side,position:rig.boot.getWorldPosition(v()),quaternion:rig.boot.getWorldQuaternion(new T.Quaternion())}));
+    body.position.y-=sink;milo.updateMatrixWorld(true);placeMiloTurnLegs(milo,feet,{squat:true});
+  }
+  applyLoungeSpine(milo,lean,0,0);updateMiloSpine(milo);milo.userData.head.rotation.x=lean+head;milo.userData.head.rotation.y=turn;
+  milo.updateMatrixWorld(true);
+  if(grip>0)for(const arm of arms){
+    const {at,rotation,curl}=hands(arm.side);
+    const q=body.getWorldQuaternion(new T.Quaternion()).invert().multiply(rotation);
+    poseArm(arm,body.worldToLocal(at).sub(PALM.clone().applyQuaternion(q)),v(arm.side*.85,-.95,-.22),q,grip,curl,chest);
   }
   milo.userData.updateWristTwists?.();updateMiloNeck(milo,{attached:true});
   milo.updateMatrixWorld(true);updateMiloBandage(milo);
 }
+// Behind the trolley, his hands on its bar.
+export const pushing=(milo,t,x,y,z,gait,lean,grip)=>atWork(milo,t,{x,y,z,yaw:Math.PI/2,gait,lean,grip,
+  hands:side=>({at:v(x+.43,y+1.103,z-side*.211),rotation:milo.quaternion.clone().multiply(palm),curl:.92})});
+
+// A lens by its place, what it looks at and its angle upright (degrees). On a narrow screen it opens until as much is in it sideways.
+// near: how far before it things begin to be seen (m).
+export function lens(view,eye,at,angle,near=.045){
+  const camera=view.camera,aspect=view.width/view.height,half=Math.tan(T.MathUtils.degToRad(angle/2));
+  camera.position.copy(eye);camera.up.set(0,1,0);camera.near=near;camera.aspect=aspect;
+  camera.fov=Math.min(86,T.MathUtils.radToDeg(2*Math.atan(half*Math.max(1,1.15/aspect))));
+  camera.lookAt(at);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+}
+// To Curtis's face from the deck [eye, what it looks at], from his head: he lies with one arm before it or with the other.
+const CLAW={right:[v(1.05,-.35,.74),v(.02,.05,-.20)],left:[v(.45,-.25,1.10),v(-.25,-.03,.25)]};
+// Whether there is room along the deck for a shot over Curtis [from, to], from Milo toward Curtis (m): no bulkhead between.
+const bulkheads=[EVA_BAY.innerX,EVA_BAY.hatchX],END=-13.1;
+export function roomFor(f,from,to){
+  const [a,b]=[f.miloX+from*f.side,f.miloX+to*f.side].sort((x,y)=>x-y);
+  return a>END&&!(f.y===deck&&bulkheads.some(x=>x>a-.35&&x<b+.35));
+}
+const STACK=5.8;                          // where the trolley is loaded: before the inner door
+const seat=i=>.54+.414*i;                 // the middle of a capsule on it, above the deck
+
+// Milo as he loads the trolley, from behind it.
+export function loading(milo,t){
+  const {shot,above}=disposalFrame(t),place=(x,y,z)=>v(x,deck+y,z);
+  // The last one is shut: he leaves his hands on it, and bows his head.
+  if(shot==='lamps')return atWork(milo,t,{x:STACK,y:deck,z:lane-.66,yaw:0,lean:.15+.03*ease(7,8.6,t),head:.16+.16*ease(7.2,8.5,t),
+    hands:side=>({at:place(STACK+side*.25,seat(2)+.215,lane-.12),rotation:turned([-side*.25,-.05,1],[0,-1,0]),curl:.12})});
+  // His hands round the ends of the capsule he lets down; the lower it goes, the deeper he bends. Above his shoulders the
+  // fingers point up.
+  const i=shot==='stack'?1:2,height=seat(i)+above[i],done=ease(0,.5,t-LOADED[i][1]),low=T.MathUtils.clamp((1.42-height)/.5,0,1),up=T.MathUtils.clamp(1.9*(height-1.42),-.42,.75);
+  atWork(milo,t,{x:STACK,y:deck,z:lane-.68,yaw:0,lean:.13+.36*low,head:.16+.10*done,sink:.02+.10*low,
+    hands:side=>({at:place(STACK+side*.527,height-.03,lane-.20),rotation:turned([-side*.12,up,.9],[-side,0,0]),curl:.30})});
+}
 
 export function disposalScene(view,cast){
   const {ship,milo}=view;
-  const {group,cart,platform,jack,packs,indicators,tool,sky}=disposalProps(view.scene);
+  const {group,cart,platform,jack,packs,indicators,sky}=disposalProps(view.scene);
   const {hinge,plug:leaf}=ship.spaceDoor;
-  let sections;
   const closed=hinge.rotation.y;
   function doors(inner,transfer,plug){
     animateAirlock(ship.innerDoor,ship.innerSignal,inner);
@@ -143,74 +182,93 @@ export function disposalScene(view,cast){
     leaf.position.z=-.15+.97*ease(0,.42,plug);
     hinge.rotation.y=closed-1.61*ease(.42,1,plug);
   }
+  // Over Curtis. Everything goes by where the two are, whichever way he fell; with a wall in the way, it is seen from the side.
+  const farewell={
+    // Slowly up to Milo's face, until all that goes on in it can be seen.
+    over(f,{near}){
+      const him=v(f.miloX+f.side*(.87-.66*near),f.y+.93+.66*near,1.35),offset=v(f.side*(-.67+1.95*near),.8-.92*near,4.35-1.55*near);
+      endingCamera(view,him,offset,3.15-2.41*near,4.9-4.0*near);
+    },
+    face(f){this.over(f,{near:1});},
+    // From the deck, close: what is left of Curtis's face, past the arm he fell on.
+    claw(f,_,since){
+      if(!roomFor(f,.4,2.1))return this.over(f,{near:0});
+      const head=cast.joint('head'),push=.10*ease(0,3.6,since),[from,to]=f.side>0?CLAW.right:CLAW.left;
+      const at=head.clone().add(to),eye=head.clone().add(from).lerp(at,push);eye.y=Math.max(f.y+.055,eye.y);
+      lens(view,eye,at,34);
+    },
+    // As Curtis would see him: his face, close, from before him and below. From further round to his left he would seem to
+    // turn about at the cut. Curtis himself would be in the way, and is left out; and so is whatever else stands before Milo
+    // there, a post or a locker: nothing is seen that is nearer than he. (The crown of his head is cut off: the light there
+    // makes the parting white.)
+    below(f,_,since){
+      if(!roomFor(f,0,1.75))return this.face(f);
+      const s=f.side,push=.07*ease(0,4.8,since),at=v(f.miloX+.08*s,f.y+1.62,f.miloZ),eye=v(f.miloX+1.75*s,f.y+1.12,f.miloZ+.22).lerp(at,push);
+      cast.hideCurtis();lens(view,eye,at,17,eye.distanceTo(at)-.5);
+    },
+    // And back, over his shoulder: all of what will not go through the hatch.
+    above(f,_,since){
+      if(!roomFor(f,-1.64,1.45))return this.over(f,{near:0});
+      const s=f.side,rise=ease(0,5.4,since);
+      lens(view,v(f.miloX-(1.42+.22*rise)*s,f.y+2.36+.24*rise,f.miloZ+.70),v(f.miloX+1.45*s,f.y+.42,f.miloZ-.72),40);
+    }
+  };
+  // The rest is on the first deck, along the lane through both doors. c: the middle of the trolley, m: Milo.
+  const place=(x,y,z)=>v(x,deck+y,z);
+  const shots={
+    stack:({since})=>lens(view,place(5.02+.10*since/2.2,.20,2.36),place(5.86,.98,.62),50),
+    lowered:({since})=>lens(view,place(6.22-.05*since,1.74,2.30),place(5.80,1.52,.34),34),
+    lamps:({since})=>{const u=ease(0,1.75,since);lens(view,place(6.42-.10*u,.44+1.34*u,2.38),place(5.92-.10*u,.62+.90*u,.72-.18*u),36);},
+    reveal:({since})=>lens(view,place(9.9+.56*since,.50,1.06),place(7.2+.42*since,1.10,.70),42),
+    beside:({c})=>lens(view,place(c+.52,1.22,2.46),place(c-.72,1.36,.66),37),
+    behind:({m})=>lens(view,place(m-1.72,1.96,1.30),place(m+2.2,1.12,.70),46),
+    chamber:({since})=>lens(view,place(16.76,1.05-.05*since/4,1.32),place(13.0,1.20,.80),44),
+    vented:({since})=>lens(view,place(14.0+.13*since,.30+.06*since,1.90-.07*since),place(15.95,1.0,.70),47),
+    open:({since})=>lens(view,place(13.42+.10*since,1.42,1.16),place(17.4,1.16,.36),43),
+    outside:({since})=>lens(view,place(21.4,.36,1.62),place(17.3+.35*since,1.18+.08*since,.52),42),
+    window:({since})=>lens(view,place(12.86-.03*since,1.50,1.02),place(12.20,1.60,.42),40),
+    adrift:({since})=>{const {x,y,z}=packs[1].position;lens(view,v(x-4.1-.42*since,y+.70+.10*since,z+3.9+.30*since),v(x+.3,y+.02,z),43);}
+  };
+  // Milo in them.
+  function work(shot,t){
+    const {miloX,miloZ,gait,grip}=transportFrame(t);
+    if(['stack','lowered','lamps'].includes(shot))return loading(milo,t);
+    // At the door he has shut behind him.
+    if(shot==='window')return atWork(milo,t,{x:12.18,y:deck,z:lane-.28,yaw:Math.PI/2,lean:.05,head:.06+.12*ease(27.6,28.4,t),grip:0});
+    pushing(milo,t,miloX,deck,miloZ,gait,.135*grip,grip);
+  }
   return {finish(){
     group.visible=false;doors(0,0,0);cast.restore();
     // The bent table stays on the floor. Rebind its props before the
     // normal routine starts moving the tablet and cat toy again.
     for(const prop of Object.values(ship.loungeProps))delete prop.userData.loungeHome;
   },render(frame,f,t){
-    const {shot,launch,inner,transfer,plug,black}=disposalFrame(t);
-    const camera=(target,offset,h,w)=>endingCamera(view,target,offset,h,w);
+    const {shot,part,since,above,launch,inner,transfer,plug,black}=disposalFrame(t);
     doors(inner,transfer,plug);
-    group.visible=shot!=='farewell';
-    sky.visible=shot==='release'||shot==='space';
-    tool.visible=shot==='divide';
-    cart.visible=!tool.visible;
-    for(const pack of packs)pack.visible=!tool.visible;
-    if(shot==='divide'){
-      if(!sections){
-        cast.render(frame,CONTROL_AT+f.time,f);
-        sections=separateCurtis(group,cast.carrier,f.side,cast.actor.creature.body);
-      }
-      cast.hideCurtis();cast.bottle.visible=false;
-      sections.update(t);
-      const second=t>=4.94;
-      const cut=CUTS[second?1:0];
-      const u=T.MathUtils.clamp((t-cut.at)/1.16,0,1);
-      const press=ease(0,.55,u)-ease(.7,1,u);
-      const aisle=Math.min(2,f.curtisZ),place=fallPlace(f.floor,f.curtisX,f.side,aisle,f.gap),cx=f.curtisX-f.side*(cut.d-place.recoil),z=aisle-place.shift;
-      tool.rotation.set(0,-Math.PI/2,-.27-.18*press,'YXZ');
-      tool.position.set(cx,f.y+(second?1.24:1.31)-.28*press,z-.55+.27*u);
-      handle(milo,t,cx,f.y,z-.97,null,tool,.24+.27*press);
-      camera(v(cx,f.y+.91,z-.1),v(f.side*(second?1.25:-1.62),1.49,2.92),
-        second?2.64:2.94,3.76);
-      return {black};
-    }
-    if(sections){sections.dispose();sections=null;}
+    group.visible=part!=='farewell';
     if(!group.visible){
+      frame.mourn=mournAt(t);
       cast.render(frame,CONTROL_AT+f.time,f);
-      camera(v(f.miloX+f.side*.87,f.y+.93,1.35),v(-f.side*.67,.8,4.35),3.15,4.9);
+      farewell[shot](f,frame.mourn,since);
     }else{
-      cast.hideCurtis();cast.bottle.visible=false;milo.visible=false;
-      const packing=shot==='seal';
-      const {cartX,miloX,miloZ,gait,grip}=transportFrame(t);
-      const cx=packing?f.miloX+f.side*.6:cartX;
-      const rise=.38*ease(21,22.81,t);
+      cast.hideCurtis();cast.bottle.visible=false;
+      sky.visible=['open','outside','adrift'].includes(shot);
+      const {cartX,miloX}=transportFrame(t),rise=.38*ease(21,22.81,t);
       platform.position.y=.323+rise;
       jack.scale.y=.01+rise;jack.position.y=.31+rise*.5;
-      const y=packing?f.y:deck,z=packing?1.49:lane;
-      cart.position.set(cx,y,z);
+      cart.position.set(cartX,deck,lane);
       for(const [i,pack] of packs.entries()){
         const drift=Math.max(0,launch-i*.15);
         const distance=drift<.45?2*drift*drift:1.8*(drift-.225);
         const spin=Math.max(0,drift-2);
-        pack.position.set(cx+distance,y+.54+.414*i+rise+(i-1)*.18*spin,z+.12*spin*(i-1));
+        // (each comes into the picture in his hands)
+        pack.visible=i<2||shot!=='stack';
+        pack.position.set(cartX+distance,deck+seat(i)+above[i]+rise+(i-1)*.18*spin,lane+.12*spin*(i-1));
         pack.rotation.set(.17*spin*(i-1),(.22-.17*i)*spin,(i-1)*.35*spin);
-        indicators[i].visible=t>=6.55+i*.65;
+        indicators[i].visible=t>=LOCKED[i];
       }
-      if(shot==='seal')camera(v(cx,y+.95,z),v(.91,.53,2.54),1.96,2.34);
-      else if(shot==='carry'||shot==='release'){
-        handle(milo,t,miloX,y,miloZ,gait,null,.135*grip,grip);
-        // Keep the same screen direction through the airlock. Widen to
-        // show Milo clearing the door, then follow the pressure plug.
-        const wide=ease(14.5,17.9,t),exit=ease(18.82,21.8,t);
-        const focus=T.MathUtils.lerp(cx-.33-1.19*wide,16.82,exit);
-        camera(v(focus,y+1.13+.18*exit,z),v(-.44,.49+.09*wide,4.6+1.8*wide-.97*exit),
-          3.12+.73*wide-.43*exit,4.28+2.7*wide-1.14*exit);
-      }else{
-        const mid=packs[1].position;
-        camera(v(mid.x,mid.y,mid.z),v(1.01,.64,5.9+launch),3.04+1.58*(t-25.12),4.93+1.4*(t-25.12));
-      }
+      work(shot,t);
+      shots[shot]({since,c:cartX,m:miloX});
     }
     return {black,at:t,line:subtitles.find(([a,b])=>t>=a&&t<b)};
   }};

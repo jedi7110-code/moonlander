@@ -11,6 +11,7 @@ import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
 import {MiloWalker,planMiloWalk,poseMiloGait} from '../src/obs/milo-gait.js';
 import {CrewMotion,CREW_GAIT,advanceCabinTraffic,ROBOT_DETOUR,FLOORS} from '../src/obs/state.js';
+import {laneAhead,laneFacing} from '../src/obs/lane-walk.js';
 import {actorWalkway} from '../src/obs/cabin-walkway.js';
 import {CABIN_AISLE,LOUNGE_TABLE} from '../src/obs/layout.js';
 import {forAll,gen} from './support/property.js';
@@ -141,17 +142,19 @@ test('bug: SEAM-02 — held as soon as his reach touches a line, the planned cre
 });
 
 // bug: SEAM-03 — Milo set off still facing the fixture and walked sideways or backwards for about
-// 0.25 s. For any start facing and any errand: when a gait starts, the reported facing is within
-// CREW_GAIT.turnFrom of the way he walks, and he has not moved during the turn before it.
-test('bug: SEAM-03 — every planned walk starts facing the way it goes',()=>{
+// 0.25 s. For any start facing and any errand: whatever he is short of the way when he sets off, he comes round it with his
+// first steps (hips and feet of the pose start where he faced and end on the way), and turning on the spot he does not move.
+test('bug: SEAM-03 — every planned walk ends up facing the way it goes, from wherever he faced',()=>{
   forAll(gen.record({from:gen.float(250,900),to:gen.float(250,900),yaw:gen.float(-Math.PI,Math.PI),floor:gen.pick([0,2])}),({from,to,yaw,floor})=>{
     if(Math.abs(to-from)<1)return;
     const actor=new CrewMotion({planned:true,floor,x:from});actor.viewYaw=yaw;actor.goTo({floor,x:to});
     let moved=false;
     while(actor.busy&&!actor.gait){actor.update(dt);if(actor.x!==from)moved=true;}
     assert.ok(!moved,'standing still while turning');
-    const way=actorWalkway(actor).yaw??actor.gaitDirection*Math.PI/2,off=Math.abs(Math.atan2(Math.sin(way-actor.viewYaw),Math.cos(way-actor.viewYaw)));
-    assert.ok(off<=CREW_GAIT.turnFrom+1e-9,`sets off ${off.toFixed(3)} rad off the way`);
+    const way=laneFacing(ahead=>laneAhead(actor,ahead)),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),{turned,feet}=actor.walkPose;
+    for(const short of [turned.body,feet.Left.yaw,feet.Right.yaw])assert.ok(Math.abs(wrap(way+short-actor.viewYaw))<=CREW_GAIT.turnFrom+1e-9,`sets off ${wrap(way+short-actor.viewYaw).toFixed(3)} rad off where he faces`);
+    let last=actor.walkPose;while(actor.gait){last=actor.walkPose;actor.update(dt);}
+    for(const short of [last.turned.body,last.feet.Left.yaw,last.feet.Right.yaw])assert.ok(Math.abs(short)<5e-3,`still ${short.toFixed(3)} rad short of the way as he stops`);
     drive(actor);assert.equal(actor.x,to);
   },{runs:80});
 });
@@ -167,13 +170,13 @@ test('bug: SEAM-08 — on curved lanes the root never moves faster than the walk
     const floor=robot?2:1,a=new CrewMotion({planned,floor,x:from});
     if(robot)a.loungeAvoidance={robot:true,floor:2,x:((from+to)/2-700)*.022+bendAt,halfWidth:ROBOT_DETOUR.halfWidth,depth:CABIN_AISLE.crewZ-.5};
     a.viewYaw=Math.sign(to-from)*Math.PI/2;
-    // the plain walk's speed is constant; the planned walk's own speed (its straight-lane peak) is measured alike
-    const straight=planned?MiloWalker.start(a.pathLength(to),CABIN):null;let top=CABIN;
-    if(straight){let t=0;while(!straight.done&&t<30){const m=straight.step(dt);t+=dt;top=Math.max(top,m/dt);}}
-    a.goTo({floor,x:to});
-    let p=actorWalkway(a),x=a.x,t=0,fastest=0;
-    while(a.busy&&t<40){a.update(dt);t+=dt;const q=actorWalkway(a);fastest=Math.max(fastest,Math.hypot((a.x-x)*.022,q.z-p.z)/dt);p=q;x=a.x;}
+    a.goTo({floor,x:to});const length=a.pathLength(to);
+    let p=actorWalkway(a),x=a.x,t=0,fastest=0,turn=null;
+    while(a.busy&&t<40){a.update(dt);t+=dt;if(a.gait)turn??=a.gait.plan.turn;const q=actorWalkway(a);fastest=Math.max(fastest,Math.hypot((a.x-x)*.022,q.z-p.z)/dt);p=q;x=a.x;}
     assert.equal(a.x,to);
+    // the plain walk's speed is constant; the planned walk's own speed (its straight-lane peak, coming round as much as it sets off) is measured alike
+    const straight=planned?MiloWalker.start(length,CABIN,{turn}):null;let top=CABIN;
+    if(straight){let t=0;while(!straight.done&&t<30){const m=straight.step(dt);t+=dt;top=Math.max(top,m/dt);}}
     assert.ok(fastest<=top*1.04,`${fastest.toFixed(3)} m/s against the walk's own ${top.toFixed(3)} m/s`);
   },{runs:40});
 });

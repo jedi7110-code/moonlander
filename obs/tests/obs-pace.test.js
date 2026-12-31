@@ -51,10 +51,10 @@ test('lounge entry, putting items away and exit preserve the needs budget at the
   assert.ok(Math.abs(brain._decayMul('hunger')/seatedDecay-LOUNGE_TRANSITION_DECAY)<1e-9);
   brain.update(1);assert.equal(brain.loungeExit.age,1);
 });
-test('capsule boarding has a reduced depletion budget without speeding up the motion',()=>{
+test('going to bed has a reduced depletion budget without speeding up the motion',()=>{
   const {brain}=setup();brain._startPerform(getStation('bunk'));
   const multiplier=brain._decayMul('hunger');brain.update(1);
-  assert.equal(brain.bunkVisit.phase,'opening');assert.equal(brain.bunkVisit.age,0);
+  assert.equal(brain.bunkVisit.phase,'approaching');assert.equal(brain.bunkVisit.age,1);
   brain.bunkVisit=null;assert.ok(Math.abs(multiplier/brain._decayMul('hunger')-BUNK_TRANSITION_DECAY)<1e-9);
 });
 test('a ten-minute autonomous routine can serve all basic needs without starvation',()=>{

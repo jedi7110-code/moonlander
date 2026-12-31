@@ -19,6 +19,9 @@ import {poseHumanTrip} from '../src/obs/human-stair-gait.js';
 import {applyCabinLadder,updateCabinClimb,CABIN_LADDER} from '../src/obs/cabin-ladder.js';
 import {LADDER,LADDER_WRIST_OFFSET} from '../src/obs/ladder-pose.js';
 import {crewWalkway,actorWalkway} from '../src/obs/cabin-walkway.js';
+import {laneOnTrip} from '../src/obs/lane-walk.js';
+import {MiloPoseBlend} from '../src/obs/milo-pose-blend.js';
+import {StanceHold} from '../src/obs/stance-hold.js';
 import {CrewMotion} from '../src/obs/state.js';
 import {positionY,FLOOR_Y} from '../src/obs/ship.js';
 import {FLOORS,LADDER_X,CAT_PORT,ACCESS_LADDER,ladderApproachDepth} from '../src/obs/layout.js';
@@ -123,20 +126,23 @@ test('bug: CATSTAIR-05 - at every blend weight the paw stays on its leg, and the
 // ---- Milo on a cabin trip
 
 // bug: STAIR-03 (the cabin walk and the stair walk swapped limbs in one frame instead of blending)
+// (posed as the cabin's view does it: he walks as planned, and what the two walks differ by where they meet is taken up)
 test('bug: STAIR-03 - Milo walks into, over and out of any trip at any health speed without a jump in any limb',()=>{
-  const px=x=>(x-700)*.022,py=y=>(870-y)*.016,root=milo();
+  const px=x=>(x-700)*.022,py=y=>(870-y)*.016;
   forAll(gen.record({pair:gen.pick(PAIRS),from:gen.int(380,620),to:gen.int(380,620),factor:gen.pick([1,.92,.85,.68,.48])}),c=>{
-    const stairs=new CabinStairs({quickest:false}),actor=new CrewMotion({floor:c.pair[0],x:c.from});actor.stairs=stairs;actor.walkSpeed*=c.factor;
+    const stairs=new CabinStairs({quickest:false}),actor=new CrewMotion({floor:c.pair[0],x:c.from,planned:true});actor.stairs=stairs;actor.walkSpeed*=c.factor;
+    const root=milo(),blend=new MiloPoseBlend(root),stance=new StanceHold(root);root.rotation.y=actor.viewYaw=-Math.PI/2;
     actor.goTo({floor:c.pair[1],x:c.to});
     const rows=[];let time=0,blended=0;
     for(let i=0;i<60*120&&actor.busy;i++){
       stairs.update(1/60);actor.update(1/60);time+=1/60;
-      const walkway=crewWalkway(px(actor.x),actor.floor,actor.facing,actor.loungeAvoidance),stair=actor.onStairs;
-      root.position.set(px(actor.x),py(actor.y),walkway.z);
-      if(stair){const f=stair.trip.frame(stair.t);root.position.set(f.x,f.y,f.z);walkway.yaw=f.yaw;}
-      const pose={moving:actor.busy,waiting:false,climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:actor.walkDistance*.022,time,dt:1/60};
-      if(stair){const h=poseHumanTrip(root,stair.trip,stair.t,time,{arrival:stair.arrival,cabinPose:(walkDistance,walkStride)=>animateMilo(root,{...pose,walkDistance,walkStride})});if(h.handover>0&&h.handover<1)blended++;}
+      const walkway=actorWalkway(actor),stair=actor.onStairs,f=stair?.trip.frame(stair.t);let deck=null;stance.release();
+      root.position.set(f?.x??px(actor.x),f?.y??py(actor.y),f?.z??walkway.z);
+      const pose={gait:actor.walkPose,moving:actor.busy&&!actor.climbing,waiting:Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:f?.yaw??walkway.yaw,time,dt:1/60,standing:!stair};
+      if(stair){const {handover:h}=poseHumanTrip(root,stair.trip,stair.t,time,{arrival:stair.arrival,lane:ahead=>laneOnTrip(actor,stair,ahead),cabinPose:(walkDistance,walkStride,gait,walkYaw)=>animateMilo(root,{...pose,gait,walkYaw,walkDistance,walkStride})});if(h>0&&h<1)blended++;if(h<1)deck=f.y;}
       else animateMilo(root,pose);
+      actor.viewYaw=root.rotation.y;if(actor.poseSeam){actor.poseSeam=false;blend.begin({walking:true});}
+      blend.apply(1/60,{detect:!stair});stance.apply(1/60,{floor:deck,walking:Boolean(stair||actor.gait)});
       root.updateMatrixWorld(true);
       const u=root.userData,at=o=>o.getWorldPosition(new Vector3());
       rows.push({stair:Boolean(stair),climbing:actor.climbing,parts:{root:root.position.clone(),'left boot':at(u.legs[0].boot),'right boot':at(u.legs[1].boot),'left hand':at(u.arms[0].hand),'right hand':at(u.arms[1].hand),head:at(u.head)}});

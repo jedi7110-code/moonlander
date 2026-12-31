@@ -7,7 +7,7 @@ import {DROID_SPEC,DROID_POSTURE} from './droid-model.js';
 import {LADDER} from './ladder-pose.js';
 import {CABIN_LADDER} from './cabin-ladder.js';
 import {CAT_BOWL,LADDER_X,WASTE_INCINERATOR as WASTE,ACCESS_LADDER} from './layout.js';
-import {sampleDroidTurn} from './droid-turn.js';
+import {sampleDroidTurn,sampleDroidTurnIn} from './droid-turn.js';
 import {DROID_LADDER_LANDING,LADDER_ENTRY,DROID_WALK_CYCLE_DISTANCE} from './pace.js';
 import {fitLadderEntryBody} from './ladder-entry.js';
 
@@ -105,8 +105,14 @@ export function sampleDroidServicePose(p,loads=LOADS){
     out.feet=walkingFeet(p.walkDistance,t);
     out.hipHeight+=.004*Math.cos(p.walkDistance/stride*Math.PI*2);
   }
+  const entryFeet=turn=>turn.entryWalk?walkingFeet(turn.entryWalk.distance,turn.entryWalk.age):undefined;
+  // (setting off, it still comes round: droid-turn.js)
+  if(p.turnIn){
+    const on=sampleDroidTurnIn(p.turnIn.turn,p.turnIn,entryFeet(p.turnIn.turn));
+    if(on.feet){out.feet=on.feet;out.footYaws=on.footYaws;}
+  }
   if(p.turn){
-    const entry=p.turn.entryWalk,turn=sampleDroidTurn(p.turn,t,entry?walkingFeet(entry.distance,entry.age):undefined);
+    const turn=sampleDroidTurn(p.turn,t,entryFeet(p.turn));
     out.feet=turn.feet;out.footYaws=turn.footYaws;out.bodyX=turn.bodyX;
     out.hipHeight-=.006*turn.lift;
     out.walkAmount=.25*turn.lift;out.walkPhase=(turn.step+turn.swing)/2;

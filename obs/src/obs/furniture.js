@@ -67,11 +67,10 @@ const LETTERS={
   supplyDoor:[['sealed',at(.85,.735,.024),.56]],
   incineratorDoor:[['waste',at(-.115,.418,.017),.190],['burns',at(-.060,.366,.017),.260]],
   bikeFrame:[['erg',new THREE.Matrix4().makeBasis(new THREE.Vector3(-1,0,0),new THREE.Vector3(0,.95783,.28735),new THREE.Vector3(0,.28735,-.95783)).setPosition(.045,1.455+.030*.95783+.0145*.28735,.722+.030*.28735-.0145*.95783),.095]],
-  bunkBase:[card('bedding',-.895,.160,.4245,.084),card('woollens',.295,.160,.4245,.084)],
   galley:[...[['rice',-1.116],['tins',-.374],['milk',.374],['spice',1.116]].map(([key,px])=>card(key,px,2.672,-.231,.112)),card('chill',-.230,2.135,-.583,.112),['oven',at(-1.115,2.180,-.550),.440],
     card('cart1',-1.367,.736,.160),card('cart2',-.629,.736,.160),card('knives',.121,.649,.160),card('cloths',.121,.264,.160),card('drain',.849,.736,.160)],
 };
-const lettered=(name,letters)=>{const mesh=createSignMesh(letters.map(([key,frame,width])=>({key,frame,width})),{name:`Furniture lettering / ${name}`,...SHEET,ink:furnitureInk()});mesh.castShadow=false;return mesh;};
+export const lettered=(name,letters)=>{const mesh=createSignMesh(letters.map(([key,frame,width])=>({key,frame,width})),{name:`Furniture lettering / ${name}`,...SHEET,ink:furnitureInk()});mesh.castShadow=false;return mesh;};
 
 export const furnitureReady=name=>cabinPlateReady('rooms',name);
 // Null when the shape is not there. `letters`: more to write on this one.

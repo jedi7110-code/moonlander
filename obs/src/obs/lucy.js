@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {CCDIKSolver} from 'three/addons/animation/CCDIKSolver.js';
-import {CAT_SCALE,CAT_PORT} from './layout.js';
+import {CAT_SCALE,catCutZ} from './layout.js';
 import {restWeight} from './cat-rest.js';
 import {TailVariation,TAIL_POSES} from '../../studies/lucy/tail-variation.js';
 
@@ -38,7 +38,7 @@ export function createLucy(gltf,{random=Math.random}={}){
   const root=new THREE.Group();root.name='Lucy';root.scale.setScalar(CAT_SCALE);
   const model=gltf.scene;model.scale.setScalar(LUCY.modelScale);model.position.z=LUCY.offsetZ;root.add(model);
   // The wall clips only Lucy; do not share clipping state with ship materials.
-  const wall=new THREE.Plane(new THREE.Vector3(0,0,1),-CAT_PORT.wallZ);
+  const wall=new THREE.Plane(new THREE.Vector3(0,0,1),-catCutZ());
   model.traverse(mesh=>{
     if(!mesh.isMesh)return;
     mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;

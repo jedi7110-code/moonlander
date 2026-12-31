@@ -1,11 +1,12 @@
-import {crewPassages} from './cabin-walkway.js';
-import {FLOORS,LADDER_X,CAT_BOWL,WASTE_INCINERATOR as WASTE,ACCESS_LADDER,ladderApproachDepth} from './layout.js';
-import {planDroidTurn,sampleDroidTurn} from './droid-turn.js';
+import {crewPassages,CONSOLE_PASSAGE} from './cabin-walkway.js';
+import {FLOORS,LADDER_X,CAT_BOWL,WASTE_INCINERATOR as WASTE,ACCESS_LADDER,CABIN_AISLE,ladderApproachDepth} from './layout.js';
+import {planDroidTurn,sampleDroidTurn,planDroidOpening,sampleDroidTurnIn,droidWalkOn} from './droid-turn.js';
 import {DROID_STARTUP_SECONDS} from './droid-startup.js';
 import {crewLadderPath,ladderPathsConflict} from './ladder-traffic.js';
-import {worldActor,nextActor,nextDroid,ladderHoldsCrew} from './curtis-traffic.js';
+import {worldActor,nextActor,nextDroid,ladderHoldsCrew,approaches} from './curtis-traffic.js';
 import {DROID_LADDER_LANDING,LADDER_ENTRY,DROID_GAIT} from './pace.js';
 import {ROBOT_DETOUR} from './state.js';
+import {STAIR_TRAFFIC,tripSecondsLeft} from './stair-traffic.js';
 
 export const DROID_JOBS=Object.freeze({
   cargo:'支援物資を倉庫へ運搬',harvest:'野菜を収穫',laundry:'衣類を洗濯',
@@ -18,6 +19,8 @@ export const DROID_LADDER_TRAFFIC=Object.freeze({droidWaitX:1.15,crewWaitX:1.35,
 const STATIONS={cargo:'hatch',harvest:'plant',laundry:'grooming',toilet:'toilet',shower:'shower',cook:'galley'};
 export const DROID_PACE=1.6;
 export const DROID_LANE=1.48;
+// s: a walk shorter than this it does not set off into while still turning
+const TURN_IN=1.1;
 const LANE=DROID_LANE,SPEED=DROID_GAIT.speed*DROID_PACE,CLIMB_SPEED=.40*DROID_PACE;
 const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -25,6 +28,11 @@ const angle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 // m: how far along his walk the robot looks past Milo (as far as Milo looks along its stretch, state.js)
 const CREW_WAY_PAST=2.5;
+// m: as near as it comes behind a visitor on his way into the ladder
+const DROID_BEHIND_VISITOR=1.1;
+// m: with Milo on his way to the left stairs and nearer to them than `bound`, or walking within `there` of the spot, it does not
+// cross his lane between its dock and its own (with him farther off it is across before it would stop for him: CREW_WAY_PAST)
+const DROID_CROSSING=Object.freeze({bound:5.6,there:.9});
 // Points every 5 cm along the crew lane from where Milo is, `metres` on along his walk.
 function crewWay(actor,metres){
   const walk=actor.queue?.[0],n=Math.ceil(metres/.05),dx=Math.sign((walk?.x??actor.x)-actor.x)*metres/.022;
@@ -64,6 +72,7 @@ export class DroidRoutine {
       mouseVisible:Boolean(this.cat?.mouseChase?.mouse?.visible),
       walking:s?.kind==='walk'&&!this.waiting,
       turn:s?.turn??null,
+      turnIn:s?.turnIn?{turn:s.turnIn.turn,waited:s.turnIn.waited,age:this.age,walked:this.age>0?this.walkDistance-s.turnIn.start:0}:null,
       rest:this.docked?1:s?.kind==='wake'?1-u:s?.kind==='sleep'?u:0,
       stairs:s?.kind==='stairs'&&s.decided?{trip:s.trip,t:s.t}:null,
       climb:s?.kind==='climb'?{from:s.from.y,to:s.to.y,startDepth:s.from.z,endDepth:s.to.z,progress:u,
@@ -91,15 +100,44 @@ export class DroidRoutine {
   }
   blocksCrew(actor,dt=1/60){
     if(this.disabled)return false;
-    // (a bend round the robot itself is not a route the robot has to keep out of)
-    for(const route of crewPassages(actor))if(route.floor===actor.floor&&!(route.laneOnly&&(this.position.z<LANE-.5||!this.step))){
+    // (a bend round the robot itself is not a route the robot has to keep out of; and standing outside to let him by it does not hold him)
+    if(!this.lettingCrewPass)for(const route of crewPassages(actor))if(route.floor===actor.floor&&!(route.laneOnly&&(this.position.z<LANE-.5||!this.step))){
       const from=worldActor(actor),to=nextActor(actor,dt);
       // Let a robot already passing the sofa clear the detour before Milo
       // leaves his usual aisle, where the two original lanes stay separate.
-      if(Math.abs(from.x-route.x)>=route.halfWidth&&Math.abs(to.x-route.x)<route.halfWidth&&
+      // (Coming to a stop he may end a little way in. While his lane there is still well apart from the robot's he waits all the same.)
+      const off=Math.abs(from.x-route.x),next=Math.abs(to.x-route.x);
+      if((off>=route.halfWidth||next<off&&from.z<LANE-ROBOT_DETOUR.space)&&next<route.halfWidth&&
         Math.abs(this.position.y-from.y)<1.4&&Math.abs(this.position.x-route.x)<route.halfWidth+.70)return true;
     }
     return this.ladderClaim&&ladderHoldsCrew(this.ladderPath,actor,DROID_LADDER_TRAFFIC.crewWaitX,dt);
+  }
+  // Is the robot about to walk into a passing section of the crew's lane (cabin-walkway.js) that is Milo's just now?
+  // It waits outside while he is in it. Already in it, it walks on out of it: standing there for a Milo who has come in
+  // after it, it would be in his way, and he in its. And it waits outside while he comes up the left stairs: their top is
+  // at the very edge of the one behind the pilots' chairs, and walking off them he cannot stop short of it.
+  crewHasPassage(dt){
+    const a=this.actor,x=this.position.x,next=nextDroid(this,dt).x;
+    for(const route of crewPassages(a)){
+      const from=Math.abs(x-route.x),to=Math.abs(next-route.x);
+      if(from<route.halfWidth||to>=route.halfWidth+.70||to>=from)continue;
+      // (stepping off the stairs he is still a centimetre short of it)
+      const crew=worldActor(a),reach=route.halfWidth+(this.lettingCrewPass?.05:0);
+      if(route.floor===a.floor&&Math.abs(crew.x-route.x)<reach&&Math.abs(crew.y-this.position.y)<1.4)return true;
+    }
+    // (On the stairs he still counts to the deck he comes from.) It goes first only if it is through before he is up.
+    const up=a?.onStairs,route=CONSOLE_PASSAGE,from=Math.abs(x-route.x),to=Math.abs(next-route.x);
+    if(!up||up.floor!==route.floor||this.position.floor!==route.floor||from<route.halfWidth||to>=route.halfWidth+.70||to>=from)return false;
+    return tripSecondsLeft(up.trip,up.t,up.arrival.speed)<(from+route.halfWidth+.70)/SPEED;
+  }
+  // Is Milo coming by where the robot is about to cross his lane, between its dock and its own? The top of the left stairs is
+  // right there: half way across it would stand in front of them, waiting for him as he waits for it. So it waits before that.
+  crewComesBy(){
+    const a=this.actor,{from,to}=this.step,walk=a?.queue?.[0],left=CABIN_AISLE.crewZ-this.position.z;
+    if(this.position.floor!==0||a?.floor!==0||walk?.type!=='walk'||to.x!==DROID_HOME.x||Math.abs(to.z-from.z)<1)return false;
+    if(left*(to.z-from.z)<0||Math.abs(left)<STAIR_TRAFFIC.body.start)return false;
+    const away=x=>Math.abs((x-700)*.022-to.x);
+    return away(a.x)<DROID_CROSSING.there||a.queue[1]?.type==='stairs'&&away(walk.x)<.1&&away(a.x)<DROID_CROSSING.bound;
   }
   available(job){
     if(this.occupied(job))return false;
@@ -149,43 +187,48 @@ export class DroidRoutine {
   }
   add(kind,duration,finish=null,extra={}){this.steps.push({kind,duration,finish,...extra});}
   act(action,duration,finish=null,extra={}){this.add('work',duration/DROID_PACE,finish,{action,actionRate:DROID_PACE,...extra});}
-  turn(yaw){
-    const d=angle(this.plan.yaw,yaw);if(Math.abs(d)<.01)return;
-    const turn=planDroidTurn(this.plan.yaw,this.plan.yaw+d);
+  // onward: it goes on that way, and comes round as it sets off (droid-turn.js); returns that turn
+  turn(yaw,{onward=false}={}){
+    const d=angle(this.plan.yaw,yaw);if(Math.abs(d)<.01)return null;
+    const turn=(onward?planDroidOpening:planDroidTurn)(this.plan.yaw,this.plan.yaw+d);
     turn.duration/=DROID_PACE;
     this.add('turn',turn.duration,null,{from:{...this.plan},to:{...this.plan,yaw:this.plan.yaw+d},turn});
-    this.plan.yaw+=d;
+    this.plan.yaw+=d;return turn;
   }
   walk(x,z,floor=this.plan.floor,y=DROID_FLOORS[floor]){
     const to={x,y,z,floor,yaw:this.plan.yaw};if(distance(this.plan,to)<.005)return;
-    this.turn(Math.atan2(x-this.plan.x,z-this.plan.z));to.yaw=this.plan.yaw;
-    this.add('walk',distance(this.plan,to)/SPEED,null,{from:{...this.plan},to});this.plan={...to};
+    const seconds=distance(this.plan,to)/SPEED,turn=this.turn(Math.atan2(x-this.plan.x,z-this.plan.z),{onward:seconds>TURN_IN});to.yaw=this.plan.yaw;
+    this.add('walk',seconds,null,{from:{...this.plan},to,...(turn?.walk?{turnIn:{turn,waited:0}}:{})});this.plan={...to};
   }
   travel(floor,x,z){
     this.walk(this.plan.x,LANE);
-    // (by the ladder when it is the quicker way; planned ahead, the ladder route is taken
-    // round by the stairs when somebody is using the ladder as the robot sets off for it,
-    // see stairsForLadder)
+    // The robot goes by the stairs, also where the ladder would be quicker (the user, 2026-12-30): the ladder is left to
+    // the men, and only taken when the stairs are not usable as it gets there.
     const trip=floor!==this.plan.floor&&this.stairs?this.stairs.trip(this.plan.floor,floor,this.plan.x,x,{fromZ:LANE,toZ:LANE}):null;
-    if(trip&&!this.stairs.prefersLadder(trip,this.plan.x,x,{speed:SPEED,climb:CLIMB_SPEED,transfer:LADDER_ENTRY.seconds+DROID_LADDER_LANDING.seconds})){
-      // By the nearer stair tower when it is usable when the robot gets there;
-      // otherwise the step expands into the ladder route below (same end).
+    if(trip){
+      // By the nearer stair tower; if that is not usable then, the step expands into the ladder route below (same end).
       const out=-(trip.side??-1);
       // From the dock (2 cm short of the trip start) just turn toward the tower.
       if(Math.abs(this.plan.x-trip.from.x)>.05)this.walk(trip.from.x,LANE);
       this.turn(-out*Math.PI/2);
       this.add('stairs',Infinity,null,{trip,t:0,floor,decided:false});
       this.plan={x:trip.to.x,y:DROID_FLOORS[floor],z:LANE,floor,yaw:out*Math.PI/2};
-    }else if(floor!==this.plan.floor)this.ladderSteps(floor,x,null,Boolean(this.stairs));
+    }else if(floor!==this.plan.floor)this.ladderSteps(floor,x);
     this.walk(x,LANE);this.walk(x,z,floor);
   }
+  followsToLadder(s,dt){
+    const v=this.visitor,wait=this.steps[1];
+    if(s.kind!=='walk'||wait?.kind!=='ladder-wait'||!v?.active||!v.ladderClaim||v.step?.kind!=='walk')return false;
+    const at=this.position,p=v.trafficPosition;
+    if(Math.abs(p.y-at.y)>=1.4||p.x*at.x<=0||Math.abs(p.x)>Math.abs(at.x)-.2)return false;
+    return approaches(at,nextDroid(this,dt),p,DROID_BEHIND_VISITOR);
+  }
   // Ladder route from the current plan position to (endX, lane) on `floor`.
-  // `fork`: the stairs may still be taken instead (not after giving them up for the ladder).
-  ladderSteps(floor,x,endX=null,fork=false){
+  ladderSteps(floor,x,endX=null){
     {
       const side=Math.sign(this.plan.x)||Math.sign(x)||-1;
       this.walk(side*DROID_LADDER_TRAFFIC.droidWaitX,LANE);
-      this.add('ladder-wait',.1,null,{ladderEntry:true,ladderPath:{from:this.plan.y,to:DROID_FLOORS[floor]},fork:fork?{fromFloor:this.plan.floor,floor}:null});
+      this.add('ladder-wait',.1,null,{ladderEntry:true,ladderPath:{from:this.plan.y,to:DROID_FLOORS[floor]}});
       this.walk(0,LANE);this.walk(0,ladderApproachDepth(this.plan.floor,true));this.turn(Math.PI);
       const descending=DROID_FLOORS[floor]<this.plan.y;
       const to={...this.plan,floor,y:DROID_FLOORS[floor],z:ladderApproachDepth(floor,true)};
@@ -225,48 +268,6 @@ export class DroidRoutine {
     if(this.ladderClaim)return this.ladderPath??s?.ladderPath??null;
     if(s?.kind==='climb')return {from:s.from.y,to:s.to.y};
     return s?.ladderEntry&&this.waiting?s.ladderPath:null;
-  }
-  // Setting off along the aisle for the ladder (the head step starts on the lane and the
-  // steps up to the ladder are lane walks and turns), or standing at it, while somebody
-  // else is using it on the same stretch: round by the stairs instead, when they are usable.
-  // The ladder route is replaced up to its end and the lane walk planned after it on the
-  // arrival deck is folded in, as stairsToLadder does the other way. True if so.
-  stairsForLadder(){
-    if(!this.stairs||this.age>0||this.ladderClaim||Math.abs(this.position.z-LANE)>1e-6)return false;
-    let k=0;
-    for(;k<this.steps.length;k++){
-      const s=this.steps[k];
-      if(s.kind==='ladder-wait')break;
-      if(!['walk','turn'].includes(s.kind)||s.action||!s.to||Math.abs(s.to.z-LANE)>1e-6||s.to.floor!==this.position.floor)return false;
-    }
-    const wait=this.steps[k];
-    if(!wait?.fork||!this.stairs.ladderBusy(this,wait.ladderPath))return false;
-    const floor=wait.fork.floor;
-    let n=k+1;
-    while(n<this.steps.length&&this.steps[n].kind!=='ladder-release')n++;
-    if(n>=this.steps.length)return false;
-    let end=null;
-    for(let i=n-1;i>k&&!end;i--)if(this.steps[i].to)end=this.steps[i].to;
-    for(n++;n<this.steps.length;n++){
-      const next=this.steps[n];
-      if(!['walk','turn'].includes(next.kind)||next.action||!next.to||next.to.floor!==floor||Math.abs(next.to.z-LANE)>1e-6)break;
-      end=next.to;
-    }
-    if(!end||end.floor!==floor||Math.abs(end.z-LANE)>1e-6)return false;
-    const trip=this.stairs.trip(wait.fork.fromFloor,floor,this.position.x,end.x,{fromZ:LANE,toZ:LANE});
-    if(!trip||!this.stairs.available(this,trip))return false;
-    const saved=this.steps,plan=this.plan,out=-(trip.side??-1);
-    this.steps=[];this.plan={...this.position};
-    if(Math.abs(this.plan.x-trip.from.x)>.05)this.walk(trip.from.x,LANE);
-    this.turn(-out*Math.PI/2);
-    this.add('stairs',Infinity,null,{trip,t:0,floor,decided:false});
-    this.plan={x:trip.to.x,y:DROID_FLOORS[floor],z:LANE,floor,yaw:out*Math.PI/2};
-    this.walk(end.x,LANE);this.turn(end.yaw);
-    const route=this.steps;this.steps=saved;this.plan=plan;
-    // (a turn at the head carries the last walking footprints, see advance: so does the one replacing it)
-    const entryWalk=saved[0]?.turn?.entryWalk;if(entryWalk&&route[0]?.turn)route[0].turn.entryWalk=entryWalk;
-    this.steps.splice(0,n,...route);this.age=0;this.waiting=false;
-    return true;
   }
   stairsStep(s,dt){
     if(!s.decided){
@@ -380,21 +381,19 @@ export class DroidRoutine {
     this.time+=dt;
     // Simulated charge: ten minutes of use, 45 seconds for a full dock recharge.
     this.battery=Math.max(0,Math.min(1,this.battery+dt*(this.docked?1/45:-1/600)));
-    this.waiting=false;this.waitingForCat=false;
-    if(this.docked){if(this.time>=this.restUntil){const job=this.choose();if(job)this.request(job);}return;}
-    if(this.stairsForLadder()&&!this.step)return;
+    this.waiting=false;this.waitingForCat=false;this.behindVisitor=false;
+    if(this.docked){if(this.time>=this.restUntil&&!this.visitor?.expected){const job=this.choose();if(job)this.request(job);}return;}
     const s=this.step;if(!s)return;
-    for(const route of crewPassages(this.actor))if(s.kind==='walk'&&route.floor===this.actor.floor){
-      const crew=worldActor(this.actor),next=nextDroid(this,dt);
-      const from=Math.abs(this.position.x-route.x),to=Math.abs(next.x-route.x);
-      // Once Milo is in the detour, hold an approaching robot outside it.
-      // Moving away is always allowed, so a previous occupant can finish.
-      if(Math.abs(crew.x-route.x)<route.halfWidth&&Math.abs(crew.y-this.position.y)<1.4&&
-        to<route.halfWidth+.70&&to<from){this.waiting=true;return;}
-    }
+    // (still coming round as its walk begins, held up or not)
+    if(s.turnIn&&!(this.age>0)){s.turnIn.waited+=dt;this.position.yaw=sampleDroidTurnIn(s.turnIn.turn,{waited:s.turnIn.waited}).yaw;}
+    this.lettingCrewPass=s.kind==='walk'&&(this.crewHasPassage(dt)||this.crewComesBy());
+    if(this.lettingCrewPass){this.waiting=true;return;}
     // On the stair tower only the stair traffic holds the droid.
     if(s.kind==='stairs'&&s.decided){this.stairsStep(s,dt);return;}
     if(this.visitor?.blocksDroid?.(this,dt)){this.waiting=true;return;}
+    // On its way to wait for the ladder it stays behind the visitor who has the ladder and is still walking up to it, clear
+    // of his way in from where he stood aside: beside the ladder the two would stand in each other's way for good.
+    if(this.behindVisitor=this.followsToLadder(s,dt)){this.waiting=true;return;}
     // walking in the cabin, the droid gives way to anyone on a stair trip
     if(s.kind==='walk'&&s.to&&this.stairs?.blocksBystander(this,this.position,nextDroid(this,dt),dt)){this.waiting=true;return;}
     // ... and does not walk into Milo: it stops at arm's length while he is
@@ -438,6 +437,8 @@ export class DroidRoutine {
       this.ladderClaim=true;this.ladderRoute=s.ladderPath;
     }
     if(s.action==='food-pour')this.care.catBowlFilling=Boolean(this.carriedFood);
+    // (its feet go on from where they stand)
+    if(s.turnIn&&!(this.age>0)){s.turnIn.waited-=dt;this.walkDistance=s.turnIn.start=droidWalkOn(s.turnIn.turn,this.walkDistance);}
     this.age=Math.min(s.duration,this.age+dt);const u=this.age/s.duration;
     if(s.action==='waste-open')this.incineratorOpen=smooth(u);
     if(s.action==='waste-close')this.incineratorOpen=1-smooth(u);
@@ -459,6 +460,7 @@ export class DroidRoutine {
           mix(s.from.z,ACCESS_LADDER.droidClimbZ,smooth((entry-.4)/.6));
       }
       if(s.turn)this.position.yaw=sampleDroidTurn(s.turn,this.age).yaw;
+      if(s.turnIn)this.position.yaw=sampleDroidTurnIn(s.turnIn.turn,{waited:s.turnIn.waited,age:this.age}).yaw;
       if(s.kind==='walk')this.walkDistance+=SPEED*dt;
       if(u>=1)this.position.floor=s.to.floor;
     }

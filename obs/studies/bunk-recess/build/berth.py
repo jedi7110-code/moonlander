@@ -1,220 +1,401 @@
-"""Milo's berth built into the wall of LEVEL 2: a lined recess with a rounded opening, the bed in it, drawers below.
+"""Milo's berth built into the wall of LEVEL 2: a lined recess behind a rounded opening, the bed in it, drawers below.
 
 Metres: x from the middle of the berth, y up from the deck, z the cabin's own (the viewer at +z, the wall's face at -1.606).
-Head end at -x, as in the capsule before it.
+Head end at -x, as in the capsule before it. The bedding comes from bedding.py, the photographs from src/obs/wall-prints.js.
+The blanket moves: it is a file of its own (blanket.py).
 """
 import os
 import sys
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, '../../fittings/build'))
+OWN = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(OWN, '../../fittings/build'))
 from soft import *
-from joinery import between, card, catch, screws, side, top, under
-from shop import cloth
+from joinery import between, card, catch, recess as cubby, screws, side, under
 shop.kit.FINISH.update(
-    lining=(0xb9b5a4, 0, .52, .06, .02), surround=(0xa5a08e, 0, .46, .18, .04), lip=(0x272a26, 0, .72, 0, .06), quilt=(0x46615b, 0, .90, 0, .02), quiltdeep=(0x3a534e, 0, .92, 0, .02),
-    curtain=(0x5c6350, 0, .97, 0, .02), sheet=(0xc4c0b2, 0, .95, 0, .01), wool=(0x5a5f48, 0, .97, 0, .02), woolstripe=(0x9a8a5c, 0, .97, 0, .02), mattress=(0xa9a490, 0, .95, 0, .02), oakshelf=(0x7b5a3a, 0, .55, .04, .03),
-    bookred=(0x7a3529, 0, .72, .03, .02), bookblue=(0x2f4658, 0, .72, .03, .02), bookochre=(0x9c7a38, 0, .72, .03, .02), pages=(0xcfc8b2, 0, .95, 0, .02), clockcase=(0x34393a, 0, .40, .05, .02), brassy=(0xa88b4e, 1, .34, 0, .08), glassdark=(0x141a1a, 0, .14, 0, 0))
+    lining=(0xaea893, 0, .56, .06, .03), surround=(0x9f9983, 0, .48, .18, .05), lip=(0x272a26, 0, .72, 0, .06),
+    hide=(0x6b5039, 0, .56, 0, .04), hidedeep=(0x5b4431, 0, .60, 0, .04), hideseam=(0x37291f, 0, .66, 0, .02), oak=(0x73583f, 0, .55, .04, .04), oakdeep=(0x594532, 0, .62, 0, .05),
+    drape=(0x685a48, 0, .97, 0, .03), drapeband=(0x4b4034, 0, .97, 0, .03), sheet=(0xc2bcab, 0, .95, 0, .02), pillowslip=(0xcbc6b6, 0, .95, 0, .02),
+    wool=(0x54563f, 0, .97, 0, .04), woolback=(0x6b6b54, 0, .97, 0, .04), woolstripe=(0x9c8d60, 0, .97, 0, .03), mattress=(0xa9a490, 0, .95, 0, .03),
+    bookred=(0x7a3529, 0, .72, .03, .03), bookblue=(0x2f4658, 0, .72, .03, .03), bookochre=(0x9c7a38, 0, .72, .03, .03), bookgreen=(0x41523f, 0, .72, .03, .03), pages=(0xcfc8b2, 0, .95, 0, .03),
+    clockcase=(0x34393a, 0, .40, .05, .03), gilt=(0xa88b4e, 1, .34, 0, .08), glassdark=(0x141a1a, 0, .14, 0, 0), enamelware=(0xb9bcb2, 0, .26, .05, .02), shellpink=(0xc9a58c, 0, .40, 0, .03), strip=(0xffffff, 0, .5, 0, 0))
 shop.kit.NAMES[:] = list(shop.kit.FINISH)
-REACH = .60
+REACH = .55
 WALL, REAR = -1.606, -2.680
-OPEN = dict(w=2.100, y0=.585, y1=1.610, r=.150)          # the opening
-IN = dict(x=1.160, y0=.360, y1=1.690)                    # the recess behind it
-BED = dict(x=1.115, z0=-1.660, z1=-2.620, top=.620)
-HOLE = dict(x=1.115, y0=.128, y1=1.668)                  # what has to be cut out of the wall's plate
+OPEN = dict(w=2.100, y0=.5635, y1=1.680, r=.160)         # the opening; his head passes 8 cm under it when he sits
+RIM = dict(w=2.264, y0=.551, y1=1.742, r=.215)           # the outer edge of the frame round it
+IN = dict(x=1.160, y0=.360, y1=1.760)                    # the recess behind it
+PAD = 1.022                                              # top of the padding
+CUBBY = (.150, .800, 1.130, 1.440)                       # the shelf let into the rear wall
 
 
-def opening(k=0.):
-    w, h = OPEN['w'] + 2 * k, OPEN['y1'] - OPEN['y0'] + 2 * k
-    return rounded(w, h, OPEN['r'] + k, 8, (0, (OPEN['y0'] + OPEN['y1']) / 2))
+def outline(d, k=0., n=9):
+    return rounded(d['w'] + 2 * k, d['y1'] - d['y0'] + 2 * k, d['r'] + k, n, (0, (d['y0'] + d['y1']) / 2))
 
 
-def recess(b):
+def channels(b, m, w, h, n, deep, finish, rows=7, turns=8):
+    """Padding sewn in upright channels: every channel a soft half round, all drawn in at the top and at the foot."""
+    P, F, U = [], [], []
+    lo, hi = BANDS['paint']
+    us = [(i + k / turns) / n for i in range(n) for k in range(turns)] + [1.]
+    vs = [0., .012, .05, .16, .5, .84, .95, .988, 1.][:rows + 2]
+    for v in vs:
+        end = min(v, 1 - v) * h
+        full = min(1., math.sqrt(max(0., 1 - (1 - min(1, end / .036)) ** 2)))
+        for u in us:
+            k = (u * n) % 1 if u < 1 else 0.
+            bulge = math.sqrt(max(0., 1 - (2 * k - 1) ** 2)) ** .82
+            swell = 1 + .05 * math.sin(int(u * n) * 2.3 + v * 4)
+            P.append(((u - .5) * w, (v - .5) * h, .004 + deep * (.12 + .88 * bulge) * full * swell))
+    c = len(us)
+    for i in range(len(vs) - 1):
+        for j in range(c - 1):
+            F.append((i * c + j, i * c + j + 1, (i + 1) * c + j + 1, (i + 1) * c + j))
+            U.append(np.array([(30 + us[jj] * w * 384, lo + 8 + vs[ii] * h * 384 % (hi - lo - 16)) for ii, jj in ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))]))
+    b.add((np.array(P), F, U), finish, m, wear=.05)
+    b.add(box(w, h, .010, .002, base=True), 'hideseam', m)
+
+
+def kept(name):
+    return np.load(os.path.join(OWN, f'bedding-{name}.npz'))
+
+
+def woven(b, points, nu, nv, finish, back=None, thick=.006, skip=lambda c: False, tint=1., stripes=()):
+    """A cloth from bedding.py: only the sides one can see, so that a blanket is not drawn twice over."""
+    p = np.asarray(points, float).reshape(nu + 1, nv + 1, 3)
+    n = np.cross(np.gradient(p, axis=1), np.gradient(p, axis=0))
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+    if n[..., 1].mean() < 0:
+        n = -n
+    lo, hi = BANDS['paint'][0] + 6, BANDS['paint'][1] - 6
+    size, at = (nu + 1) * (nv + 1), lambda i, j: i * (nv + 1) + j
+    uv = lambda i, j: (i / nu * 600 + 40, lo + j / nv * (hi - lo))
+    for s, colour, band in ((1, finish, False), (-1, back or finish, False), *([(1, 'woolstripe', True)] if stripes else [])):
+        F, U = [], []
+        for i in range(nu):
+            if any(k == i for k in stripes) != band and s > 0:
+                continue
+            for j in range(nv):
+                q = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
+                up = np.mean([n[k][1] for k in q]) * s
+                c = np.mean([p[k] for k in q], 0)
+                if up < -.80 or skip(c):
+                    continue
+                f = [at(*k) for k in q]
+                a = np.cross(p[q[1]] - p[q[0]], p[q[3]] - p[q[0]])
+                if a @ n[i, j] * s < 0:
+                    f, q = f[::-1], q[::-1]
+                F.append(tuple(f))
+                U.append(np.array([uv(*k) for k in q]))
+        if F:
+            used = sorted({k for f in F for k in f})
+            new = {k: i for i, k in enumerate(used)}
+            b.add(((p + n * s * thick / 2).reshape(size, 3)[used], [tuple(new[k] for k in f) for f in F], U), colour, tint=tint)
+
+
+def folded(b, g, finish, thick=.0036):
+    """A cloth in tight folds, both its sides drawn. Where it doubles back on itself its points no longer say which side of
+    a face they are on: every corner takes the side that face looks to, or the inside would show through in dark flecks."""
+    nu, nv, size = g.shape[0] - 1, g.shape[1] - 1, g.shape[0] * g.shape[1]
+    n = np.cross(np.gradient(g, axis=0), np.gradient(g, axis=1))
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+    P = np.concatenate([(g + n * thick / 2).reshape(-1, 3), (g - n * thick / 2).reshape(-1, 3)])
+    lo, hi = BANDS['paint'][0] + 6, BANDS['paint'][1] - 6
+    at, uv = lambda i, j: i * (nv + 1) + j, lambda i, j: (i / nu * 500 + 40, lo + j / nv * (hi - lo))
+    F, U = [], []
+    for i in range(nu):
+        for j in range(nv):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            a = np.cross(g[q[1]] - g[q[0]], g[q[3]] - g[q[0]]) + np.cross(g[q[3]] - g[q[2]], g[q[1]] - g[q[2]])
+            out = [n[k] @ a >= 0 for k in q]
+            F.append(tuple(at(*k) + (0 if o else size) for k, o in zip(q, out)))
+            U.append(np.array([uv(*k) for k in q]))
+            F.append(tuple(at(*k) + (size if o else 0) for k, o in zip(q, out))[::-1])
+            U.append(np.array([uv(*k) for k in q])[::-1])
+    rim = [(i, 0) for i in range(nu)] + [(nu, j) for j in range(nv)] + [(i, nv) for i in range(nu, 0, -1)] + [(0, j) for j in range(nv, 0, -1)]
+    for a, c in zip(rim, rim[1:] + rim[:1]):
+        F.append((at(*a) + size, at(*c) + size, at(*c), at(*a)))
+        U.append(np.array([uv(*a), uv(*c), uv(*c), uv(*a)]))
+    b.add((P, F, U), finish)
+
+
+def edge(b, line, r, finish):
+    """A hem: a thin roll along the edge of a cloth."""
+    b.add(rope(line, r, 5), finish)
+
+
+def lining(b):
     d, zm = WALL - REAR, (WALL + REAR) / 2
-    x, y0, y1 = IN['x'], IN['y0'], IN['y1']
-    # Lining: ceiling, ends and rear wall in smooth cream, coved where they meet.
-    r = .085
-    sec = [(x - r + r * math.sin(a), y1 - r + r * math.cos(a)) for a in np.linspace(math.pi / 2, 0, 7)] + [(-x + r - r * math.sin(a), y1 - r + r * math.cos(a)) for a in np.linspace(0, math.pi / 2, 7)]
-    sec = [(x, y0), (x, .75), (x, 1.05), (x, 1.35), *sec[:7], *[(q, y1) for q in np.linspace(x - r, -x + r, 9)[1:-1]], *sec[7:], (-x, 1.35), (-x, 1.05), (-x, .75), (-x, y0)]
+    x, y0, y1, r = IN['x'], IN['y0'], IN['y1'], .085
+    # Ceiling and ends in one bent sheet, coved where they meet.
+    arc = [(x - r + r * math.sin(a), y1 - r + r * math.cos(a)) for a in np.linspace(math.pi / 2, 0, 7)]
+    sec = [(x, y0), (x, .75), (x, 1.05), (x, 1.38), *arc, *[(q, y1) for q in np.linspace(x - r, -x + r, 9)[1:-1]], *[(-px, py) for px, py in arc[::-1]], (-x, 1.38), (-x, 1.05), (-x, .75), (-x, y0)]
     zs = np.linspace(WALL - .012, REAR, 8)
-    P = [(px, py, z) for z in zs for px, py in sec]
+    P = np.array([(px, py, z) for z in zs for px, py in sec])
     n, F = len(sec), []
     for i in range(len(zs) - 1):
         F += [(i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j) for j in range(n - 1)]
-    P = np.array(P)
     c = A(0, 1.0, zm)
     F = [f if np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]]) @ (c - P[f[0]]) > 0 else f[::-1] for f in F]
     b.add((P, F, None), 'lining', dirt=.01)
-    panel(b, move(0, 0, REAR), between(-x, x, y0, y1), .001, -.02, 'lining', corner=0, edge=.001, cell=.20, rim=0)
-    # The rear wall is padded to above the head; so is the head end.
-    m = move(0, 0, REAR + .001)
-    for k in range(6):
-        w = .372
-        puff(b, m @ move((k - 2.5) * (w + .008), .830, 0), rounded(w, .360, .030, 3), .034, 'quilt', r=.02, seed=k, welt=None, pucker=.03)
-    b.add(plate(between(-1.120, 1.120, 1.020, 1.052, .006), .020, .005, closed=True), 'surround', m, wear=.10)
-    e = side(-x, .830, zm - .02, 1)
-    for k in (-1, 1):
-        puff(b, e @ move(k * .235, 0, .001), rounded(.460, .360, .030, 3), .034, 'quiltdeep', r=.02, seed=9 + k, welt=None, pucker=.03)
-    # Frame round the opening: a deep moulded ring and a rubber lip; screws, a grab rail over the edge.
-    w, h, cy = OPEN['w'], OPEN['y1'] - OPEN['y0'], (OPEN['y0'] + OPEN['y1']) / 2
-    out, hole = rounded(2.262, 1.090, .180, 8, (0, 1.1175)), opening()
+    # Rear wall: a dark sheet behind three pressed plates, the shelf let into the one at the foot.
+    m = move(0, 0, REAR)
+    q = CUBBY
+    for px0, px1, py0, py1 in ((-x - .01, q[0] - .01, y0, y1), (q[1] + .01, x + .01, y0, y1), (q[0] - .01, q[1] + .01, y0, q[2] - .01), (q[0] - .01, q[1] + .01, q[3] + .01, y1)):
+        b.add(box(px1 - px0, py1 - py0, .010, .001, base=True), 'black', move((px0 + px1) / 2, (py0 + py1) / 2, REAR - .024))
+    hole = between(*q, .020)
+    for x0, x1, holes in ((-x, -.395, []), (-.395, .060, []), (.060, x, [hole])):
+        panel(b, m, between(x0 + .003, x1 - .003, PAD - .06, y1 + .004), 0, -.020, 'lining', holes, corner=.012, edge=.004, cell=.17, rim=.20, dirt=.01)
+        screws(b, m, [(px, py) for px in (x0 + .026, x1 - .026) for py in (PAD + .062, y1 - .055)], .0052)
+    panel(b, m, between(-x, x, y0, PAD - .05), -.004, -.02, 'lining', corner=0, edge=.001, cell=.30, rim=0)
+    # The shelf: oak all round, a lip that keeps things on it.
+    f = move((q[0] + q[1]) / 2, (q[2] + q[3]) / 2, REAR)
+    w, h, deep = q[1] - q[0], q[3] - q[2], .175
+    cubby(b, f, w - .004, h - .004, deep, 'oak', 'oakdeep', cut=.016)
+    ring = [rounded(w + 2 * k, h + 2 * k, .020 + k, 4) for k in (0., .024)]
+    b.add(plate(ring[1], .013, .004, [ring[0]], closed=True), 'oak', f, wear=.06)
+    b.add(tube([(-w / 2 - .004, -h / 2 + .040, .009), (-w / 2 + .012, -h / 2 + .040, .020), (w / 2 - .012, -h / 2 + .040, .020), (w / 2 + .004, -h / 2 + .040, .009)], .0045, 8, radius=.010), 'bright', f)
+    # Padding along the wall and at the head, under a ledge of oak.
+    tall = PAD - .585
+    channels(b, move(0, .585 + tall / 2, REAR), 2 * x - .010, tall, 19, .040, 'hide')
+    channels(b, side(-x, .585 + tall / 2, (WALL - .075 + REAR) / 2 + .015, 1), WALL - .075 - REAR - .035, tall, 8, .036, 'hidedeep')
+    b.add(plate(between(-x + .002, x - .002, PAD, PAD + .020, .004), .054, .005, closed=True), 'oak', m, wear=.08)
+    b.add(plate(between(-.480, .480, PAD, PAD + .020, .004), .034, .005, closed=True), 'oak', side(-x, 0, zm - .010, 1), wear=.08)
+
+
+def surround(b):
+    """The frame of the opening: a deep moulded ring with a rubber lip, and the padded sill he sits on."""
+    hole, out = outline(OPEN), outline(RIM)
     f = move(0, 0, WALL)
-    rows = [(.030, -.100), (.012, -.050), (.004, .012), (.000, .024), (.010, .034), (.030, .038), (.055, .036), (.074, .028), (.080, .012), (.082, -.010)]
+    rows = [(.074, -.058), (.030, -.060), (.012, -.044), (.004, .010), (.000, .024), (.010, .035), (.030, .040), (.055, .038), (.076, .029), (.0825, .012), (.0835, -.010)]
     ring = []
-    for k, z in rows:
-        t = min(1, max(0, k / .082))
-        p = np.array(opening(0)) * (1 - t) + np.array(out) * t if k > .012 else np.array(opening(-k if z < 0 else k))
-        ring.append([(px, py, z) for px, py in p])
+    for i, (k, z) in enumerate(rows):
+        if i <= 4:
+            line = outline(OPEN, -k) if z > 0 else outline(OPEN, k)
+        else:
+            t = min(1., k / .0825)
+            line = [tuple(np.array(p) * (1 - t) + np.array(q) * t) for p, q in zip(hole, out)]
+        ring.append([(px, py, z) for px, py in line])
     P, F, U = loft(ring, closed=False)
-    q = np.array(P)
-    test = F[len(hole) * 5 + 2]
-    if np.cross(q[test[1]] - q[test[0]], q[test[2]] - q[test[0]])[2] < 0:
+    q, face = np.array(P), F[len(hole) * 6 + 2]
+    if np.cross(q[face[1]] - q[face[0]], q[face[2]] - q[face[0]])[2] < 0:
         F, U = [g[::-1] for g in F], [u[::-1] for u in U]
     b.add((P, F, U), 'surround', f, wear=.10)
-    lip = opening(-.004)
-    b.add(rope([(px, py, WALL + .020) for px, py in [*lip, lip[0], lip[1]]], .0085, 7), 'lip')
-    for px, py in [(s * v, yy) for s in (-1, 1) for v, yy in ((1.092, 1.36), (1.092, .86), (.72, 1.638), (.20, 1.638))]:
-        b.add(nut(.0065, .0045), 'steel', f @ move(px, py, .026))
-    # Sill: a padded roll one sits on without feeling the frame.
-    line = [(s_, .5935 + .0265 * math.sin(a), WALL - .010 + .046 * math.cos(a)) for s_ in (0,) for a in np.linspace(0, math.tau, 16, endpoint=False)]
-    rolls = [[(px, yy if abs(px) < .90 else yy, z) for _, yy, z in line] for px in np.linspace(-.900, .900, 13)]
-    b.add(loft(rolls), 'leather', wear=.10)
-    for px in (-.45, 0, .45):
-        b.add(rope([(px, .5935 + .0275 * math.sin(a), WALL - .010 + .047 * math.cos(a)) for a in np.linspace(-.4, math.pi + .4, 12)], .0022, 5), 'piping')
+    # A flat plate under it closes the corners down to the drawers.
+    apron = [(-1.124, .545), (1.124, .545), *[(px, py) for px, py in outline(RIM, -.006) if py > 1.2], ]
+    apron = [apron[0], apron[1], *sorted(apron[2:], key=lambda p: math.atan2(p[1] - 1.2, p[0]))]
+    b.add(plate(apron, .012, .003, [outline(RIM, -.030)], closed=True), 'surround', f @ move(0, 0, -.006), wear=.08)
+    lip = outline(OPEN, -.004)
+    b.add(rope([(px, py, WALL + .021) for px, py in [*lip, lip[0], lip[1]]], .0085, 7), 'lip')
+    for px, py in [(s * v, yy) for s in (-1, 1) for v, yy in ((1.092, 1.40), (1.092, .84), (.78, 1.711), (.26, 1.711))]:
+        b.add(nut(.0065, .0045), 'steel', f @ move(px, py, .0375))
+    card(b, f @ move(-.52, 1.711, .0365), .110, .036)
+    # Sill: a roll of hide, soft at both ends, seams where the pieces meet.
+    cy, cz, r = .5635, WALL - .010, (.0265, .048)
+    rolls = []
+    for px in (*[-.925 + .040 * (1 - math.cos(a)) for a in np.linspace(.35, math.pi / 2, 5)], *np.linspace(-.885, .885, 13)[1:-1], *[.925 - .040 * (1 - math.cos(a)) for a in np.linspace(math.pi / 2, .35, 5)]):
+        k = math.sqrt(max(.02, 1 - max(0., (abs(px) - .885) / .0415) ** 2))
+        rolls.append([(px, cy + r[0] * k * math.sin(a), cz + r[1] * k * math.cos(a)) for a in np.linspace(0, math.tau, 18, endpoint=False)])
+    b.add(loft(rolls), 'hide', wear=.10)
+    for px in (-.45, .45):
+        b.add(rope([(px, cy + (r[0] + .001) * math.sin(a), cz + (r[1] + .001) * math.cos(a)) for a in np.linspace(-.5, math.pi + .5, 14)], .0022, 5), 'hideseam')
+    b.add(rope([(px, cy - .002, cz + r[1] + .0005) for px in np.linspace(-.885, .885, 9)], .0030, 6), 'hideseam')
 
 
 def bed(b):
-    x, z0, z1, t = BED['x'], BED['z0'], BED['z1'], BED['top']
+    x, z0, z1 = 1.110, -1.668, -2.636
     zm, w = (z0 + z1) / 2, z0 - z1
-    b.add(box(2 * x + .10, .030, w + .060, .004, base=True), 'girder', move(0, .440, zm))
+    top = .566
+    b.add(box(2 * x + .10, .030, w + .060, .004, base=True), 'girder', move(0, .400, zm))
     r = lambda d, y: [(px, y, zm + pz) for px, pz in rounded(2 * x - 2 * d, w - 2 * d, .07, 4)]
-    b.add(loft([r(.030, .455), r(.004, .470), r(0, .500), r(0, .560), r(.008, .588), r(.036, t - .020), r(.20, t - .012)]), 'mattress')
-    sheet_ = lambda u, v: (-x + .02 + u * 1.10, t + .0035 + .0030 * math.sin(u * 13 + v * 7) + .0022 * math.sin(v * 21) - .034 * (max(0, abs(v - .5) - .42) / .08) ** 2, zm + (v - .5) * (w - .01))
-    cloth(b, sheet_, 14, 18, 'sheet', .006)
-
-    # Wool blanket tucked in at the foot, thrown back a hand's breadth where he got out.
-    def blanket(u, v):
-        s = -.30 + u * 1.440
-        a = (v - .5) * w * 1.02
-        lift = .034 + .010 * math.sin(u * 8 + v * 4) * math.sin(v * 9 + 1) + .006 * math.sin(u * 17 + 3 * v)
-        fold = .034 * math.exp(-((u - .02) / .035) ** 2)
-        kick_ = .030 * math.exp(-((u - .30) / .20) ** 2 - ((v - .72) / .20) ** 2)
-        edge = max(0, abs(v - .5) - .44) / .06
-        return (s + .05 * math.sin(v * 3 + .5) * (1 - u), t + lift + fold + kick_ - .055 * edge ** 2, zm + a)
-    cloth(b, blanket, 40, 26, 'wool', .010)
-    for v0 in (.10, .16):
-        stripe = lambda u, v, v0=v0: tuple(np.array(blanket(.90 - v0 + .022 * v, u)) + (0, .0062, 0))
-        cloth(b, stripe, 26, 1, 'woolstripe', .002)
-    def turned(u, v):                                    # the sheet's end laid back over the blanket's
-        q = np.array(blanket(max(0., .150 * (u - .22) / .78), v))
-        under_ = max(0., 1 - u / .22)
-        return tuple(q + (-.030 * math.sin(math.pi * .5 * under_) , .0105 - .030 * under_, 0))
-    cloth(b, turned, 9, 26, 'sheet', .007)
-    pillow = []
-    for y, f in ((.004, .80), (.020, .95), (.052, 1.0), (.086, .95), (.108, .78), (.118, .45)):
-        ring = []
-        for a in np.linspace(0, math.tau, 36, endpoint=False):
-            c, s = math.cos(a), math.sin(a)
-            px = .215 * f * math.copysign(abs(c) ** .5, c)
-            pz = .355 * f * math.copysign(abs(s) ** .5, s)
-            dent = .030 * math.exp(-(px / .13) ** 2 - (pz / .16) ** 2) * (y > .08)
-            ring.append((-.865 + px, t - .008 + y - dent + .003 * math.sin(a * 5), zm + pz * (1 - .03 * math.sin(a * 3))))
-        pillow.append(ring)
-    b.add(loft(pillow), 'sheet', tint=1.05)
+    b.add(loft([r(.030, .415), r(.004, .430), r(0, .460), r(0, top - .045), r(.010, top - .016), r(.040, top)]), 'mattress')
+    s = kept('sheet')
+    nu, nv = s['size']
+    p = s['points'].reshape(nu + 1, nv + 1, 3)
+    woven(b, p, nu, nv, 'sheet', thick=.003)
+    s = kept('pillow')
+    nu, nv = s['size']
+    P, faces = np.asarray(s['points'], float), s['faces']
+    c = P.mean(0)
+    keep = []
+    for f in faces:
+        q = P[f]
+        n = np.cross(q[2] - q[0], q[3] - q[1])
+        if n @ (q.mean(0) - c - [0, -.03, 0]) < 0:
+            f, n = f[::-1], -n
+        if n[1] / max(np.linalg.norm(n), 1e-12) > -.75:
+            keep.append(tuple(int(i) for i in f))
+    used = sorted({k for f in keep for k in f})
+    new = {k: i for i, k in enumerate(used)}
+    lo, hi = BANDS['paint'][0] + 6, BANDS['paint'][1] - 6
+    uv = lambda q: (40 + (q[0] + 1.3) * 384, lo + ((q[2] + 2.6) * 384 + q[1] * 200) % (hi - lo))
+    b.add((P[used], [tuple(new[k] for k in f) for f in keep], [np.array([uv(P[k]) for k in f]) for f in keep]), 'pillowslip')
+    seam = [k for k in np.where(s['rim'])[0]]
+    seam = sorted(seam, key=lambda k: math.atan2(P[k][2] - c[2], P[k][0] - c[0]))
+    edge(b, [tuple(P[k]) for k in [*seam, seam[0], seam[1]]], .0034, 'pillowslip')
 
 
 def drawers(b):
     f = WALL + .012
-    w, y0, y1 = 2 * HOLE['x'] - .012, .134, .548
-    b.add(box(w - .02, y1 - y0 - .02, .010, .002), 'black', move(0, (y0 + y1) / 2, WALL - .085))
-    panel(b, move(0, 0, f), between(-w / 2, w / 2, y0, y1), 0, -.045, 'olive', [between(s * .545 - .505, s * .545 + .505, .178, .504, .016) for s in (-1, 1)], corner=.016, edge=.006, cell=.16, wear=.12, rim=.24)
+    w, y0, y1 = 2.246, .134, .540                         # over the edge of the hole in the wall
+    b.add(box(w - .02, y1 - y0 - .02, .010, .002, base=True), 'black', move(0, (y0 + y1) / 2, WALL - .085))
+    panel(b, move(0, 0, f), between(-w / 2, w / 2, y0, y1), 0, -.045, 'olive', [between(s * .545 - .505, s * .545 + .505, .176, .498, .016) for s in (-1, 1)], corner=.016, edge=.006, cell=.16, wear=.12, rim=.24)
     for s in (-1, 1):
-        q = move(s * .545, .341, f + .003)
-        panel(b, q, rect(.996, .312, .014), 0, -.040, 'olive', [rect(.230, .066, .012, (0, .070))], corner=.004, edge=.004, cell=.13, wear=.13, rim=.28)
+        q = move(s * .545, .337, f + .003)
+        panel(b, q, rect(.996, .308, .014), 0, -.040, 'olive', [rect(.230, .066, .012, (0, .070))], corner=.004, edge=.004, cell=.13, wear=.13, rim=.28)
         b.add(box(.236, .070, .003, .001), 'black', q @ move(0, .070, -.030))
+        for t in (-1, 1):                                # its sides, back into the dark
+            b.add(box(.012, .270, .070, .001, base=True), 'black', q @ move(t * .4935, 0, -.068))
         b.add(tube([(-.085, .070, -.026), (-.085, .070, .003), (.085, .070, .003), (.085, .070, -.026)], .0065, 8, radius=.012, caps=False), 'bright', q)
         for k in (-1, 1):
             catch(b, q @ move(k * .440, .070, 0) @ np.diag([.8, .8, .8, 1.]))
         card(b, q @ move(-.300, .070, 0), .110, .044)
         for k in range(5):                               # air for the mattress, pressed in the lower half
             swell = q @ move(0, -.030 - k * .024, 0)
-            b.add(loft([[(px, 0, 0), (px, .005, .008 * g), (px, .015, 0)] for px, g in ((-.20, .1), (-.18, 1), (.18, 1), (.20, .1))]), 'olive', swell, wear=.10)
+            b.add(loft([[(px, 0, -.001), (px, .005, .008 * g), (px, .015, -.001)] for px, g in ((-.20, .1), (-.18, 1), (.18, 1), (.20, .1))]), 'olive', swell, wear=.10)
             b.add(box(.34, .0040, .0016, .0004), 'black', swell @ move(0, -.0010, 0))
 
 
+def toe(b):
+    """Room for the feet under the drawers, dark and as deep as the bed: the mouse of the opening comes out from under it."""
+    w, h, z0, z1 = 1.90, .128, WALL - .028, -2.430
+    d = z0 - z1
+    b.add(box(w + .024, .012, d, .001), 'black', move(0, -.009, z1))
+    b.add(box(w + .024, .034, d, .001), 'black', move(0, h + .017, z1))
+    b.add(box(w + .024, h + .024, .012, .001), 'black', move(0, h / 2, z1))
+    for s in (-1, 1):
+        b.add(box(.012, h + .024, d, .001), 'black', move(s * (w / 2 + .006), h / 2, z1))
+
+
+def book(b, m, w, h, d, finish, bands=2):
+    """Upright, its back to the room: covers a little proud of the pages, gilt lines across the back."""
+    b.add(box(w - .005, h - .008, d - .003, .001, base=True), 'pages', m @ move(0, h / 2, -.002))
+    for s in (-1, 1):
+        b.add(box(.0028, h, d, .0008, base=True), finish, m @ move(s * (w / 2 - .0014), h / 2, 0), wear=.08)
+    b.add(loft([[(px, y, z) for px, z in ((-w / 2, d / 2 - .004), (-w * .36, d / 2 + .0015), (0, d / 2 + .0035), (w * .36, d / 2 + .0015), (w / 2, d / 2 - .004))] for y in (0., h)]), finish, m, wear=.10)
+    for k in range(bands):
+        b.add(box(w * .74, .0035, .0016, .0004, base=True), 'gilt', m @ move(0, h * (.84 - .10 * k), d / 2 + .0030))
+
+
 def comforts(b):
-    """What he has about him: a shelf with books and clock, the lamp, a net, the switch panel, a curtain to draw."""
-    rear = REAR + .001
-    # Shelf over the padding, at the foot half; a rail keeps things on it.
-    y = 1.215
-    b.add(box(1.020, .018, .150, .004, base=True), 'oakshelf', move(.520, y, rear + .077), wear=.08)
-    for px in (.045, .995):
-        b.add(plate([(0, 0), (.140, 0), (.140, -.012), (.020, -.105), (0, -.105)], .010, .002, closed=True), 'girder', frame((px, y - .009, rear), (0, 0, 1), (-1, 0, 0)))
-    b.add(tube([(.020, y + .006, rear + .146), (.020, y + .062, rear + .146), (1.020, y + .062, rear + .146), (1.020, y + .006, rear + .146)], .0050, 8, radius=.02), 'bright')
-    x = .075
-    for w, h, d, c, lean_ in ((.032, .205, .130, 'bookred', 0), (.026, .190, .125, 'bookblue', 0), (.040, .215, .135, 'bookochre', 0), (.022, .180, .120, 'bookblue', 0), (.030, .200, .130, 'bookred', 11)):
-        q = move(x + w / 2 + (.020 if lean_ else 0), y + .009, rear + .012 + d / 2) @ turn('z', lean_)
-        b.add(box(w, h, d, .003, base=True), c, q @ move(0, h / 2, 0), wear=.06)
-        b.add(box(w - .006, h - .008, d - .002, .001, base=True), 'pages', q @ move(0, h / 2 + .0005, -.004))
-        b.add(box(w * .72, .006, .0012, .0003, base=True), 'brassy', q @ move(0, h * .82, d / 2 + .0004))
-        x += w + .003
-    # A clock with a dark face (its figures are lit by the page), a tin mug.
-    q = move(.560, y + .009, rear + .080) @ turn('y', -8)
-    stack(b, q @ frame((0, .052, -.045), (1, 0, 0), (0, 0, 1)), [(0, .150, .088, .018), (.070, .156, .094, .020), (.078, .150, .088, .018)], 'clockcase', 4)
-    b.add(plate(rounded(.128, .062, .008, 3), .0014, .0005, closed=True), 'glassdark', q @ move(0, .054, .0330))
-    b.add(lathe([(0, 0), (0, .034), (.004, .037), (.080, .037), (.082, .0355), (.080, .034), (.010, .033), (.010, 0)], 22, 'paint'), 'stainless' if 'stainless' in shop.kit.NAMES else 'steel', move(.760, y + .009, rear + .080) @ turn('z', 90))
-    b.add(tube([(.795, y + .068, rear + .080), (.822, y + .066, rear + .080), (.822, y + .030, rear + .080), (.795, y + .028, rear + .080)], .0045, 7, radius=.012), 'steel')
-    # Reading lamp on a bent arm over the pillow.
-    a = A(-1.085, 1.300, rear)
-    b.add(lathe([(0, 0), (0, .038), (.012, .038), (.018, .030), (.018, 0)], 18, 'paint'), 'girder', move(*a) @ UP)
-    p = [a + A(0, 0, .015), a + A(0, 0, .090), a + A(.035, .070, .160), a + A(.120, .085, .220), a + A(.190, .040, .265)]
-    b.add(tube(p, .0070, 9, 'paint', radius=.06, steps=6), 'lip')
-    d = shop.unit(A(.30, -.80, .25))
-    b.add(lathe([(-.030, 0), (-.030, .016), (.000, .022), (.030, .036), (.062, .044), (.064, .041), (.034, .032), (.010, .018), (.010, 0)], 20, 'paint'), 'surround', along(p[-1], p[-1] + d), wear=.10)
-    # Panel by the pillow: two switches, a dial, a speaker.
-    q = move(-.700, 1.290, rear)
-    b.add(plate(rounded(.280, .150, .014, 4), .012, .004, closed=True), 'girder', q, wear=.10)
-    b.add(plate(rounded(.264, .134, .010, 4), .0030, .001, closed=True), 'lining', q @ move(0, 0, .0112))
-    for k, c in enumerate(('signal', 'teal')):
-        b.add(box(.024, .040, .012, .004), c, q @ move(-.100 + k * .040, .018, .0135))
-    b.add(lathe([(0, 0), (0, .019), (.014, .017), (.016, .012), (.016, 0)], 18, 'paint'), 'lip', q @ move(-.020, .018, .0138) @ UP)
-    b.add(box(.0028, .015, .0020, .0006), 'paper', q @ move(-.020, .025, .0300))
-    for i in range(5):
-        for j in range(5):
-            b.add(lathe([(0, .0038), (.0010, .0036), (.0010, 0)], 6, 'paint'), 'black', q @ move(.040 + i * .016, .034 - j * .016, .0140) @ UP)
-    # Louvre of the air supply in the ceiling over the feet.
-    c = under(.760, IN['y1'] - .0005, -2.10)
+    """What he has about him: books, a clock, his mug and a shell in the shelf, the lamp, the switches, the curtain."""
+    rear = REAR
+    y, z = CUBBY[2] + .0035, rear - .085
+    x = CUBBY[0] + .022
+    for w, h, d, c, lean_ in ((.030, .205, .132, 'bookred', 0), (.024, .186, .124, 'bookblue', 0), (.038, .222, .138, 'bookochre', 0), (.022, .178, .120, 'bookgreen', 0), (.028, .200, .130, 'bookblue', 0), (.026, .192, .126, 'bookred', 12)):
+        book(b, move(x + w / 2 + (.034 if lean_ else 0), y, z + (.006 if lean_ else (h * 73 % .01) - .005)) @ turn('z', lean_), w, h, d, c)
+        x += w + .0015
+    # Two lying flat, the shell from a beach on top of them.
+    for k, (w, h, d, c, a) in enumerate(((.190, .030, .132, 'bookgreen', 4), (.170, .024, .120, 'bookochre', -6))):
+        q = move(.470, y + (0 if k == 0 else .030) + h / 2, z + .004) @ turn('y', a)
+        b.add(box(w - .004, h - .005, d - .003, .001, base=True), 'pages', q @ move(.002, 0, -.002))
+        for s in (-1, 1):
+            b.add(box(w, .0028, d, .0008, base=True), c, q @ move(0, s * (h / 2 - .0014), 0), wear=.08)
+        b.add(box(w, h, .0030, .0010, base=True), c, q @ move(0, 0, d / 2), wear=.10)
+    rings = []
+    for k in range(30):                                  # a whelk: one turn after the other round a leaning axis
+        t = k / 29
+        a, grow = t * math.tau * 3.1, .0022 + .021 * t ** 1.7
+        cx, cy_, cz = math.cos(a) * grow * .95, .050 * (1 - t ** 1.15), math.sin(a) * grow * .95
+        u, v = A(math.cos(a), 0, math.sin(a)), A(0, 1, 0)
+        rings.append([A(cx, cy_, cz) + grow * (.92 * math.cos(e) * u + 1.05 * math.sin(e) * v) for e in np.linspace(0, math.tau, 9, endpoint=False)])
+    b.add(loft(rings), 'shellpink', move(.462, y + .079, z + .012) @ turn('z', 62) @ turn('y', 30))
+    # Clock with a dark face, an enamel mug with a blue rim.
+    q = move(.632, y, z + .012) @ turn('y', -9)
+    stack(b, q @ frame((0, .046, -.040), (1, 0, 0), (0, 0, 1)), [(0, .122, .078, .016), (.060, .128, .084, .018), (.068, .122, .078, .016)], 'clockcase', 4)
+    b.add(plate(rounded(.106, .054, .008, 3), .0016, .0005, closed=True), 'glassdark', q @ move(0, .048, .0275))
+    for s in (-1, 1):
+        b.add(box(.020, .006, .020, .002, base=True), 'lip', q @ move(s * .040, .003, -.006))
+    q = move(.744, y, z + .018)
+    b.add(lathe([(0, 0), (0, .033), (.003, .036), (.078, .037), (.080, .0355), (.078, .034), (.008, .033), (.008, 0)], 22, 'paint'), 'enamelware', q @ turn('z', 90))
+    b.add(torus(.0362, .0016, 22, 6, 'paint'), 'bookblue', q @ move(0, .079, 0) @ turn('z', 90))
+    b.add(tube([(-.030, .064, .018), (-.052, .062, .030), (-.052, .028, .030), (-.030, .024, .018)], .0042, 7, 'paint', radius=.012), 'enamelware', q)
+    # Reading lamp over the pillow, on a neck that bends.
+    a = A(-.985, 1.395, rear)
+    b.add(lathe([(0, 0), (0, .036), (.010, .036), (.017, .028), (.017, 0)], 20, 'paint'), 'girder', move(*a) @ UP)
+    p = [a + A(0, 0, .014), a + A(0, .012, .080), a + A(.020, .075, .150), a + A(.085, .100, .200), a + A(.150, .058, .235)]
+    b.add(tube(p, .0062, 9, 'paint', radius=.055, steps=6), 'lip')
+    d = shop.unit(A(.34, -.86, .22))
+    q = along(p[-1], p[-1] + d)
+    b.add(lathe([(-.034, 0), (-.034, .013), (-.012, .019), (.004, .024), (.030, .040), (.058, .050), (.060, .0475), (.032, .036), (.006, .020), (.002, 0)], 24, 'paint'), 'surround', q, wear=.08)
+    b.add(torus(.0495, .0022, 24, 6, 'paint'), 'girder', q @ move(.059, 0, 0))
+    # Switches within reach of the pillow: two rockers, a dial, the speaker.
+    q = move(-.640, 1.265, rear)
+    b.add(plate(rounded(.270, .140, .014, 4), .012, .004, closed=True), 'girder', q, wear=.10)
+    for k, c in enumerate(('paper', 'teal')):
+        b.add(plate(rounded(.036, .056, .004, 2), .0030, .001, closed=True), 'lip', q @ move(-.096 + k * .044, .014, .0118))
+        b.add(box(.024, .042, .011, .004), c, q @ move(-.096 + k * .044, .014, .0128) @ turn('x', -7 if k else 7))
+    b.add(lathe([(0, 0), (0, .020), (.004, .020), (.006, .016), (.016, .0145), (.018, .011), (.018, 0)], 20, 'paint'), 'lip', q @ move(-.004, .014, .0118) @ UP)
+    b.add(box(.0028, .013, .0020, .0006), 'paper', q @ move(-.004, .021, .0296))
+    for i in range(6):
+        for j in range(6):
+            if (i - 2.5) ** 2 + (j - 2.5) ** 2 < 8.6:
+                b.add(lathe([(0, .0036), (.0010, .0034), (.0010, 0)], 6, 'paint'), 'black', q @ move(.046 + i * .0125, .038 - j * .0125, .0118) @ UP)
+    # Fresh air in the ceiling over his knees.
+    c = under(.420, IN['y1'] - .0005, -2.12)
     b.add(plate(rounded(.320, .130, .012, 3), .006, .002, [rounded(.284, .094, .006, 2)], closed=True), 'surround', c)
     b.add(box(.290, .100, .0020, .0004), 'black', c)
     for k in range(6):
         b.add(box(.286, .0125, .0014, .0003, base=True), 'surround', c @ move(0, -.040 + k * .016, .0035) @ turn('x', 35))
-    # Channel for the light along the front of the ceiling (its tube is put in by the page).
-    b.add(plate([(0, 0), (.060, 0), (.060, .010), (.012, .030), (0, .030)], 2.000, .002, closed=True), 'surround', frame((-1.0, IN['y1'], WALL - .060), (0, 0, -1), (1, 0, 0)))
-    # Curtain, drawn back to the foot end, on a rail behind the frame.
-    b.add(tube([(-1.13, 1.630, WALL - .075), (1.13, 1.630, WALL - .075)], .0075, 8, caps=False), 'steel')
-    n = 11
+    # Housing of the light, high on the rear wall: its glass is a body of its own (berthStrip).
+    q = move(-.170, 1.640, rear)
+    b.add(plate(rounded(1.000, .062, .014, 4), .020, .005, closed=True), 'surround', q, wear=.05)
+    for s in (-1, 1):
+        stack(b, q @ move(s * .478, 0, .012), [(0, .036, .050, .010), (.032, .034, .048, .010), (.038, .026, .040, .010)], 'girder', 3)
+    curtain(b)
 
-    def hanging(u, v):
-        y_ = 1.612 - v * .965
-        tied = math.exp(-((v - .60) / .17) ** 2)         # gathered by a strap at the height of the hand
-        wide = .310 * (1 - .52 * tied) + .030 * v
-        mid = 1.010 - .135 * (1 - tied) * 1. + .015 * v
-        deep = .030 * (1 - .30 * tied) * (.55 + .45 * min(1, v * 5))
-        phase = u * n * math.pi + .5 * math.sin(v * 5 + u * 9)
-        return (mid + (u - .5) * wide - .02 * tied, y_ - .012 * abs(math.sin(phase)) * (v < .02), WALL - .075 + deep * math.sin(phase) + .006 * math.sin(v * 9 + u * 17))
-    cloth(b, hanging, 88, 26, 'curtain', .005)
-    band_ = [hanging(u, .60) for u in np.linspace(0, 1, 30)]
-    lo, hi = min(p_[0] for p_ in band_) - .006, max(p_[0] for p_ in band_) + .006
-    ring = rounded(hi - lo, .078, .034, 5, ((lo + hi) / 2, WALL - .075))
-    b.add(loft([[(px, 1.612 - .60 * .965 + dy + .03 * (px - lo), pz) for px, pz in ring] for dy in (-.020, -.017, .017, .020)]), 'woolstripe')
-    for k in range(9):
-        px = .745 + k * .045
-        b.add(torus(.0115, .0019, 12, 5, 'metal'), 'steel', move(px, 1.6255, WALL - .075))
+
+def curtain(b):
+    """Drawn back to the foot on a rail behind the frame (bedding.py), a strap round it that hooks into the end wall."""
+    s = kept('curtain')
+    nu, nv = s['size']
+    p, row = np.asarray(s['points'], float).reshape(nu + 1, nv + 1, 3), s['row']
+    high, zc = 1.708, -1.712
+    b.add(tube([(-1.150, high + .012, zc), (1.150, high + .012, zc)], .0075, 8, caps=False), 'steel')
+    # Its cross threads laid so that one of them runs along the strap from end to end; the smallest crumples smoothed.
+    ways = [np.r_[np.linspace(0, r - 1.6, 17), r - .8, r, r + .8, np.linspace(r + 1.6, nv, 10)] for r in row]
+    g = np.array([[[np.interp(t, np.arange(nv + 1), p[i, :, k]) for k in range(3)] for t in ways[i]] for i in range(nu + 1)])
+    for _ in range(3):
+        h = g.copy()
+        h[1:-1] = g[1:-1] * .5 + (g[:-2] + g[2:]) * .25
+        h[:, 1:-1] = h[:, 1:-1] * .6 + (h[:, :-2] + h[:, 2:]) * .2
+        h[:, 0], h[:, 17:20] = g[:, 0], g[:, 17:20]
+        g = h
+    folded(b, g, 'drape', .0042)
+    top = p[:, 0]
+    for i in range(1, nu):
+        if abs(top[i, 2] - zc) > .012 and (top[i, 2] - top[i - 1, 2]) * (top[i + 1, 2] - top[i, 2]) <= 0:
+            b.add(torus(.0115, .0019, 12, 5, 'metal'), 'steel', move(top[i, 0], high + .0085, zc) @ turn('y', 8 * math.sin(i)))
+    held = g[:, 17:20].reshape(-1, 3)
+    lo, hi = held[:, 0].min() - .007, held[:, 0].max() + .007
+    z0, z1, y = held[:, 2].min() - .006, held[:, 2].max() + .006, g[:, 18, 1].mean()
+    line = rounded(hi - lo, z1 - z0, min(.030, (z1 - z0) * .48), 6, ((lo + hi) / 2, (z0 + z1) / 2))
+    tilt = lambda px: .030 / (hi - lo) * (px - (lo + hi) / 2)
+    b.add(loft([[(px, y + dy + tilt(px), pz) for px, pz in line] for dy in (-.024, -.021, .021, .024)]), 'drapeband')
+    b.add(tube([(hi - .004, y + tilt(hi), (z0 + z1) / 2), (1.150, y + tilt(hi) + .004, (z0 + z1) / 2)], .0045, 8, caps=False), 'gilt')
+    b.add(lathe([(0, 0), (0, .016), (.004, .016), (.007, .009), (.007, 0)], 14), 'gilt', side(IN['x'], y + tilt(hi) + .004, (z0 + z1) / 2, -1) @ UP)
+
+
+def strip():
+    """The glass of the light over the bed: it shines, so it is drawn on its own."""
+    b = Body('berthStrip', FINE, 301)
+    q = move(-.170, 1.640, REAR + .0195)
+    b.add(loft([[(px, .021 * math.cos(a), .026 * math.sin(a)) for a in np.linspace(0, math.pi, 9)] for px in np.linspace(-.462, .462, 3)]), 'strip', q)
+    return b
+
+
+def bulb():
+    b = Body('berthBulb', FINE, 302)
+    a = A(-.985, 1.395, REAR)
+    p, d = a + A(.150, .058, .235), shop.unit(A(.34, -.86, .22))
+    b.add(lathe([(.012, 0), (.012, .021), (.026, .025), (.036, .018), (.040, 0)], 16, 'paint'), 'strip', along(p, p + d))
+    return b
 
 
 def bodies():
     b = Body('berth', FINE, 300)
-    recess(b)
+    lining(b)
+    surround(b)
     bed(b)
     drawers(b)
+    toe(b)
     comforts(b)
-    return [b]
+    return [b, strip(), bulb()]

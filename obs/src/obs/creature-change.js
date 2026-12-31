@@ -8,7 +8,7 @@
 import {SHOULDER} from './figure-size.js';
 import * as THREE from 'three';
 import {prepareFloorPose} from '../../../3D/studies/curtis-infection/floor-pose.js';
-import {ease,filmTime,incidentFrame,screenTime} from './curtis-incident.js';
+import {CHANGED_AT,ease,filmTime,incidentFrame,screenTime} from './curtis-incident.js';
 import {v,basis} from './creature-model.js';
 import {SCALE,turnTo} from './creature-motion.js';
 import {clutchInjury,HANDS} from './curtis-pain.js';
@@ -34,7 +34,7 @@ const FRONT={
 // The film's phase slows down to its end; the skin has a clock that goes on evenly from LATE, and his face the whole of the
 // shot of it to change in. CHANGED_AT: when nothing of him is left.
 const LATE=10.9,PACE=.53,DONE=2.44;
-export const CHANGED_AT=12.9;
+export {CHANGED_AT};
 const skinClock=(phi,t)=>t<LATE?phi:incidentFrame(LATE).phase+PACE*(t-LATE);
 // How long a place takes from his form to its own: his face longest.
 const SPAN=[.46,.62];

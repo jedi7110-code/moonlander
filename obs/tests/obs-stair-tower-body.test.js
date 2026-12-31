@@ -84,6 +84,20 @@ test('the hand rails run where hands reach for them',()=>{
   }
 });
 
+test('the rail is worn bare where hands slide along it, and only knocked where it stands',()=>{
+  const points=createStairTowerBody('left').children.flatMap(({geometry:{attributes:{position,craftSurface,craftTint}}})=>Array.from({length:position.count},(_,i)=>[position.getX(i),position.getY(i),position.getZ(i),craftSurface.getW(i),craftTint.getX(i)-craftTint.getZ(i)])).filter(p=>p[4]>.4);    // yellow paint only
+  const mean=list=>list.reduce((sum,v)=>sum+v,0)/list.length,length=STAIRS.tread*9,slope=STAIRS.rise/STAIRS.tread;
+  for(const flight of STAIR_FLIGHTS)for(const side of [-1,1]){
+    const z=flight.a[2]+side*STAIR_RAIL.offset,near=points.filter(p=>Math.abs(p[2]-z)<.032&&Math.abs(p[1]-flight.a[1]-.9)<2.2).map(([x,y,,wear])=>({d:(x-flight.a[0])*flight.sign,h:y-flight.a[1],wear}));
+    for(const d of [.055,length-.055]){
+      const foot=near.filter(p=>Math.abs(p.d-d)<.032&&p.h-d*slope>.2&&p.h-d*slope<.8).map(p=>p.wear);
+      assert.ok(Math.max(...foot)<.34,`standing part worn ${Math.max(...foot).toFixed(2)} at ${foot.length} points`);
+    }
+    const palm=near.filter(p=>p.d>.4&&p.d<length-.4&&p.h-p.d*slope>STAIR_RAIL.height+.02&&p.h-p.d*slope<STAIR_RAIL.height+.04).map(p=>p.wear);
+    assert.ok(palm.length>8&&mean(palm)>.5,`top of the rail worn ${mean(palm).toFixed(2)} at ${palm.length} points`);
+  }
+});
+
 test('nobody walks through a belonging, a pipe or a bracket',()=>{
   // A body is an upright cylinder of 33 cm radius round the walker's line, from the knee up;
   // below that the next two treads in front of the shins are the stair itself.

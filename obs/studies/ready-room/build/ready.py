@@ -18,7 +18,7 @@ import frame as deckframe
 import rooms
 import joinery
 from kit import A, along, box, circle, drum, frame, lathe, move, nut, plate, rect, torus, tube, turn
-from shop import FINE, UP, Body, flange, gauge, loft, panel, strip
+from shop import FINE, KNOCK, UP, Body, bar, flange, gauge, loft, panel, strip
 from tower import rivets, span
 shop.kit.FINISH.update(
     lockgrey=(0x5f645c, 0, .62, .22, .07), casting=(0x8f8a78, .05, .58, .40, .14), leafpaint=(0x6d7466, .05, .54, .42, .12), leafdark=(0x4b524a, .05, .56, .34, .12),
@@ -469,6 +469,9 @@ def dustbox(b):
 
 # ----------------------------------------------------------------- the outer door
 LEAF, COAMING = (1.24, 2.10, .25), (1.56, 2.42, .30)
+# How much of the bars beside the hatch hands close round: metres from the hatch's middle, so 1.05 to 1.55 m over the floor.
+GRASP = ((-.30, 0), (-.24, .5), (-.16, 1), (.12, 1), (.19, .5), (.26, 0))
+grasped = lambda place, way, end: float(np.interp(place[1], *zip(*GRASP)))
 REACHES = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
@@ -507,9 +510,9 @@ def coaming(b):
     # Grab rails to either side.
     for s in (-1, 1):
         x = s * .890
-        b.add(tube([(x, -.40, f), (x, -.40, f + .072), (x, .42, f + .072), (x, .42, f)], .0165, 10, 'paint', radius=.045, steps=4, caps=False), 'rail', wear=.45)
+        bar(b, [(x, -.40, f), (x, -.40, f + .072), *[(x, y, f + .072) for y, _ in GRASP], (x, .42, f + .072), (x, .42, f)], .0165, 10, grasped, radius=.045, steps=4, caps=False, seam=(0, 0, -1))
         for y in (-.40, .42):
-            b.add(lathe([(0, 0), (0, .037), (.007, .037), (.013, .021), (.013, 0)], 12, 'paint'), 'rail', move(x, y, f) @ UP, wear=.25)
+            b.add(lathe([(0, 0), (0, .037), (.007, .037), (.013, .021), (.013, 0)], 12, 'paint'), 'rail', move(x, y, f) @ UP, wear=KNOCK)
     # Raised sill, its edge kicked bare; the lamp housing over the door.
     foot = -DOOR[1]
     bottom = -COAMING[1] / 2
@@ -528,7 +531,7 @@ def coaming(b):
         b.add(nut(.017, .013), 'steel', move(x, y, OUT - .060) @ turn('y', 180))
     for s in (-1, 1):
         x = s * (COAMING[0] / 2 + .06)
-        b.add(tube([(x, -.45, OUT), (x, -.45, OUT - .090), (x, .45, OUT - .090), (x, .45, OUT)], .0175, 10, 'paint', radius=.04, caps=False), 'rail', wear=.3)
+        bar(b, [(x, -.45, OUT), (x, -.45, OUT - .090), *[(x, y, OUT - .090) for y, _ in GRASP], (x, .45, OUT - .090), (x, .45, OUT)], .0175, 10, grasped, radius=.04, caps=False, seam=(0, 0, 1))
         for y in (-.45, .45):
             b.add(lathe([(-.004, 0), (-.004, .036), (.008, .036), (.014, .020), (.014, 0)], 10), 'girder', move(x, y, OUT) @ turn('y', 180) @ UP)
     b.add(box(COAMING[0] - .20, .045, .150, .008, base=True), 'girder', move(0, -COAMING[1] / 2 - .05, OUT - .075), wear=.3)

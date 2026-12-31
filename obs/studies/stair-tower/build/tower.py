@@ -8,7 +8,7 @@ import numpy as np
 import dress
 from armour import fillet
 from kit import A, along, box, circle, drum, frame, lathe, move, nut, plate, rect, torus, tube, turn, unit
-from shop import FINE, UP, Body, bolts, extrude, flange, gauge, loft, panel, strip, wheel
+from shop import FINE, KNOCK, UP, Body, bar, bolts, extrude, flange, gauge, loft, lying, panel, strip, wheel
 
 REACH = 1.0                                             # how far closed-in corners look for light
 XR, XL, OUT, WALL, FRONT = -13.3, -15.91, -17.695, -1.62, 2.55
@@ -114,14 +114,15 @@ def flight(b, y, half):
         z = s * RAIL_Z
         lo, hi = .055, RUN - .055
         line = lambda d, h=0.: P(d, SLOPE * d + RAIL - h, z)
-        b.add(tube([P(lo, SLOPE * lo + .09, z), line(lo), line(hi), P(hi, SLOPE * hi + .09, z)], RAIL_R, 12, 'paint', radius=.13, steps=6), 'rail', wear=.34)
+        # Hands wear its slope; its two feet, the posts and the bars between them only get knocked.
+        bar(b, [P(lo, SLOPE * lo + .09, z), *[line(lo + (hi - lo) * k / 5) for k in range(6)], P(hi, SLOPE * hi + .09, z)], RAIL_R, 12, lying, radius=.13, steps=6)
         for d in (.90, 1.74):
-            b.add(tube([P(d, SLOPE * d + .09, z), line(d, RAIL_R * .8)], .019, 8, 'paint'), 'rail', wear=.12)
-            b.add(lathe([(0, 0), (0, .034), (.010, .034), (.020, .024), (.05, .021), (.05, 0)], 10, 'paint'), 'rail', frame(P(d, SLOPE * d + .098, z), (0, 1, 0), (0, 0, 1)), wear=.2)
+            bar(b, [P(d, SLOPE * d + .09, z), line(d, RAIL_R * .8)], .019, 8, seam=(0, 0, -1))
+            b.add(lathe([(0, 0), (0, .034), (.010, .034), (.020, .024), (.05, .021), (.05, 0)], 10, 'paint'), 'rail', frame(P(d, SLOPE * d + .098, z), (0, 1, 0), (0, 0, 1)), wear=KNOCK)
         for h in (.33, .64):
-            b.add(tube([line(lo, h), line(hi, h)], .011, 8, 'paint', caps=False), 'rail', wear=.10)
+            b.add(tube([line(lo, h), line(hi, h)], .011, 8, 'paint', caps=False), 'rail', wear=.04)
         for d in (lo, hi):
-            b.add(lathe([(0, 0), (0, .046), (.012, .046), (.026, .033), (.06, .030), (.06, 0)], 12, 'paint'), 'rail', frame(P(d, SLOPE * d + (.086 if d == lo else .098), z), (0, 1, 0), (0, 0, 1)), wear=.2)
+            b.add(lathe([(0, 0), (0, .046), (.012, .046), (.026, .033), (.06, .030), (.06, 0)], 12, 'paint'), 'rail', frame(P(d, SLOPE * d + (.086 if d == lo else .098), z), (0, 1, 0), (0, 0, 1)), wear=KNOCK)
     tread = [(0, 0), (TREAD - .006, 0), (TREAD - .006, -.050), (TREAD - .012, -.050), (TREAD - .012, -.007), (.012, -.007), (.012, -.052), (0, -.052)]
     # Boots land right of the middle going up and coming down: two worn lanes that meet.
     worn = lambda t: .16 + .46 * math.exp(-((t - .5) / .27) ** 2)
@@ -285,7 +286,7 @@ def wallrail(b, line, ends=True):
     path.append(line[-1])
     pts = [wall(s, y + .93, .075) for s, y in path]
     pts = [wall(path[0][0], path[0][1] + .93, .0)] + pts + [wall(path[-1][0], path[-1][1] + .93, .0)]
-    b.add(tube(pts, .021, 10, 'paint', radius=.05, steps=3, caps=False), 'rail', wear=.30)
+    bar(b, pts, .021, 10, lambda place, way, end: min(1, max(0, (end - .06) / .12)), radius=.05, steps=3, caps=False)
     run, last = 0, None
     for (s, y), (s1, y1) in zip(path, path[1:]):
         if last is None or run > .85:
@@ -418,14 +419,14 @@ def deck(b, y, sign=1):
 def guard(b, y):
     """Top deck: the same rail closes the edge where no stair goes down."""
     x, z0, z1, h = -13.54, ZB + HALF + .035, 2.30, .98
-    b.add(tube([(x, y, z1), (x, y + h, z1), (x, y + h, z0), (XR - .03, y + h, z0), (XR - .03, y, z0)], RAIL_R, 12, 'paint', radius=.13, steps=6), 'rail', wear=.30)
+    bar(b, [(x, y, z1), *[(x, y + h, z1 + (z0 - z1) * k / 4) for k in range(5)], (XR - .03, y + h, z0), (XR - .03, y, z0)], RAIL_R, 12, lying, radius=.13, steps=6)
     for h_ in (.34, .66):
-        b.add(tube([(x, y + h_, z1), (x, y + h_, z0), (XR - .03, y + h_, z0)], .011, 8, 'paint', radius=.05, caps=False), 'rail', wear=.1)
+        b.add(tube([(x, y + h_, z1), (x, y + h_, z0), (XR - .03, y + h_, z0)], .011, 8, 'paint', radius=.05, caps=False), 'rail', wear=.04)
     for z in (z0 + .05, 1.05, 1.67):
-        b.add(tube([(x, y, z), (x, y + h, z)], .019, 8, 'paint', caps=False), 'rail', wear=.12)
+        bar(b, [(x, y, z), (x, y + h, z)], .019, 8, caps=False, seam=(0, 0, -1))
     for p in ((x, z1), (x, 1.67), (x, 1.05), (x, z0 + .05), (XR - .03, z0)):
-        b.add(lathe([(0, 0), (0, .050), (.010, .050), (.022, .034), (.05, .030), (.05, 0)], 12, 'paint'), 'rail', move(p[0], y - .001, p[1]) @ turn('z', 90), wear=.2)
-    b.add(box(.010, .11, z1 - z0 - .06, .003, base=True), 'rail', move(x - .03, y + .06, (z0 + z1) / 2), wear=.25)
+        b.add(lathe([(0, 0), (0, .050), (.010, .050), (.022, .034), (.05, .030), (.05, 0)], 12, 'paint'), 'rail', move(p[0], y - .001, p[1]) @ turn('z', 90), wear=KNOCK)
+    b.add(box(.010, .11, z1 - z0 - .06, .003, base=True), 'rail', move(x - .03, y + .06, (z0 + z1) / 2), wear=KNOCK)
 
 
 def ceiling(b, y):

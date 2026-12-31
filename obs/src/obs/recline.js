@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {getStation} from './layout.js';
 
-export const BUNK_BED={depth:-.26,top:.59,length:2.3,width:1.19,transition:2,duration:getStation('bunk').dur/1000};
-export const BUNK_TRAY={travel:.64,walkDepth:.78,standingDepth:1.25,seatDepth:.82};
+// His bed lies in the wall (bunk.js). depth: where his hips lie; edge: the front of the padded sill he sits down on.
+export const BUNK_BED={depth:-2.16,top:.59,length:2.22,width:.97,edge:-1.558,transition:2,duration:getStation('bunk').dur/1000};
+// From the aisle to where he stands with his back to the sill, and where his hips are once he sits on it.
+export const BUNK_WAY={walkDepth:.78,standingDepth:BUNK_BED.edge+.275,seatDepth:BUNK_BED.edge-.155};
 
 export function reclineProgress(time,duration,transition=2){
   const t=THREE.MathUtils.clamp(Math.min(time,duration-time)/transition,0,1);

@@ -1,5 +1,7 @@
 import {stationVisit} from './station-step.js';
 import {MiloPoseBlend} from './milo-pose-blend.js';
+import {StanceHold} from './stance-hold.js';
+import {laneOnTrip} from './lane-walk.js';
 import * as THREE from 'three';
 import {CABIN_PIXEL_RATIO,CABIN_SHADOW_SIZE,CABIN_AMBIENCE,limitCabinLights,limitShadowCasters} from './lighting.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
@@ -20,7 +22,7 @@ import {animateDelivery} from './delivery.js';
 import {animateBathroom} from './bathroom.js';
 import {animateCatPorts} from './cat-ports.js';
 import {animateGym,BIKE} from './gym.js';
-import {CAT_PORT,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE,FLOORS,getStation,ladderApproachDepth} from './layout.js';
+import {CAT_BERTH,catCutZ,CAT_PORT,CAT_SOFA,LOUNGE_SEAT,CABIN_AISLE,FLOORS,getStation,ladderApproachDepth} from './layout.js';
 import {animateAirlock,animateHatchFault,OUTER_HATCH_SERVICE_POINT} from './eva.js';
 import {createEVALeak} from './eva-leak.js';
 import {evaGearCloseUp,loadEVAGear} from './eva-gear.js';
@@ -29,7 +31,7 @@ import {loadMiloBody} from './milo-body.js';
 import {animateMedical,medicalExitTime,medicalReadings} from './medical.js';
 import {BUNK_BED,reclineProgress,reclineExitProgress} from './recline.js';
 import {animateBunk} from './bunk.js';
-import {BUNK_PHASE_SECONDS} from './bunk-visit.js';
+import {catAtBerth} from './bunk-visit.js';
 import {diningApproach} from './dining.js';
 import {loungeWorldPose} from './lounge-conversation.js';
 import {applyCabinLadder,updateCabinClimb} from './cabin-ladder.js';
@@ -383,7 +385,7 @@ export class ObservationView {
       if(!hit.object.isMesh)continue;
       let node=hit.object,visible=true,id=null;
       while(node){if(!node.visible){visible=false;break;}if(node===this.milo)id='milo';if(node===this.cat)id='cat';if(node===droid)id='droid';node=node.parent;}
-      if(visible&&id){if(id==='cat'&&hit.point.z<CAT_PORT.wallZ)continue;return{type:'character',id,point:hit.point,distance:hit.distance};}
+      if(visible&&id){if(id==='cat'&&hit.point.z<catCutZ())continue;return{type:'character',id,point:hit.point,distance:hit.distance};}
     }
     const hit=raycaster.intersectObjects(this.ship.targets)[0],id=hit?.object.userData.station;
     return id?{type:'station',id,point:hit.point,distance:hit.distance}:null;
@@ -480,6 +482,7 @@ export class ObservationView {
     animateBunk(this.ship.bunk,brain.bunkVisit?.pose);
     if(brain.plants)animatePlants(this.ship.plants,brain.plants,time);
     if(this.ship.consoleChair&&brain.consoleChair)this.ship.consoleChair.rotation.set(0,brain.consoleChair.yaw,0);
+    const passed=Math.max(0,time-(this.miloTime??time-dt));this.miloTime=time;this.miloStance?.release();
     const walkway=actorWalkway(actor);
     this.milo.position.set(positionX(actor.x),positionY(actor.y),walkway.z);
     const stairTrip=actor.onStairs;
@@ -500,7 +503,7 @@ export class ObservationView {
     if(step)this.milo.position.z=(action==='plant'?.78:CABIN_AISLE.crewZ)-step.offset;
     if(action==='gym')this.milo.position.z=brain.gymVisit?.pose.depth??BIKE.depth;
     if(brain.gymVisit)brain.gymVisit.startYaw??=this.milo.rotation.y;
-    if(brain.bunkVisit)brain.bunkVisit.startYaw??=this.milo.rotation.y;
+    if(brain.bunkVisit){brain.bunkVisit.startYaw??=this.milo.rotation.y;this.milo.userData.berth=this.ship.bunk.origin.value;}
     if(brain.consoleVisit){
       brain.consoleVisit.startYaw??=this.milo.rotation.y;
       const {x,z}=brain.consoleVisit.pose;this.milo.position.x=x;this.milo.position.z=z;
@@ -519,7 +522,9 @@ export class ObservationView {
     }
     // On a stair trip the cabin walk carries Milo up to the stairs and away
     // from them; the stair walk places the body and legs at the flights.
-    if(stairTrip&&!brain.grooming)poseHumanTrip(this.milo,stairTrip.trip,stairTrip.t,time,{waiting:actor.stairWaiting,arrival:stairTrip.arrival,cabinPose:(walkDistance,walkStride)=>animateMilo(this.milo,{...miloPose,gait:undefined,waiting:miloPose.waiting||actor.stairWaiting,walkDistance,walkStride})});
+    // (the deck he is on while his walk goes over into the stairs' own, or back: his feet are held to it below)
+    let deck=null;
+    if(stairTrip&&!brain.grooming){const {handover}=poseHumanTrip(this.milo,stairTrip.trip,stairTrip.t,time,{waiting:actor.stairWaiting,arrival:stairTrip.arrival,lane:ahead=>laneOnTrip(actor,stairTrip,ahead),cabinPose:(walkDistance,walkStride,gait,walkYaw)=>animateMilo(this.milo,{...miloPose,gait,walkYaw,waiting:miloPose.waiting||actor.stairWaiting,walkDistance,walkStride})});if(handover<1&&!actor.stairWaiting)deck=this.milo.parent.localToWorld(new THREE.Vector3(0,stairTrip.trip.frame(stairTrip.t).y,0)).y;}
     else if(!brain.grooming)animateMilo(this.milo,miloPose);
     // (the planned walk turns on the spot before it sets off: it needs to know where the figure faces)
     actor.viewYaw=this.milo.rotation.y;
@@ -545,20 +550,17 @@ export class ObservationView {
     const turn=catMotion.turnPose,passage=catMotion.passagePose,catMoving=!turn&&!catMotion.waitingForCrew&&!catMotion.waitingForDroid&&(catMotion.chase?catMotion.chase.speed>.03:passage?['enter','exit'].includes(passage.phase):catMotion.busy);
     // (she turns before she hops: until the hop has started she still looks where she looked)
     const hop=catMotion.hop?.started&&!turn?{...catMotion.hop,yaw:Math.atan2((positionX(CAT_SOFA.seatX)-positionX(CAT_SOFA.floorX))*(catMotion.hop.up?1:-1),(LOUNGE_SEAT.centerDepth-CAT_SOFA.approachZ)*(catMotion.hop.up?1:-1))}:null;
-    this.cat.position.set(positionX(catMotion.x),positionY(catMotion.y)+catMotion.elevation,catMotion.z);this.cat.visible=!catMotion.hidden;
+    this.cat.position.set(positionX(catMotion.x),positionY(catMotion.y)+catMotion.elevation,catMotion.z+catMotion.seatOut);this.cat.visible=!catMotion.hidden;
     const wakeHop=catRoutine.bunkHop;
     const wake=catRoutine.bunkWake?.visit;
-    if(wake&&['sleeping','waking','leaving'].includes(wake.phase)){
-      const floorY=positionY(FLOORS[getStation('bunk').floor].y),bedX=positionX(getStation('bunk').x+24),bedZ=BUNK_BED.depth+.26;
-      if(wake.phase==='leaving'){
-        const u=THREE.MathUtils.clamp(wake.age/BUNK_PHASE_SECONDS.leaving,0,1),s=u*u*(3-2*u);
-        this.cat.position.set(bedX,floorY+THREE.MathUtils.lerp(BUNK_BED.top,0,s)+Math.sin(Math.PI*u)*.32,THREE.MathUtils.lerp(bedZ,CAT_PORT.walkZ,s));
-      }else this.cat.position.set(bedX,floorY+BUNK_BED.top,bedZ);
-    }
+    const atBerth=wake&&catAtBerth(wake);
+    if(atBerth){const bunk=getStation('bunk');this.cat.position.set(positionX(bunk.x+CAT_BERTH.x),positionY(FLOORS[bunk.floor].y)+atBerth.y,atBerth.z);}
     const catStairs=catMotion.onStairs,catWalk=positionX(catMotion.walkDistance)-positionX(0)+catMotion.portalWalkDistance+catMotion.depthWalkDistance+(this.catWalkOffset??0);
+    // (down from the sofa she does not hop either: lucy-descent.js moves her ginger body)
+    const down=this.catDress?.led&&!turn?catMotion.descent:null;
     // Every frame poses her bones anew; a paused one keeps them, posture and all.
     if(!paused||catStairs)this.catDress?.release();
-    const catPose={time,dt:paused?0:dt,moving:catMoving,facing:catMotion.facing,yaw:catRoutine.poseYaw,headingControlled:catMotion.turns,mode:catRoutine.mode,fright:catRoutine.curtisEncounter?.fear??0,walkDistance:0,passage,hop:wakeHop??hop,turn,actionTime:catRoutine.modeTime,remaining:catRoutine.remaining,playRelease:catRoutine.playRelease};
+    const catPose={time,dt:paused?0:dt,moving:catMoving&&!down,facing:catMotion.facing,yaw:catRoutine.poseYaw,headingControlled:catMotion.turns,mode:down?'idle':catRoutine.mode,curl:Boolean(wake),descent:atBerth?.descent??down,tailUp:catMotion.tailUp,walls:catMotion.seatWalls,fright:catRoutine.curtisEncounter?.fear??0,walkDistance:0,passage,hop:down?null:(this.catDress?null:wakeHop)??hop,turn,actionTime:catRoutine.modeTime,remaining:catRoutine.remaining,playRelease:catRoutine.playRelease};
     if(catStairs){
       // Lucy on the stair tower: the stair gait places her body and paws. Her
       // Walk clip continues the cabin phase on entry and hands it back on exit.
@@ -598,8 +600,14 @@ export class ObservationView {
     for(const tool of Object.values(this.groomingTools))tool.visible=Boolean(grooming);
     // Where two motions do not hand over in the same pose, the jump is taken up over a moment.
     this.miloPoseBlend??=new MiloPoseBlend(this.milo);
-    if(actor.poseSeam){actor.poseSeam=false;this.miloPoseBlend.begin();}
-    this.miloPoseBlend.apply(paused?0:dt,{detect:!this.cabinClimb&&!stairTrip});
+    // (into the stairs from past their start, where the stair walk already carries him: it stands him a few centimetres on)
+    if(actor.poseSeam){actor.poseSeam=false;this.miloPoseBlend.begin({walking:true});}
+    // (walking, he goes on with the cabin's clock, which a quick screen draws more than once between two of its steps)
+    const walks=Boolean(stairTrip||actor.gait);
+    this.miloPoseBlend.apply(paused?0:walks?passed:dt,{detect:!this.cabinClimb&&!stairTrip});
+    this.miloStance??=new StanceHold(this.milo);
+    if(this.incident?.active)this.miloStance.reset();
+    this.miloStance.apply(paused?0:dt,{floor:deck,walking:walks,passed});
     // The mirror is useful only through Milo's eyes; other cameras and XR
     // keep the inexpensive metal surface. Offscreen reflections are culled.
     const mirrorVisible=isMiloMirrorView(this.characterCamera,this.renderer.xr.isPresenting);
@@ -641,6 +649,7 @@ export class ObservationView {
     if(this.incident?.active)this.incidentScene.render();
     this.closePictures?.update(eye?this.renderer.xr.getCamera().cameras[0]:this.camera,height*(eye?1:this.renderer.getPixelRatio()));
     this.renderScene(this.camera,this.immersive?.active?this.immersive.quality:null);
+    if(this.incident?.active)this.incidentScene.drawn();
   }
   // Every draw of the cabin, including studies that render the scene
   // themselves, verifies the group shadow proxies and refreshes the instanced

@@ -6,7 +6,9 @@ test('stationary cats can face front, diagonals, sides and directly back',()=>{
   const starts=new Set();
   for(let i=0;i<8;i++){
     const cat=new CatRoutine(new Supplies(),{random:()=>(i+.5)/8});
-    assert.equal(cat.mode,'sleep');starts.add(cat.poseYaw);
+    assert.equal(cat.mode,'sleep');
+    // (on the floor: on the sofa only the ways in which she fits there, see obs-lucy-sofa)
+    Object.assign(cat.motion,{onSofa:false,elevation:0});cat.lastRestYaw=null;cat.rest('sleep',100);starts.add(cat.poseYaw);
     const motionFacing=cat.motion.facing;
     for(const mode of ['look','groom','sleep']){
       const previous=cat.lastRestYaw;cat.rest(mode,100);

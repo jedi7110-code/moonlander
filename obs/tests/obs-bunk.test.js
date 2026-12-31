@@ -16,20 +16,19 @@ const pose=(root,action,time,duration=9)=>{
 };
 
 test('sleep and examination retain the same supported torso and legs while sleep rests the hands on the abdomen',()=>{
-  const sleeper=character(),patient=character(),visit=new BunkVisit();visit.update(30);
+  const sleeper=character(),patient=character(),visit=new BunkVisit();visit.update(60);assert.equal(visit.phase,'sleeping');
   animateMilo(sleeper,{action:'bunk',moving:false,time:0,bunkVisit:visit});pose(patient,'medical',17,medicalDuration());
   const a=sleeper.userData,b=patient.userData;
   assert.deepEqual(a.body.rotation.toArray(),b.body.rotation.toArray());
   assert.deepEqual(sleeper.rotation.toArray(),patient.rotation.toArray());
   assert.ok(Math.abs(b.body.position.y-a.body.position.y-(MED_BED.examTop-BUNK_BED.top))<1e-10);
-  for(let i=0;i<2;i++)for(const joint of ['leg','knee','boot']){
-    const aa=a.legs[i][joint].rotation,bb=b.legs[i][joint].rotation;
-    for(const axis of ['x','y','z'])assert.ok(Math.abs(aa[axis]-bb[axis])<1e-9);
-  }
+  // (asleep the legs roll a little outward and the feet sink forward)
+  for(let i=0;i<2;i++)for(const [joint,most]of [['leg',.17],['knee',1e-6],['boot',.63]])
+    assert.ok(a.legs[i][joint].quaternion.angleTo(b.legs[i][joint].quaternion)<most,`${joint} ${a.legs[i][joint].quaternion.angleTo(b.legs[i][joint].quaternion)}`);
   sleeper.updateMatrixWorld(true);
   for(const {hand,elbow,side}of a.arms){
     const palm=a.body.worldToLocal(hand.localToWorld(new Vector3(0,-.05,0)));
-    assert.ok(Math.abs(palm.x)<.13&&palm.y>1.10&&palm.y<1.27,'both palms rest over the abdomen');
+    assert.ok(Math.abs(palm.x)<.13&&palm.y>1.14&&palm.y<1.33,'both palms rest over the abdomen');
     assert.ok(palm.z>.12&&palm.z<.16,'hands sit close to the shirt, without hanging beside the body');
     const fingers=new Vector3(0,-1,0).transformDirection(hand.matrixWorld);
     const inward=new Vector3(-side,0,0).transformDirection(a.body.matrixWorld);
@@ -39,11 +38,12 @@ test('sleep and examination retain the same supported torso and legs while sleep
 });
 
 test('the sleeper faces up, fits along the bunk, and rests at blanket height',()=>{
-  const milo=character();pose(milo,'bunk',4.5);milo.position.z=BUNK_BED.depth;milo.updateMatrixWorld(true);
+  const milo=character(),visit=new BunkVisit();visit.update(60);
+  animateMilo(milo,{action:'bunk',moving:false,time:0,bunkVisit:visit});milo.position.z=BUNK_BED.depth;milo.updateMatrixWorld(true);
   const {body,head,hips}=milo.userData;
   const front=body.localToWorld(new Vector3(0,1,1)).sub(body.localToWorld(new Vector3(0,1,0)));
   assert.ok(front.y>.999);assert.ok(Math.abs(front.z)<1e-10);
-  const bounds=new Box3().setFromObject(milo);
+  const bounds=new Box3();milo.traverse(o=>{if(o.isMesh)bounds.expandByObject(o);});   // (not the puffs of smoke, which wait unseen)
   assert.ok(bounds.min.x>=-BUNK_BED.length/2);assert.ok(bounds.max.x<=BUNK_BED.length/2);
   assert.ok(bounds.min.z>=BUNK_BED.depth-BUNK_BED.width/2);assert.ok(bounds.max.z<=BUNK_BED.depth+BUNK_BED.width/2);
   const hipBounds=new Box3().setFromObject(hips);assert.ok(Math.abs(hipBounds.min.y-BUNK_BED.top)<.005);
@@ -115,15 +115,31 @@ test('click standby keeps both asleep while ship time advances, and lighting act
   step(3600);assert.equal(brain.bunkVisit.phase,'sleeping');assert.equal(cat.mode,'sleep');assert.deepEqual(brain.statusNeeds,needs);
   assert.equal(brain.environment.clock,0);assert.equal(brain.environment.fault,null);
   assert.equal(lights.activate(),true);assert.equal(brain.releaseOpeningSleep(),true);
-  assert.equal(brain.bunkVisit.phase,'waking');assert.equal(brain.bunkVisit.age,0);
-  step(1);const age=brain.bunkVisit.age;
-  assert.equal(brain.environment.clock,1,'maintenance time starts after activating the lighting');
+  // Nobody is awake the moment the lamps go on: they come up first, and both sleep on for a while.
+  while(!lights.done){step(1/60);assert.equal(brain.bunkVisit.phase,'sleeping','still asleep while the lamps come up');}
+  const lit=brain.openingWake.age;assert.ok(OPENING_SLEEP_SECONDS-lit>1.2,`and for a second or more after that: ${OPENING_SLEEP_SECONDS-lit}`);
+  step(OPENING_SLEEP_SECONDS-lit);assert.equal(brain.bunkVisit.phase,'waking');assert.ok(brain.bunkVisit.age<1e-6);
+  const environment=brain.environment.clock;step(1);const age=brain.bunkVisit.age;
+  assert.ok(Math.abs(brain.environment.clock-OPENING_SLEEP_SECONDS-1)<.02&&environment>0,'maintenance time starts after activating the lighting');
   assert.equal(lights.activate(),false);assert.equal(brain.releaseOpeningSleep(),false);assert.equal(brain.bunkVisit.age,age);
   // Keep this wake-up test focused on returning both sleepers to the aisle.
   brain.environment.nextFault=Infinity;
   for(let i=0;i<1800&&brain.bunkVisit;i++)step(1/60);
   assert.equal(brain.openingWake,null);assert.equal(brain.bunkVisit,null);assert.equal(cat.bunkWake,null);
   assert.equal(cat.mode,'walk');assert.equal(lights.done,true);lights.dispose();
+});
+
+test('an order given while the lamps come up wakes nobody before his time',()=>{
+  for(const after of [.2,1,2.5]){
+    const actor=new CrewMotion(),care=new Supplies(),cat=new CatRoutine(care,{random:()=>.5,turns:true});
+    const brain=new CabinBrain({obsUI:{hideWant(){}}},actor,{care,random:()=>.5});brain.catRoutine=cat;
+    brain.beginWakeUp({waitForActivation:true});brain.releaseOpeningSleep();
+    const step=dt=>{cat.update(dt,actor);brain.update(dt);};let t=0;for(;t<after;t+=1/60)step(1/60);
+    brain._go(getStation('hydro'));brain._endPerform();
+    for(;t<OPENING_SLEEP_SECONDS-.05;t+=1/60){step(1/60);assert.equal(brain.bunkVisit.phase,'sleeping',`asleep at ${t.toFixed(2)} s, ordered at ${after}`);assert.equal(cat.remaining,100);}
+    for(let i=0;i<1800&&brain.bunkVisit;i++)step(1/60);
+    assert.equal(brain.actStation,'hydro','and the order is carried out');assert.equal(actor.busy,true);
+  }
 });
 
 test('orders received during opening standby wait until the sleepers are released',()=>{
@@ -147,15 +163,17 @@ test('Lucy leaves after landing, before Milo finishes rising, without a heading 
     const held=cat.bunkWake;cat.update(0,actor);assert.equal(cat.bunkWake,held,'pause must not release the cat');
     cat.update(1/60,actor);
     if(held&&!cat.bunkWake){
-      released=true;assert.equal(visit.phase,'rising');assert(visit.age>=.45&&visit.age<.48);
+      released=true;assert.equal(visit.phase,'uncovering');assert(visit.age>=.5&&visit.age<.53);
       assert.equal(cat.mode,'walk');assert(cat.motion.busy);assert.equal(cat.bunkHop,null);
     }
-    if(visit.phase==='rising'&&cat.motion.x>startX+1)walkedAhead=true;
+    // (first out into the aisle, in front of the berth, then along it)
+    if(visit.phase==='rising'&&cat.motion.z>.5)walkedAhead=true;
     const yaw=cat.poseYaw;assert(Math.abs(Math.atan2(Math.sin(yaw-lastYaw),Math.cos(yaw-lastYaw)))<.08,'turn continuously from the landing direction');lastYaw=yaw;
     brain.update(1/60);
   }
   assert(released&&walkedAhead,'Lucy must already be walking while Milo is rising');
   const destination=cat.motion.destination,version=cat.motion.commandVersion;
   cat.finishBunkWake();assert.equal(cat.motion.destination,destination);assert.equal(cat.motion.commandVersion,version);
-  assert(cat.motion.x>startX+100);
+  // (out from the bed to her lane first, and by the time he is up a good way along it)
+  assert(cat.motion.z>2.1&&cat.motion.x>startX+60,`${cat.motion.x-startX}`);
 });

@@ -34,8 +34,8 @@ function createMouseRoute(points){
     stopX:direction=>sample(length,direction).x*direction-.65};
 }
 export const MOUSE_ROUTES=POINTS.map(createMouseRoute);
-// Emerge around the head of the bed, pass Lucy along the front aisle, then
+// Out from under the drawers of the bed (BERTH.toe in bunk.js), past Lucy along the front aisle, then
 // turn through the sofa's left gap and disappear behind its solid plinth.
 export const OPENING_MOUSE_ROUTE=createMouseRoute([
-  [-4.8,-1.1],[-5.65,-1.1],[-5.65,1.7],[4.95,1.7],[4.95,-.78],[5.8,-.78],
+  [-4.8,-2.25],[-5.30,-2.25],[-5.30,1.7],[4.95,1.7],[4.95,-.78],[5.8,-.78],
 ]);

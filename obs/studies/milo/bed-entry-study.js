@@ -30,7 +30,7 @@ async function init(){
     const milo=createMilo(m,head),bunk=createBunk(m),medical=createMedicalBay(m,0);medical.root.position.x=-MED_BED.x;
     // Isolate the real couch so cabinets and scanner arms do not hide the footwork.
     medical.root.children.forEach(child=>child.visible=child===medical.bed);
-    scene.add(milo,bunk.root,medical.root);
+    scene.add(milo,bunk.root,bunk.fixed,medical.root);milo.userData.berth=bunk.origin.value;
     const toon=createMiloToon(milo),camera=new THREE.PerspectiveCamera(35,1,.02,250);
     return {scene,milo,bunk,medical,toon,camera,sequential:i===1};
   });
@@ -40,7 +40,7 @@ async function init(){
   const duration=()=>sampleBedEntry(kind,0,true).duration;
   function updateURL(){const url=new URL(location.href);url.searchParams.set('kind',kind);url.searchParams.set('time',time.toFixed(2));url.searchParams.set('view',view);history.replaceState(null,'',url);}
   function cameraPreset(){
-    const camera=entries[0].camera,target=new THREE.Vector3(0,.92,kind==='bunk'?.36:0);
+    const camera=entries[0].camera,target=new THREE.Vector3(0,.92,kind==='bunk'?-1.6:0);
     const offset={oblique:[3.0,2.0,4.6],front:[0,1.0,5.7],feet:[5.1,1.45,1.5],top:[.35,5.5,1.5]}[view];
     controls.target.copy(target);camera.position.copy(target).add(new THREE.Vector3(...offset));camera.lookAt(target);controls.update();dirty=true;
     document.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',button.dataset.view===view));
@@ -49,7 +49,7 @@ async function init(){
     time=Math.min(time,duration());
     for(const entry of entries){
       const sample=sampleBedEntry(kind,time,entry.sequential);applyBedEntry(entry.milo,sample);
-      entry.bunk.root.visible=kind==='bunk';entry.medical.root.visible=kind==='medical';
+      entry.bunk.root.visible=entry.bunk.fixed.visible=kind==='bunk';entry.medical.root.visible=kind==='medical';
       if(kind==='bunk')animateBunk(entry.bunk,sample.pose);else animateMedical(entry.medical,sample.sourceTime,true,null,{patient:entry.milo,duration:sample.actionDuration,sequential:entry.sequential});
       entry.milo.userData.bandage.visible=false;updateMiloWatch(entry.milo,8);entry.milo.updateMatrixWorld(true);entry.milo.userData.bodySkin.skeleton.update();
       $(entry.sequential?'after-stage':'before-stage').textContent=sample.stage;

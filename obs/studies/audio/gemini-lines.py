@@ -1,4 +1,4 @@
-"""Milo's English lines and Curtis's two as made in Google AI Studio (studies/audio/gemini/), fitted for the cabin.
+"""Milo's English lines and Curtis's as made in Google AI Studio (studies/audio/gemini/), fitted for the cabin.
 
   python3 studies/audio/gemini-lines.py <out> [line ...]     fit the lines, to be listened to
   python3 studies/audio/gemini-lines.py <out> --cabin        ... and put all of them into the cabin
@@ -22,14 +22,36 @@ from tension import pitch
 OBS = HERE.parents[1]
 RATE = 24000
 CRIES = 21.45  # s of recorded cries at the head of the reel (incident-audio.js)
-ROOM = {'hurt': 2.31, 'curtis': 1.39, 'wait': 2.90, 'stop': 1.40, 'dead': .99, 'hatch': 1.94, 'sealed': 2.72, 'sorry': 1.81}  # s: incident-lines.js
+ROOM = {'hurt': 2.31, 'curtis': 1.39, 'wait': 2.90, 'stop': 1.40, 'sorry': 1.81,  # s: incident-lines.js
+        'itsme': 3.00, 'back': 1.95, 'dont1': 1.50, 'dont2': 1.60, 'run': 3.00,  # (called out in the fight: incident-battle.js)
+        'name': .75, 'why': 2.10, 'moon': 4.10, 'infected': 1.70, 'leave': 1.60, 'out': 3.10, 'fit': 4.05}
 
 # Lines Kokoro never spoke: as loud as this one of his. Their marks are all read by hand (READ).
-LIKE = {'wait': 'stop'}
-# Said over Curtis's cry: the soft words of it brought up toward the loud ones, by up to so many dB.
-EVEN = {'wait': 14}
+LIKE = {'wait': 'stop', 'itsme': 'stop', 'back': 'stop', 'dont1': 'stop', 'dont2': 'stop', 'run': 'stop', 'name': 'dead', 'why': 'dead', 'moon': 'dead', 'infected': 'dead', 'leave': 'dead', 'out': 'dead', 'fit': 'dead'}
+# Where a line lies in its recording, if that holds more than the line [file, from, to] (s): the pauses between what
+# he says over Curtis are the film's (incident-lines.js), and the breath before a shout goes.
+PART = {'dont2': ('dont2', .30, None), 'name': ('after', 0, 1.30), 'why': ('after', 2.60, 5.60), 'moon': ('after', 7.40, 12.60), 'infected': ('after', 14.80, None),
+        'leave': ('leave', 0, 2.20), 'out': ('leave', 2.70, None)}
+# Said over Curtis's cry, or hardly aloud: the soft words of it brought up toward the loud ones, by up to so many dB.
+EVEN = {'wait': 14, 'name': 7, 'why': 7, 'moon': 9, 'infected': 7, 'leave': 7, 'out': 7, 'fit': 7}
+# Half of it is breath, and the tone alone says too little of how loud it is: brought up to the lines that follow it.
+LOUDER = {'name': 1.15, 'why': 1.20, 'moon': 1.32, 'infected': 1.13, 'leave': 1.20, 'out': 1.12, 'fit': 1.26}
 # Curtis (gemini/curtis/): how loud the tone of his voice becomes, and the longest a line may be (s).
-CURTIS, HIS_LOUD = {'arm': 2.70, 'swelling': 5.00}, .20
+CURTIS, HIS_LOUD = {'arm': 2.70, 'swelling': 5.00, 'inhere': 3.40, 'cantstop': 2.40, 'killme': 7.20, 'helpme1': 4.90, 'helpme2': 5.60}, .20
+# What he gets out as the creature (incident-waking.js, incident-battle.js): parts of the recordings [file, from, to], a number: s of
+# silence. He breathes heavily between the words; one breath is kept where it leads into a word, the long waits go. `killme` is two
+# recordings, one said after the other (the user, 2026-12-31).
+PIECES = {
+    'inhere': [('inhere', 0, 1.02), .06, ('inhere', 1.40, 2.26), .16, ('inhere', 2.90, 3.24), .02, ('inhere', 3.40, 4.33)],
+    'cantstop': [('cantstop', .06, .74), .42, ('cantstop', 1.66, 2.80)],
+    'killme': [('killme-1', .05, .74), .10, ('killme-1', 1.42, 2.08), .06, ('killme-1', 3.42, 4.62), .10, ('killme-1', 6.04, 7.02), .16, ('killme-1', 7.46, 8.12),
+               .22, ('killme-2', 0, .60), .16, ('killme-2', 1.72, 2.56), .34, ('killme-2', 3.50, 4.36)],
+    'helpme1': [('helpme-1', .48, 1.52), .05, ('helpme-1', 2.04, 2.84), .06, ('helpme-1', 2.92, 3.18), .04, ('helpme-1', 3.28, 4.89)],
+    'helpme2': [('helpme-2', .22, 1.03), .05, ('helpme-2', 1.66, 3.01), .05, ('helpme-2', 3.38, 5.76)]}
+# How far the creature speaks with him in it (beastly(); the user, 2026-12-31: "make the lines sound like the monster as well").
+BEAST = {'inhere': .7, 'cantstop': (.55, 1), 'killme': .7, 'helpme1': (.6, .8), 'helpme2': (.6, .8)}
+# Where the word breaks and the creature screams on with him [file, s], and for how long (the user: "mix the end with the monster").
+BREAKS = {'helpme1': (4.12, 1.75), 'helpme2': (4.25, 1.90)}
 # Read off the recordings themselves (loudness, tone and hiss every 30 ms): in a word or two there is too little to lay over.
 # They hold for the files as they are; a new take of a line needs its marks read again, or taken out here.
 READ = {
@@ -38,12 +60,28 @@ READ = {
     'stop': '0.02c 0.27a 0.53m 0.72.',
     'wait': '0.02o 0.10. 0.18o 0.26. 0.38u 0.44o 0.60. 0.71u 0.76o 0.86. 1.08x 1.13. 1.24u 1.28a 1.32c 1.37x 1.42e 1.56x 1.64. 1.76x 1.83. '
             '1.91u 1.96e 2.01i 2.05c 2.12. 2.33u 2.38e 2.42c 2.47. 2.55u 2.60e 2.65i 2.69c 2.76.',
-    'dead': '0.01c 0.05x 0.24c 0.28i 0.40c 0.54.',
-    'hatch': '0.22c 0.29i 0.39u 0.47o 0.59c 0.69f 0.80i 0.90c 1.00x 1.07u 1.14c 1.19x 1.26a 1.49c 1.74.',
-    'sealed': '0.03c 0.14x 0.18i 0.28m 0.38i 0.54c 0.66i 0.78c 1.00. 1.92o 2.12c 2.30i 2.43c 2.53.',
+    'itsme': '0.04c 0.08x 0.29c 0.33i 0.38c 0.55. 1.32i 1.37c 1.45m 1.55i 1.70. 2.17i 2.33c 2.40m 2.50a 2.60i 2.67c 2.73o 2.87.',
+    'back': '0.04c 0.22e 0.30i 0.34m 0.37a 0.57c 0.70. 1.27c 1.30e 1.38c 1.42m 1.50a 1.75c 1.84.',
+    'dont1': '0.04c 0.08o 0.16c 0.24m 0.33e 0.40i 0.45c 0.52m 0.59i 0.70c 0.82u 0.99c 1.03i 1.15c 1.36.',
+    'dont2': '0.04c 0.08o 0.20n 0.30m 0.43e 0.51i 0.56c 0.62m 0.70i 0.81c 0.92u 1.11c 1.15i 1.28c 1.49.',
+    'run': '0.04c 0.08u 0.16c 0.26i 0.42. 1.25c 1.29o 1.38c 1.50a 1.57m 1.61e 1.65c 1.67i 1.73c 1.82o 1.95c 2.04x 2.14. 2.44u 2.50a 2.66n 2.80.',
+    'name': '0.04c 0.09x 0.29c 0.34i 0.43c 0.60.',
+    'why': '0.05x 0.45a 0.61u 0.74c 0.78i 0.85c 0.90i 0.95c 1.08a 1.18m 1.31c 1.34u 1.42c 1.50i 1.68c 1.88.',
+    'moon': '0.03c 0.06e 0.15c 0.36i 0.50c 0.64. 1.31a 1.40c 1.46x 1.50m 1.60u 1.76c 1.85. '
+            '2.57x 2.66f 2.79u 3.10n 3.19c 3.36i 3.41c 3.59e 3.66i 3.74f 3.78i 3.88m 3.97.',
+    'infected': '0.03i 0.15u 0.21x 0.26c 0.38i 0.42n 0.46f 0.58e 0.68c 0.81i 0.87c 0.92o 1.08c 1.15x 1.23c 1.32o 1.53n 1.62.',
+    'leave': '0.05a 0.13i 0.21c 0.28a 0.42n 0.51c 0.56x 0.65i 0.86f 0.94i 1.01m 1.09i 1.28x 1.42.',
+    'out': '0.08a 0.18i 0.24a 0.38f 0.45c 0.48u 0.53m 0.62u 0.71c 0.74i 0.79m 0.88a 0.99u 1.07. 2.12c 2.20u 2.29c 2.34x 2.41a 2.62c 2.79.',
+    'fit': '0.02m 0.06x 0.19c 0.34. 0.97i 1.14u 1.27o 1.42n 1.48f 1.69i 1.79c 2.00. 3.15n 3.21a 3.31c 3.36x 3.41a 3.47i 3.52c 3.63i 3.74c 3.88.',
     'arm': '0.05a 0.40. 0.44m 0.48a 0.57i 0.65a 1.00x 1.14m 1.24. 1.70i 1.77c 1.82x 2.10c 2.39.',
     'swelling': '0.04x 0.14. 0.62i 0.66c 0.79u 0.84e 1.02i 1.10n 1.16. 1.36x 1.50. 1.74m 1.78a 1.90i 1.97m 2.04o 2.16c 2.28i 2.36c 2.42. 2.54x 2.64. '
                 '2.68i 2.76c 3.04m 3.10a 3.28n 3.36i 3.50. 3.64x 3.80. 3.86i 3.92c 4.08m 4.14x 4.28n 4.36i 4.52. 4.76x 4.92.',
+    'inhere': '0.02a 0.12e 0.19m 0.27x 0.37. 1.14c 1.56e 1.74n 1.87. 2.54e 2.63n 2.71e 2.85c 2.91e 3.04a 3.31.',
+    'cantstop': '0.04a 0.18c 0.31a 0.58n 0.64. 1.14c 1.68a 1.79m 1.87e 2.02c 2.16.',
+    'killme': '0.04m 0.08a 0.25n 0.32o 0.56. 0.84n 1.28. 1.55e 1.64a 1.88c 2.13. 2.79c 2.83e 2.98n 3.20. 3.58m 3.65e 3.95. '
+              '4.35a 4.92. 5.15c 5.18e 5.42n 5.80. 6.34m 6.50e 6.80x 7.02.',
+    'helpme1': '0.26m 0.33a 0.62n 0.68o 0.96. 1.07n 1.30. 1.46x 1.50e 1.62n 1.70m 1.80. 2.28m 2.55e 2.78a 3.10a 3.60a 4.10x 4.66.',
+    'helpme2': '0.04m 0.10a 0.30n 0.38o 0.72. 1.31x 1.35e 1.52n 1.62m 1.76m 1.90e 2.14. 2.34m 2.42x 2.74e 3.08a 3.60a 4.20x 4.80.',
     'sorry': '0.02x 0.14. 0.72a 0.80m 0.90c 1.04o 1.16x 1.24i 1.41.',
 }
 
@@ -211,6 +249,93 @@ def fitted(a, loud, most, even=0):
     return np.tanh(a * 1.6) / 1.6
 
 
+def joined(pieces):
+    """Parts of recordings one after the other, and where in it a moment of a recording has come to lie."""
+    out, places, at, k = [], [], 0, int(.012 * RATE)
+    for piece in pieces:
+        if isinstance(piece, tuple):
+            file, first, last = piece
+            a = heard(HERE / f'gemini/curtis/{file}.wav')[int(first * RATE):int(last * RATE)].copy()
+            a[:k] *= np.linspace(0, 1, k)
+            a[-2 * k:] *= np.linspace(1, 0, 2 * k)
+            places.append((file, first, last, at / RATE))
+        else:
+            a = np.zeros(int(piece * RATE))
+        out.append(a)
+        at += len(a)
+    return np.concatenate(out), lambda file, t: next(at + t - first for f, first, last, at in places if f == file and first <= t <= last)
+
+
+def lower(a, ratio):
+    """The same at the same pace from a larger throat: played slower, and then closed up again, piece by piece, each where it goes
+    on smoothly from the last."""
+    slow = np.interp(np.arange(0, len(a) - 1, ratio), np.arange(len(a)), a)
+    size, hop, reach = int(.044 * RATE), int(.022 * RATE), int(.011 * RATE)
+    slow, w = np.pad(slow, (reach, 2 * size + reach)), np.hanning(size + 1)[:-1]
+    out, at = np.zeros(len(a) + 2 * size), 0
+    for i in range(0, len(a), hop):
+        want = int(i / ratio) + reach
+        if i:
+            goes_on = slow[at + hop:at + hop + size]
+            near = slow[want - reach:want + reach + size]
+            want += int(np.argmax(np.correlate(near, goes_on, 'valid'))) - reach
+        at = min(want, len(slow) - 2 * size)
+        out[i:i + size] += slow[at:at + size] * w
+    return out[:len(a)]
+
+
+def band(a, low=None, high=None):
+    f, x = np.fft.rfftfreq(2 * len(a), 1 / RATE), np.fft.rfft(a, 2 * len(a))
+    if low:
+        x = x / (1 + (low / np.maximum(f, 1e-3)) ** 6) ** .5
+    if high:
+        x = x / (1 + (f / high) ** 6) ** .5
+    return np.fft.irfft(x)[:len(a)]
+
+
+def beastly(a, how):
+    """The creature speaks with him: how much of it, 0 to 1, or [from, to] in the course of the line. His own voice stays what is
+    understood (played deeper itself, or under more than this, the words are lost); below it the same from a chest twice his size, and
+    from one deeper still, cords that flutter some thirty times a second, and air that rasps past them."""
+    n = len(a)
+    how, t = np.interp(np.linspace(0, 1, n), [0, 1], np.broadcast_to(how, 2)), np.arange(n) / RATE
+    k = int(.03 * RATE)
+    level = np.sqrt(np.convolve(a ** 2, np.hanning(k) / np.hanning(k).sum(), 'same'))
+    turns = np.cumsum(31 + 6 * np.sin(2 * np.pi * 1.3 * t) + 4 * np.sin(2 * np.pi * 3.1 * t + 1)) / RATE
+    flutter = .5 - .5 * np.cos(2 * np.pi * turns)
+    air = band(np.random.default_rng(31).standard_normal(n), 80, 600)
+    rasp = air / np.sqrt(np.mean(air ** 2)) * level * flutter
+    deep = (1.43 * band(lower(a, .55), None, 900) + 1.17 * band(lower(a, .42), None, 600)) * (1 - (.4 + .3 * how) * flutter)
+    out = a + how * (deep + .6 * rasp)
+    out *= np.sqrt(np.mean(a ** 2) / np.mean(out ** 2))
+    return np.tanh(out * 1.7) / 1.7
+
+
+def possessed(a, breaks, lasts):
+    """From `breaks` on (s) something else screams with him, and goes on when he has no breath left: his own voice, ever deeper, and
+    under it the cries of the creature (the head of the reel), slowed down as in its roar (incident-effects.py)."""
+    n = int((breaks + lasts) * RATE)
+    a = np.pad(a, (0, max(0, n - len(a))))
+    t = np.arange(len(a)) / RATE - breaks
+    cries = heard(OBS / 'public/assets/obs/audio/incident-voices.mp3')
+    def cry(start, seconds, speed):
+        x = cries[int(start * RATE):int((start + seconds) * RATE)]
+        x = np.interp(np.arange(0, len(x) - 1, speed), np.arange(len(x)), x)
+        return x / np.sqrt(np.mean(x ** 2))
+    beast = np.zeros(len(a))
+    for start, seconds, speed, after, loud in ((7.87, 1.06, .56, -.26, 1), (4.95, 1.05, .60, -.05, .7), (7.87, .85, .43, -.20, .55)):
+        x, at = cry(start, seconds, speed) * loud, int((breaks + after) * RATE)
+        x = x[:len(a) - at]
+        x[-int(.12 * RATE):] *= np.linspace(1, 0, int(.12 * RATE))
+        beast[at:at + len(x)] += x
+    beast *= (1 - .35 * (.5 + .5 * np.sin(2 * np.pi * 27 * t)) * np.exp(-np.maximum(t, 0) / 1.2)) * np.interp(t, [-.26, .12, lasts - .75, lasts], [0, 1, .9, 0])
+    beast *= HIS_LOUD * 1.05 / np.sqrt(np.mean(beast[(t > .1) & (t < lasts - .7)] ** 2))
+    his = a * np.interp(t, [0, .45], [1, .72])
+    deeper = (.75 * lower(a, .70) + .55 * lower(a, .50)) * np.interp(t, [-.55, 0, .3], [0, .8, 1])
+    louder = np.interp(t, [-.45, .25], [1, 1.25])           # (what he said was hardly a voice; this is heard on every deck)
+    return np.tanh((his + deeper + beast) * louder * 1.1) / 1.1
+
+
 def cabin(out, table):
     """The cries stay frame by frame what they were; the lines come behind them, a moment apart."""
     def ffmpeg(*arguments):
@@ -233,7 +358,7 @@ def cabin(out, table):
     # (where the lines came to lie: by the place they fit best)
     probe = reel[:2 * RATE]
     start = max(range(int((CRIES - .1) * RATE), int((CRIES + .3) * RATE)), key=lambda i: float(np.dot(whole[i:i + len(probe)], probe))) / RATE
-    rows = lambda lines: ''.join(f"  {line}:{{at:{start + begins[line]:.3f},seconds:{table[line]['seconds']:.3f},mouth:'{table[line]['mouth']}'}},\n" for line in lines)
+    rows = lambda lines: ''.join(f"  {line}:{{at:{start + begins[line]:.3f},seconds:{table[line]['seconds']:.3f},mouth:'{table[line]['mouth']}'{table[line].get('breaks','')}}},\n" for line in lines)
     (OBS / 'src/obs/milo-voice.js').write_text("// Written by studies/audio/gemini-lines.py. Where the lines lie in incident-voices.mp3, and what the mouth does\n"
         '// from when on: a i u e o x n vowels, m shut, f nearly shut, c the teeth close together, . silent.\n'
         'export const MILO_VOICE={\n' + rows(ROOM) + '};\nexport const CURTIS_VOICE={\n' + rows(CURTIS) + '};\n')
@@ -247,7 +372,7 @@ def main(out, *only):
     marks, old = json.loads((HERE / 'milo-lines/reference-en.json').read_text()), heard(HERE / 'milo-lines/reference-en.mp3')
     table = {}
     for line, ref in marks.items():
-        if line not in ROOM:                                # (his call for Lucy is no longer in the film)
+        if line not in ROOM:                                # (his call for Lucy and his bare "Curtis." are no longer in the film)
             continue
         files = sorted(p for p in (HERE / 'gemini').glob(line + '*') if p.suffix in ('.wav', '.mp3', '.m4a'))
         for path in files if not only or line in only else []:
@@ -261,15 +386,24 @@ def main(out, *only):
         if only and line not in only:
             continue
         ref = marks[like]
-        said = fitted(heard(HERE / f'gemini/{line}.wav'), tone(old[int(ref['at'] * RATE):int((ref['at'] + ref['seconds']) * RATE)]), ROOM[line], EVEN.get(line, 0))
-        table[line] = dict(line=line, seconds=round(len(said) / RATE, 3), mouth=READ[line])
+        file, first, last = PART.get(line, (line, 0, None))
+        take = heard(HERE / f'gemini/{file}.wav')[int(first * RATE):last and int(last * RATE)]
+        said = fitted(take, tone(old[int(ref['at'] * RATE):int((ref['at'] + ref['seconds']) * RATE)]) * LOUDER.get(line, 1), ROOM[line], EVEN.get(line, 0))
+        table[line] = dict(line=line, seconds=round(len(said) / RATE, 3), mouth=READ.get(line, ''))
         (out / f'{line}.f32').write_bytes(said.astype('<f4').tobytes())
         print(line, f'{len(said) / RATE:.2f} s of {ROOM[line]:.2f}', '| peak %.2f |' % np.abs(said).max())
     for line, most in CURTIS.items():
         if only and line not in only:
             continue
-        said = fitted(heard(HERE / f'gemini/curtis/{line}.wav'), HIS_LOUD, most)
-        table[line] = dict(line=line, seconds=round(len(said) / RATE, 3), mouth=READ.get(line, ''))
+        take, place = joined(PIECES.get(line, [(line, 0, 60)]))
+        said, breaks = fitted(take, HIS_LOUD, most), {}
+        if line in BEAST:
+            said = beastly(said, BEAST[line])
+        if line in BREAKS:                                  # (fitted() takes off what is silent before him, but .04 s)
+            file, (at, lasts) = PIECES[line][0][0], BREAKS[line]
+            at = place(file, at) - max(0, phrases(take)[0][0] - .04)
+            said, breaks = possessed(said, at, lasts), dict(breaks=f',breaks:{at - .12:.2f}')
+        table[line] = dict(line=line, seconds=round(len(said) / RATE, 3), mouth=READ.get(line, ''), **breaks)
         (out / f'{line}.f32').write_bytes(said.astype('<f4').tobytes())
         print('Curtis', line, f'{len(said) / RATE:.2f} s of {most:.2f}', '| peak %.2f |' % np.abs(said).max(), table[line]['mouth'])
     (out / 'lines.json').write_text(json.dumps(table, indent=1))

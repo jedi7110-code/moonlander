@@ -5,15 +5,32 @@ import {DECK,FLOORS,EVA_PASSAGE,CABIN_AISLE,CABIN_FLOOR_Y} from './layout.js';
 import {EVA_BAY} from './eva.js';
 import {feedingFrame,BITES,FEED_END} from './incident-feeding.js';
 import {miloWalkState,planMiloWalk} from './milo-gait.js';
+import {MOURNING,OVER_HIM} from './incident-lines.js';
+import {SET_DOWN} from './incident-mourning.js';
 
-export const DISPOSAL_END=29;
+export const DISPOSAL_END=32.4;
 export {FEED_END};
 const innerTimes=[8.85,12.04],chamberTimes=[13,18.85];
+// Lowered onto the trolley [from, to]: the last two centimetres each falls by itself, and its lamp comes on when it is locked.
+// The first is on it when the picture comes up.
+export const LOADED=[null,[2.6,4.24],[4.95,6.42]],LOCKED=[0,4.72,7.35];
 const disposalCues=[
-  [3.55,'cutter'],[5.07,'cutter'],[6.55,'pickup'],[7.19,'pickup'],[7.85,'pickup'],
+  [SET_DOWN-MOURNING,'pickup',{volume:.5,pitch:.8}],
+  ...LOADED.slice(1).map(([,to])=>[to,'load']),...LOCKED.slice(1).map(at=>[at-.135,'lock']), // (the clamps go home as the lamp comes on)
   ...[...innerTimes,...chamberTimes].map(at=>[at,'hatch']),
-  [19.86,'vent'],[21.83,'hatch'],[23.06,'impact']
+  [19.86,'vent'] // (the last that is heard out there: with the air gone, the outer door and the capsules make no sound)
+].sort(([a],[b])=>a-b);
+// The film shot by shot, each from its moment on, straight cuts between: over Curtis first, then from the dark.
+// (where the camera stands: incident-disposal.js)
+const over=(id,seconds)=>OVER_HIM[id]+seconds-MOURNING;
+export const SHOTS=[
+  [-Infinity,'over'],[over('moon',2.2),'claw'],[over('infected',-.7),'face'],[over('leave',2.5),'below'],[over('fit',-.5),'above'],
+  [2.93,'stack'],[5.15,'lowered'],[7,'lamps'],
+  [8.84,'reveal'],[10.9,'beside'],[13.15,'behind'],[15.6,'chamber'],
+  [19.7,'vented'],[21.83,'open'],[23.95,'outside'],[25.7,'window'],[28.5,'adrift']
 ];
+const PARTS={over:'farewell',claw:'farewell',face:'farewell',below:'farewell',above:'farewell',stack:'load',lowered:'load',lamps:'load',
+  reveal:'push',beside:'push',behind:'push',chamber:'push',vented:'release',open:'release',outside:'release',window:'release',adrift:'release'};
 const feeding=[[.37,'snarl'],[2.53,'impact'],...BITES.map(at=>[at,'bite']),[10.38,'growl']];
 
 // The original combat snapshot stays frozen at impact. The wanderer owns
@@ -92,17 +109,19 @@ export function transportFrame(t){
 
 export function disposalFrame(t){
   const slide=(from,to,duration=.83)=>ease(from,from+duration,t)-ease(to,to+duration,t);
-  const shot=t<2.94?'farewell':t<6.35?'divide':t<8.84?'seal':t<19.7?'carry':t<25.12?'release':'space';
+  const [cut,shot]=SHOTS.findLast(([from])=>t>=from);
   const fade=(a,b)=>ease(a,b,t);
-  return {shot,inner:slide(...innerTimes),transfer:slide(...chamberTimes),
+  // How far above its place each capsule still is (m).
+  const above=LOADED.map(times=>times?.40*(1-fade(times[0],times[1]-.16))+.020*(1-Math.max(0,Math.min(1,(t-times[1]+.065)/.065))**2):0);
+  return {shot,part:PARTS[shot],since:t-cut,above,inner:slide(...innerTimes),transfer:slide(...chamberTimes),
     plug:fade(21.83,22.92),launch:Math.max(0,t-23.06),
-    black:fade(2.46,2.91)-fade(2.95,3.34)+fade(8.28,8.78)-fade(8.85,9.3)+fade(27.56,28.86)};
+    black:fade(2.46,2.91)-fade(2.95,3.7)+fade(30.7,32.1)};
 }
 
 export class IncidentEnding {
   constructor(fight){
-    this.age=0;
     this.patrol=fight.life===0?new CurtisPatrol(fight):null;
+    this.age=this.patrol?0:-MOURNING; // (first he speaks: incident-mourning.js)
   }
   step(dt,sound){
     const last=this.age;
@@ -113,7 +132,7 @@ export class IncidentEnding {
       sound.syncPursuit(p,previous,route);
       return;
     }
-    for(const [at,id] of disposalCues)if(last<at&&this.age>=at)sound.play(id);
+    for(const [at,id,how] of disposalCues)if(last<at&&this.age>=at)sound.play(id,how);
   }
   get done(){return !this.patrol&&this.age>=DISPOSAL_END;}
 }

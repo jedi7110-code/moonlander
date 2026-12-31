@@ -145,8 +145,14 @@ export function createCabinToon(roots){
     // A zero-width shell must not add draw calls or darken open geometry.
     for(const {mesh,shell} of outlines){shell.visible=mode==='cartoon'&&shell.material.uniforms.width.value>1e-6&&mesh.visible;shell.geometry=mesh.geometry;}
   }
+  // Something of the ship that is there for a time only, in a paint that has a line round it: add() gives back what takes it out again.
+  function add(mesh){
+    const shell=new Mesh(mesh.geometry,meshInk(mesh,mesh.material)),one={mesh,shell};shell.name='Cabin toon outline';shell.matrixAutoUpdate=false;shell.matrix=mesh.matrix;shell.renderOrder=mesh.renderOrder+1;shell.raycast=()=>{};shell.frustumCulled=mesh.frustumCulled;
+    mesh.parent.add(shell);outlines.push(one);update();
+    return ()=>{shell.removeFromParent();const at=outlines.indexOf(one);if(at>=0)outlines.splice(at,1);};
+  }
   setStyle('current');
-  return {setStyle,update,get width(){return mode==='cartoon'?ink.uniforms.width.value:0;},dispose(){
+  return {setStyle,update,add,get width(){return mode==='cartoon'?ink.uniforms.width.value:0;},dispose(){
     for(const {mesh,source} of originals)mesh.material=source;
     outlines.forEach(({shell})=>shell.removeFromParent());materials.forEach(material=>material.dispose());ink.dispose();fixedInks.forEach(material=>material.dispose());clippedInks.forEach(({material})=>material.dispose());
   }};

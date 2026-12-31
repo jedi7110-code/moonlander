@@ -141,14 +141,28 @@ test('planned crew: held up, it stops in step and goes on when released; sent ba
   for(let i=0;i<180;i++)reach.update(dt);
   assert.ok(reach.reach*.022>=reach.gait.stopDistance&&reach.reach*.022>.5&&reach.reach*.022<.65,'walking: as far as a walk in full stride needs to stop');
 });
-test('planned crew: turns on the spot before it sets off when the view says it faces another way',()=>{
-  const actor=new CrewMotion({planned:true,floor:2,x:300});actor.viewYaw=Math.PI;
-  actor.goTo({floor:2,x:600});actor.update(dt);
-  assert.ok(actor.turn&&!actor.gait,'turning first');assert.ok(Math.abs(actor.turn.yaw-Math.PI/2)<1e-9);
-  let t=0;while(!actor.gait&&t<4){actor.update(dt);t+=dt;}
-  assert.ok(t>1.3&&t<1.7,`a quarter turn takes ${t.toFixed(2)} s`);assert.equal(actor.x,300,'it has not moved yet');
+test('planned crew: facing another way he comes round with his first steps, and only turns on the spot where there is no room for them',()=>{
+  // (studies/milo/turn-research.md; before, he stamped round for a second and a half first)
+  for(const [yaw,size] of [[Math.PI,Math.PI/2],[0,Math.PI/2],[-Math.PI/2+.01,Math.PI-.01]]){
+    const actor=new CrewMotion({planned:true,floor:2,x:300});actor.viewYaw=yaw;actor.goTo({floor:2,x:600});actor.update(dt);
+    assert.ok(actor.gait&&!actor.turn,'he sets off at once');
+    const pose=()=>actor.walkPose,inside=pose().turned.body>0?'Left':'Right';   // (still so far short of the way; the foot on the inside of the turn)
+    assert.ok(Math.abs(Math.abs(pose().turned.body)-size)<1e-6);
+    const at={};let t=0;
+    while(actor.gait&&t<4){
+      const p=pose(),out=inside==='Left'?'Right':'Left',gone=v=>size-Math.abs(v);t+=dt;
+      if(gone(p.feet[inside].yaw)>.1)at.first??=t;if(gone(p.feet[out].yaw)>.1)at.last??=t;if(gone(p.turned.body)>size/2)at.half??=t;if(gone(p.turned.body)>size-.02)at.done??=t;
+      actor.update(dt);
+    }
+    assert.ok(at.first<at.half&&at.half<at.last+.35&&at.first+.25<at.last,`the inside foot, the body, the other foot: ${JSON.stringify(at)}`);
+    assert.ok(at.done<2.3,`he is round after ${at.done.toFixed(2)} s`);
+  }
+  // half round and a step to go: on the spot
+  const near=new CrewMotion({planned:true,floor:2,x:300});near.viewYaw=-Math.PI/2;near.goTo({floor:2,x:300+.4/.022});near.update(dt);
+  assert.ok(near.turn&&!near.gait);let t=0;while(!near.gait&&t<4){near.update(dt);t+=dt;}
+  assert.ok(t>2.2&&t<2.8,`a half turn takes ${t.toFixed(2)} s`);
   const facing=new CrewMotion({planned:true,floor:2,x:300});facing.viewYaw=Math.PI/2;facing.goTo({floor:2,x:600});facing.update(dt);
-  assert.ok(facing.gait&&!facing.turn,'already facing the way: it sets off at once');
+  assert.ok(facing.gait&&!facing.turn&&facing.walkPose.turned.body===0,'already facing the way: straight on');
 });
 test('planned crew: walks on into a stair trip and out of it without stopping, and takes the ladder from standing',()=>{
   const actor=new CrewMotion({planned:true,floor:1,x:400});actor.stairs=new CabinStairs({right:true,quickest:false});let arrived=0;

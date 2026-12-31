@@ -85,7 +85,7 @@ export function wearGinger(root,asset,{layers=LAYERS,light=LIGHT,bounce=BOUNCE,t
       const dt=options.dt===0?SETTLED:options.dt??1/60;lived=options.dt>0;
       if(onStairs)stride.stairs(trip?.trip===onStairs.trip?onStairs.t-trip.t:0);trip=onStairs&&{trip:onStairs.trip,t:onStairs.t};
       depth=posture({...options,onStairs:Boolean(onStairs)});
-      const {passage,turn}=options,out=told=motion.update(dt,{...options,...(passage&&!turn?sillOf(root,passage):{}),stride:stride.on,stairs:stairsAhead(root,onStairs),alarm:alarmOf(encounter)??options.alarm});
+      const {passage,turn}=options,out=told=motion.update(dt,{...options,...(passage&&!turn?sillOf(root,passage):{}),stride:stride.on,stairs:stairsAhead(root,onStairs),alarm:alarmOf(encounter)??options.alarm,place:root.position});
       root.updateMatrix();cat.root.matrix.compose(cat.root.position,cat.root.quaternion,cat.root.scale).premultiply(inverse.copy(root.matrix).invert());cat.root.updateMatrixWorld(true);
       return out;
     },

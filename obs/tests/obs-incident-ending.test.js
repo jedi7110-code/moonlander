@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CabinFight} from '../src/obs/curtis-incident.js';
-import {transportFrame,disposalFrame,IncidentEnding,resumeCabin,FEED_END,DISPOSAL_END} from '../src/obs/incident-ending.js';
+import {transportFrame,disposalFrame,IncidentEnding,resumeCabin,FEED_END,DISPOSAL_END,SHOTS,LOADED,LOCKED} from '../src/obs/incident-ending.js';
 import {MiloPoseBlend} from '../src/obs/milo-pose-blend.js';
 import {CrewMotion} from '../src/obs/state.js';
 import {AirlockPassage} from '../src/obs/airlock.js';
@@ -12,6 +12,9 @@ import * as THREE from 'three';
 import {feedingFrame,BITES} from '../src/obs/incident-feeding.js';
 import {incidentAudio} from '../src/obs/incident-audio.js';
 import {EVA_BAY} from '../src/obs/eva.js';
+import {MOURNING,OVER_HIM,subtitles} from '../src/obs/incident-lines.js';
+import {MILO_VOICE} from '../src/obs/milo-voice.js';
+import {mournAt,SET_DOWN} from '../src/obs/incident-mourning.js';
 
 test('one continuous push through both doors, then Milo leaves the load in the chamber',()=>{
   let last=5.8,parked=false;
@@ -66,22 +69,60 @@ function battle(win){
   return f;
 }
 
-test('victory cuts, seals, transfers and ejects three packages without connecting two compartments',()=>{
+test('victory loads, transfers and ejects three capsules without connecting two compartments',()=>{
   for(const fps of [30,60,120]){
     const e=new IncidentEnding(battle(true)),cues=[],shots=new Set();
     const sound={play:id=>cues.push(id)};
-    for(let i=0;i<31*fps&&!e.done;i++){
+    assert.equal(e.age,-MOURNING,'first he speaks to him');
+    for(let i=0;i<(DISPOSAL_END+2+MOURNING)*fps&&!e.done;i++){
       e.step(1/fps,sound);
-      const {shot,inner,transfer,plug,launch}=disposalFrame(e.age);
+      const {shot,inner,transfer,plug,launch,above}=disposalFrame(e.age);
       shots.add(shot);
+      if(e.age>LOADED[2][1])assert.ok(above.every(h=>h===0),'all three stand on the trolley before it moves');
       assert.ok([inner,transfer,plug].filter(v=>v>0).length<=1);
       if(launch>0)assert.equal(plug,1);
     }
     assert.equal(e.patrol,null);
     assert.ok(e.done&&Math.abs(e.age-DISPOSAL_END)<.04);
-    assert.deepEqual([...shots],['farewell','divide','seal','carry','release','space']);
-    assert.deepEqual(cues,['cutter','cutter','pickup','pickup','pickup','hatch','hatch','hatch','hatch','vent','hatch','impact']);
+    assert.deepEqual([...shots],SHOTS.map(([,shot])=>shot));
+    assert.deepEqual(cues,['pickup','load','lock','load','lock','hatch','hatch','hatch','hatch','vent'],'and nothing is heard once the air is out');
   }
+});
+
+test('over Curtis he speaks with silences between, he looks at him as he says what he must do, and nothing in it jumps',()=>{
+  const his=Object.keys(OVER_HIM).map(id=>subtitles.find(line=>line[5]===id));
+  his.forEach((line,i)=>{assert.ok(Math.abs(line[0]+MOURNING-OVER_HIM[line[5]])<1e-9);
+    if(!his[i+1])return;const quiet=his[i+1][0]-line[0]-MILO_VOICE[line[5]].seconds;assert.ok(quiet>1.5&&quiet<3,`${line[4]}: ${quiet.toFixed(2)} s of silence after it`);});
+  // (the last of it is said, and can be read, before the picture goes dark for what follows from it)
+  const done=his.at(-1)[0]+MILO_VOICE.fit.seconds,dark=t=>disposalFrame(t).black;
+  assert.ok(dark(done+.4)===0&&dark(his.at(-1)[1])===0&&dark(done+1)===1,`he has done at ${done.toFixed(2)}`);
+  const at=s=>mournAt(s-MOURNING);
+  // he bends down with his name on his lips, sets the extinguisher on the deck, lets go of it, and straightens up as he asks him why
+  assert.ok(at(OVER_HIM.name+MILO_VOICE.name.seconds).bend>.1&&at(SET_DOWN-.01).loose===0&&at(SET_DOWN).down===1&&at(SET_DOWN).bend===1);
+  assert.ok(at(OVER_HIM.why).loose===1&&at(OVER_HIM.why).bend>.1&&at(OVER_HIM.why+MILO_VOICE.why.seconds).bend===0&&at(MOURNING).down===1);
+  assert.equal(at(OVER_HIM.infected).up,1);
+  assert.ok(at(OVER_HIM.infected+MILO_VOICE.infected.seconds).shut<.1,'he shuts his eyes only after the last word');
+  assert.ok(at(OVER_HIM.leave).shut===0&&at(OVER_HIM.leave).look>.95,'he looks at him again when he says he cannot leave him');
+  for(const id of ['out','fit'])assert.ok(at(OVER_HIM[id]).look===1&&at(OVER_HIM[id]+2.8).look===1,'and goes on looking at him');
+  // the picture changes between his words, never in the middle of one
+  const shot=t=>disposalFrame(t).shot,during=(id,t=0)=>shot(OVER_HIM[id]-MOURNING+t);
+  assert.deepEqual(['name','why','infected','leave','out','fit'].map(id=>during(id)),['over','over','face','face','below','above']);
+  for(const id of ['name','why','infected','leave','out','fit'])assert.equal(during(id,MILO_VOICE[id].seconds),during(id),id);
+  assert.equal(during('moon',1.9),'over','"that thing on the Moon"');assert.equal(during('moon',2.5),'claw','"the wound it gave him"');
+  let last=at(0);assert.ok(['low','down','loose','bend','near','worry','look','shut','up'].every(key=>last[key]===0),'it takes up the fight where that ended');
+  for(let s=1/60;s<MOURNING+3;s+=1/60){const now=at(s);for(const key in now)assert.ok(Number.isFinite(now[key])&&Math.abs(now[key]-last[key])<.075,`${key} at ${s.toFixed(2)}`);last=now;}
+});
+
+test('each capsule is let down slowly, drops the last two centimetres and is locked after that; he begs his pardon when they are gone',()=>{
+  for(const i of [1,2]){
+    const [from,to]=LOADED[i],height=t=>disposalFrame(t).above[i];
+    assert.ok(height(from)>.4&&height(to)===0&&LOCKED[i]>to+.3);assert.ok(Math.abs(height(to-.1)-.020)<1e-9);
+    let last=height(from);for(let t=from;t<=to+.1;t+=1/120){const now=height(t);assert.ok(now<=last+1e-9&&last-now<.012,`${i} at ${t.toFixed(2)}`);last=now;}
+  }
+  assert.ok(LOCKED[2]<SHOTS.find(([,shot])=>shot==='reveal')[0],'the last lamp is on before he sets off');
+  const sorry=subtitles.find(line=>line[5]==='sorry'),first=sorry[0]+sorry[6];
+  assert.equal(disposalFrame(first).shot,'window');assert.equal(disposalFrame(first+MILO_VOICE.sorry.seconds).shot,'window');assert.ok(disposalFrame(first).launch>2);
+  assert.ok(SHOTS.every(([from],i)=>!i||from>SHOTS[i-1][0]));assert.equal(disposalFrame(DISPOSAL_END).black,1);
 });
 
 test('after consumption the same creature roams all three decks indefinitely and never targets Milo again',()=>{
@@ -145,7 +186,8 @@ test('resuming the cabin retires Curtis, releases Lucy and preserves damage to t
       const before=worldActor(actor).x;
       lock.update(1/60,actor);actor.update(1/60,actor.waitingForHatch);
       const after=worldActor(actor).x;
-      if(!i)assert.ok(actor.turn&&before===after);
+      // (he faces away from the way in and comes round with his first steps)
+      if(!i)assert.ok(actor.gait&&Math.abs(Math.abs(actor.walkPose.turned.body)-Math.PI)<.01&&Math.abs(before-after)<1e-3);
       assert.ok(Math.abs(before-after)<.04,'discontinuous return from airlock');
       if(before>=EVA_BAY.innerX&&after<EVA_BAY.innerX){
         assert.equal(lock.opening,1);crossed=true;

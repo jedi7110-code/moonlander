@@ -9,6 +9,8 @@ import {smooth,breastLine,napeLine,shapeRest,shutEyes,layEars} from './lucy-ging
 import {createStairs,tipped} from './lucy-ginger-stairs.js';
 import {createSill} from './lucy-ginger-sill.js';
 import {STRIDE,swayOf,turnBy} from './lucy-ginger-stride.js';
+import {curl} from './lucy-curl.js';
+import {descend} from './lucy-descent.js';
 
 const V=(x,y,z)=>new Vector3(x,y,z),UP=V(0,1,0),LEFT=V(1,0,0);
 // The driver's breast and neck turn as one bone; here the breast is a bone of its own (Bone.002) and the neck another.
@@ -160,7 +162,7 @@ export function createGingerMotion(cat,driver,size){
   // palm, elbow: which way they pointed last: at rest and on the stairs they turn no faster than a cat's do.
   // blade: how far her shoulders keep the height of the driver's, the blades sliding on the chest, whichever way that leans.
   // on: how far each paw goes by the stairs' own gait. It changes hands only while it is in the air, over the first part of the step; stood: as it left the floor.
-  const fresh=()=>({low:0,rise:[0,0],afraid:0,flinch:0,recoil:0,cower:0,duck:0,scare:null,ears:0,wide:0,seat:0,lie:0,left:{},free:1,swing:[],on:{},stood:{},bow:0,blade:0,palm:{},elbow:{}});
+  const fresh=()=>({low:0,rise:[0,0],afraid:0,flinch:0,recoil:0,cower:0,duck:0,scare:null,ears:0,wide:0,seat:0,lie:0,left:{},free:1,swing:[],tall:0,lean:[],led:[],on:{},stood:{},bow:0,blade:0,palm:{},elbow:{}});
   const steps=createStairs(rest,size),sills=createSill();
   let stood=null,seatedDriver=null,state=fresh(),last=null,sunk=0,dipped=.06;
   const pitch=deg=>new Quaternion().setFromAxisAngle(LEFT,-deg*Math.PI/180);
@@ -183,7 +185,7 @@ export function createGingerMotion(cat,driver,size){
   // fright: how frightened she stands there; alarm: how frightened she is, whatever she is doing.
   // stride: how far she is in her own long walk (lucy-ginger-stride.js).
   // low: how low the opening before her makes her go. sill: {way,stride} while she steps over one (lucy-ginger-sill.js).
-  function update(dt=1/60,{turn:turning=null,stairs=null,fright=0,alarm=fright,low=0,sill=null,stride=0}={},sample=null){
+  function update(dt=1/60,{turn:turning=null,stairs=null,fright=0,alarm=fright,low=0,sill=null,stride=0,tailUp=false,walls=null}={},sample=null){
     const s=sample??driver();
     if(!stood)stood=s;                                        // the first call must find her standing
     // She sits and lies down as the driver does, but never faster than a cat can.
@@ -408,18 +410,39 @@ export function createGingerMotion(cat,driver,size){
     if(!sample)state.rise=[['paw3_L','paw3_R'],['feet_L','feet_R']].map((pair,i)=>{const now=state.rise[i]+(DOOR.rise*pair.reduce((sum,n)=>sum+(heights[n]??0)/2,0)-state.rise[i])*(1-Math.exp(-dt/.12));return Math.abs(now)<1e-5?0:now;});
     // Tail: the way the driver's points, joint by joint, never through the floor.
     // It is heavy: where the driver's whips over between two clips, hers follows, the tip last.
+    // (walls: what she has close by, planes in the ship: {way,at}, the way out of each, not of length 1, and how far along that it
+    // lies, at the height of the floor under her. Her tail goes along them: up them, and where it would go straight in, to one side, the
+    // same as long as it is there; round: to the side her legs lie on when she sleeps, round herself)
+    const TAIL=.031,planes=sample||!walls?[]:walls.map(({way:[x,y,z],at,round})=>{
+      const k=Math.hypot(x,y,z),turn=(a,b,c)=>V(a*Math.cos(s.yaw)-c*Math.sin(s.yaw),b,a*Math.sin(s.yaw)+c*Math.cos(s.yaw));       // (from the ship to her)
+      return{n:turn(x/k,y/k,z/k),along:turn(z/k,0,x/k*Math.sign(x||1)),at:(at+TAIL-x*s.at.x-z*s.at.z)/k/size,round,met:false};});
+    const skirt=(w,i,d,p,l)=>{
+      const c=Math.min(.55,(w.at-w.n.dot(p))/l);if(w.n.dot(d)>=c)return;
+      w.met=true;state.lean[i]||=(w.round?w.along.x:w.along.dot(d))<0?-1:1;
+      const flat=d.clone().addScaledVector(w.n,-w.n.dot(d));flat.addScaledVector(w.along,state.lean[i]*Math.max(0,.45-flat.length()));
+      d.copy(flat.normalize().multiplyScalar(Math.sqrt(1-c*c)).addScaledVector(w.n,c));
+    };
+    // (tailUp: she holds it up, down from the sofa and off from before it, or it would trail through the seat)
+    if(!sample)state.tall+=((tailUp?1:0)-state.tall)*(1-Math.exp(-dt/.22));if(state.tall<1e-4)state.tall=0;
     let p=carried('tail1','pelvis');const {swing}=state,treads=['feet_L','feet_R'].map(n=>ground[n]??0);
     // Going up, the stairs fall away behind her; going down, she has the last tread behind her.
     const downhill=V(0,0,1).applyQuaternion(loin).y<0,behind=downhill?Math.max(...treads):Math.min(...treads)-.09*climb,hipZ=Math.min(...['feet_L','feet_R'].map(n=>bones[n].position.z));
     for(let i=1;i<=5;i++){
       const n='tail'+i,end=i<5?at('tail'+(i+1)):tailTip,l=end.distanceTo(at(n)),d=V(0,1,0).applyQuaternion(s[n].q),low=.016-.0012*i+behind+(downhill?climb*(.020+.55*Math.max(0,hipZ-p.z-d.z*l)):0);
+      if(state.tall)d.lerp(V(d.x*.4,1,.10),state.tall).normalize();
       if(cower){const a=FEAR.tail[i-1]*Math.PI/180;d.lerp(V(d.x*.4,-Math.sin(a),-Math.cos(a)),cower).normalize();}
       if(swing[i])d.copy(swing[i].lerp(d,1-Math.exp(-dt/(.10+.025*i))).normalize());
       swing[i]=d.clone();
-      if(p.y+d.y*l<low){const y=Math.max(-1,Math.min(1,(low-p.y)/l)),k=Math.hypot(d.x,d.z)||1;d.set(d.x/k*Math.sqrt(1-y*y),y,d.z/k*Math.sqrt(1-y*y));}
+      for(let pass=0;pass<(planes.length?3:1);pass++){
+        planes.forEach((w,i)=>skirt(w,i,d,p,l));
+        if(p.y+d.y*l<low){const y=Math.max(-1,Math.min(1,(low-p.y)/l)),k=Math.hypot(d.x,d.z)||1;d.set(d.x/k*Math.sqrt(1-y*y),y,d.z/k*Math.sqrt(1-y*y));}
+      }
       put(n,p,new Quaternion().setFromUnitVectors(end.clone().sub(at(n)).normalize(),d));
+      // (round something it goes no faster than she could swing it)
+      if(planes.length){const was=state.led[i],most=3.5*dt,by=was?.angleTo(d);if(by>most)d.copy(was.lerp(d,most/by).normalize());state.led[i]=d.clone();}
       p=p.clone().addScaledVector(d,l);
     }
+    if(!sample){if(planes.length)planes.forEach((w,i)=>{if(!w.met)state.lean[i]=0;});else{state.lean=[];state.led=[];}}
     if(!sample){cat.root.position.copy(s.at);cat.root.rotation.y=s.yaw;last=s;}
     return {duck,seat:state.seat,lie:state.lie,side,walk,span,lower,over,nose,driver:s,plan:stairs?.plan};
   }
@@ -445,15 +468,27 @@ export function createGingerMotion(cat,driver,size){
     const plain=s=>Object.fromEntries(Object.entries(s).filter(([,b])=>b.q).map(([n,{p,q}])=>[n,[...p.toArray(),...q.toArray()]]));
     return {shapes,stood:plain(stood),sat:plain(sit),dipped};
   }
+  let rolled=null;
   function recall(known){
     const own=s=>Object.fromEntries(Object.entries(s).map(([n,v])=>[n,{p:new Vector3().fromArray(v),q:new Quaternion().fromArray(v,3)}]));
-    stood=own(known.stood);seatedDriver=own(known.sat);({dipped}=known);sunk=PRESSED;cat.addShapes(known.shapes);
+    stood=own(known.stood);seatedDriver=own(known.sat);({dipped}=known);sunk=PRESSED;
+    rolled=curl(cat);
+    cat.addShapes({Curled:rolled.shapes,...known.shapes});
   }
   return {learn,recall,posing,update(dt,options){
     const out=update(dt,options),{seat,lie,side,driver:s}=out;
     cat.setShape('Seated',smooth(SEAT.late,1,seat));cat.setShape('Lying',smooth(LIE.late,1,lie));cat.setShape('Sleeping',smooth(.6,1,side));
     cat.setShape('Cowering',state.cower*(1-state.recoil));cat.setShape('Recoiling',state.recoil);cat.setShape('Bowed',Math.min(1,state.bow+out.duck*(1-lie)*(1-state.cower))*(1-state.recoil));cat.setShape('Ears',state.ears);cat.pupil.value=FEAR.pupil[0]+(FEAR.pupil[1]-FEAR.pupil[0])*state.wide;cat.setShape('Dipped',out.span*smooth(DIP.from,dipped,out.lower)*(1-smooth(dipped,dipped+DIP.over,out.lower)));cat.setShape('Stretched',out.span*smooth(dipped,dipped+DIP.over,out.lower));cat.setLids(s.blink);
     cat.breath.value=.0022*side*(.5-.5*Math.cos((options?.actionTime??0)*Math.PI*2/3.8));
+    // (curl: she sleeps rolled up instead of on her side: from standing straight into it and out of it again)
+    const round=rolled&&options?.curl?smooth(0,.92,side):0;cat.setShape('Curled',round);
+    if(round>0){
+      for(const [n,{p,q}]of Object.entries(rolled.bones)){const b=cat.rig.bones[n];b.position.lerp(p,round);b.quaternion.slerp(q,round);}
+      cat.setShape('Sleeping',smooth(.6,1,side)*(1-round));cat.root.position.lerp(options.place,round);
+    }
+    // (descent: she gets down from the berth or the sofa, lucy-descent.js; so many seconds since the first step, her root over the deck and
+    // along her way, which way that is, and where it points)
+    if(options?.descent){cat.root.position.copy(options.place);cat.root.rotation.y=options.descent.yaw??0;out.descent=descend(cat,options.descent.age,options.descent,size,{lay,middle,wristOf,clear,SOLE},options.descent.way);}
     return out;
   },get seat(){return state.seat;}};
 }

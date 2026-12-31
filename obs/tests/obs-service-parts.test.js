@@ -20,7 +20,7 @@ test('service panels occupy the selected bunk, gym, ashtray and lounge walls',()
     assert.ok(ashtray?.getObjectByName('service cartridge 1'));
     assert.ok(lounge?.getObjectByName('service cartridge 1'));
     assert.equal(root.getObjectByName('Wall switches / Lounge lighting'),undefined);
-    assert.equal(bunk.position.y,FLOOR_Y[DECK.HABITATION]+1.95);
+    assert.equal(bunk.position.y,FLOOR_Y[DECK.HABITATION]+2.12);
     assert.equal(bunk.scale.x,.43);
     assert.equal(gym.position.y,FLOOR_Y[DECK.LIFE_SUPPORT]+1.95);
     assert.ok(Math.abs(new Box3().setFromObject(gym).max.x-new Box3().setFromObject(gymWeights).max.x)<.02);

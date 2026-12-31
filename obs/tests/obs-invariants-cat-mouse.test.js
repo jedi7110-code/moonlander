@@ -4,14 +4,14 @@
 // Randomised tests replay with PBT_SEED=<seed> PBT_RUNS=1.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {BERTH} from '../src/obs/bunk.js';
 import fs from 'node:fs';
 import {forAll,gen,mulberry32} from './support/property.js';
 import {CatMotion,CatRoutine,CrewMotion,Supplies,FLOORS,CAT_WALK_SPEED,CAT_GIVE_WAY,advanceCabinTraffic} from '../src/obs/state.js';
 import {CAT_PORT,CAT_SOFA,CAT_BOWL,LOUNGE_SEAT,CABIN_AISLE,CABIN_FLOOR_Y} from '../src/obs/layout.js';
 import {CabinStairs} from '../src/obs/stair-traffic.js';
 import {stairTrip} from '../src/obs/stair-trip.js';
-import {BUNK_PHASE_SECONDS} from '../src/obs/bunk-visit.js';
-import {CAT_RISE_TIME} from '../src/obs/cat-rest.js';
+import {BUNK_PHASE_SECONDS,CAT_WAKE_RISE} from '../src/obs/bunk-visit.js';
 import {catPortOpening} from '../src/obs/cat-ports.js';
 import {APPROVED_RESTS} from '../src/obs/cat-approved-rest.js';
 import {MOUSE_ROUTES,OPENING_MOUSE_ROUTE} from '../src/obs/mouse-route.js';
@@ -294,8 +294,8 @@ test('CM-14 — on the sofa Lucy stays on the seat at its height and depth, whoe
 
 // ---- CM-16, CM-17: turn durations and end points
 test('CM-16, CM-17 — every cat turn lasts a positive time and starts and ends exactly at its end yaws (body, head, tail and feet)',()=>{
-  assert.ok(BUNK_PHASE_SECONDS.waking-CAT_RISE_TIME-.3>0,'the bunk turn has room');
-  forAll(gen.record({from:gen.float(-50,50),to:gen.float(-50,50),duration:gen.pick([null,1.15,4,BUNK_PHASE_SECONDS.waking-CAT_RISE_TIME-.3])}),({from,to,duration})=>{
+  assert.ok(BUNK_PHASE_SECONDS.waking-CAT_WAKE_RISE-.3>0,'the bunk turn has room');
+  forAll(gen.record({from:gen.float(-50,50),to:gen.float(-50,50),duration:gen.pick([null,1.15,4,BUNK_PHASE_SECONDS.waking-CAT_WAKE_RISE-.3])}),({from,to,duration})=>{
     const turn=createCatTurn(from,to,duration?{duration}:{});
     assert.ok(turn.duration>0&&Math.abs(turn.delta)<=Math.PI);
     const start=sampleCatTurn({...turn,age:0}),end=sampleCatTurn({...turn,age:turn.duration});
@@ -362,7 +362,8 @@ test('CM-23, CM-24 — exhaustive over the authored routes: fillets fit their se
       const before=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]),after=Math.hypot(p[i+1][0]-p[i][0],p[i+1][1]-p[i][1]);
       assert.ok(before>0&&after>0);
     }
-    for(const [,z]of p)assert.ok(z>=CABIN_AISLE.deckBack&&z<=CABIN_AISLE.deckFront);
+    // (the opening one begins under the berth, in the room for the feet)
+    for(const [x,z]of p)assert.ok((z>=CABIN_AISLE.deckBack||(route===OPENING_MOUSE_ROUTE&&Math.abs(x-BERTH.x)<BERTH.toe.half-.045&&z>BERTH.toe.rear+.045))&&z<=CABIN_AISLE.deckFront);
     for(let k=0;k<=400;k++){const s=route.sample(route.length*k/400);assert.ok(s.z>=Math.min(...p.map(q=>q[1]))-1e-9&&s.z<=Math.max(...p.map(q=>q[1]))+1e-9);}
   }
   forAll(gen.float(0,1),r=>{

@@ -1,4 +1,4 @@
-// The crew, the visitor and the droid take the central ladder when it is the quicker way between
+// The crew and the visitor take the central ladder when it is the quicker way between
 // decks, and the stairs at the ends of the cabin when those are (stair-traffic.js, ladderQuicker).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,9 +30,8 @@ test('Curtis goes from the lounge deck to the rear room by the ladder, the quick
   assert.equal(c.steps.filter(s=>s.kind==='climb').length,3,'down the shaft, between the decks, and out');
 });
 
-test('the droid takes the ladder from the middle and a tower near the end',()=>{
+test('the droid goes by the stairs from anywhere, also where the ladder would be quicker',()=>{
   const care=new Supplies(),droid=new DroidRoutine({care});droid.stairs=new CabinStairs({right:true});
   const kinds=(fromX,toX)=>{droid.steps=[];droid.plan={x:fromX,y:3.392,z:1.48,floor:1,yaw:0};droid.travel(0,toX,1.48);return droid.steps.map(s=>s.kind);};
-  assert.ok(kinds(1,2).includes('climb'));assert.ok(!kinds(1,2).includes('stairs'));
-  assert.ok(kinds(-11,-11).includes('stairs'));
+  for(const [from,to] of [[1,2],[-1,1],[-11,-11],[10,9],[-11,10]])assert.deepEqual([kinds(from,to).includes('stairs'),kinds(from,to).includes('climb')],[true,false],`${from} to ${to}`);
 });

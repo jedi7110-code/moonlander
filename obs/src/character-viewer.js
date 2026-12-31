@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {CAST} from './obs/character-cast.js';
+import {changeSeen} from './obs/change-seen.js';
 import {createSubjectKeys,key} from './obs/observation-nav.js';
 import {LOBBY_DARK,createSpokeLobby,loadSpokeLobby} from './obs/spoke-lobby.js';
 
@@ -130,10 +131,10 @@ try{
     resize();member.update(1/60,camera,canvas.height);member.root.updateMatrixWorld(true);
     look();
   }
-  // Somebody who can turn into something else has a key for it.
+  // Somebody who can turn into something else has a key for it, once that has happened in the cabin.
   let turning=null;
   function formKey(){
-    turning=null;$('form').replaceChildren();const {form}=current;if(!form)return;
+    turning=null;$('form').replaceChildren();const {form}=current;if(!form||!changeSeen())return;
     const member=current,trouble=words('読み込めませんでした。もう一度押してください。','Could not be loaded. Press it again.');
     turning=key($('form'),form.label()[lang],async()=>{
       try{const asked=form.toggle();formState();await asked;}catch(error){console.error(error);if(member===current&&!$('status').textContent){say(trouble);setTimeout(()=>{if($('status').textContent===trouble)say('');},4000);}}

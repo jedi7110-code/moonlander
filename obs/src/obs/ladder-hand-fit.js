@@ -24,7 +24,7 @@ export function setLadderHandFit(root,enabled){
       const blend=1-smooth(y,.880,.934),nx=THREE.MathUtils.lerp(Math.abs(x),mapX(Math.abs(x)),blend);
       const ny=.934+(y-.934)*.76;
       position.setXYZ(i,side*nx,ny,z);
-      if(ny>.910)continue;
+      if(ny>.905)continue; // (there the wrist folds)
       const thumb=(1-smooth(Math.abs(x),.173,.183))*(1-smooth(z,-.020,-.006));
       const rank=THREE.MathUtils.clamp(Math.round((nx-.186)/.014),0,3),finger=side<0?3-rank:rank;
       const base=.934-.078+Math.abs(finger-1.5)*.009;
@@ -55,7 +55,7 @@ export function setLadderHandFit(root,enabled){
 // the bio sensor on the left.
 const WORN=[
   {key:'watch',strap:'Fitted graphite watch strap',caseGroup:'GMT case 42 mm',y:.951,thickness:.0022,gap:.001},
-  {key:'bioSensor',strap:'Fitted bio sensor band',caseGroup:'Bio sensor 34 mm monitor',y:.914,thickness:.0018,gap:.0033},
+  {key:'bioSensor',strap:'Fitted bio sensor band',caseGroup:'Bio sensor 34 mm monitor',y:.944,thickness:.0018,gap:.0033},
 ];
 export function fitLadderWatch(root){
   const fit=root.userData.ladderHandFit,skin=root.userData.bodySkin;if(!fit||!root.userData.watch)return;

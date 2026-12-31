@@ -1,17 +1,17 @@
 import {Brain} from '../../../js/obs/brain.js?v=15';
-import {getStation,FLOORS} from './state.js';
+import {getStation,FLOORS,SOFA_ROOM} from './state.js';
 import {getLang} from '../../../js/obs/i18n.js?v=15';
 import {medicalReadings,medicalEntryTime,medicalDuration,MED_BED} from './medical.js';
 import {CrewHealth} from './health.js';
 import {HARVEST_PLACING,stationWrap,stationVisit} from './station-step.js';
 import {BathroomVisit,BATHROOM_TURN_DECAY} from './bathroom.js';
 import {PlantBed} from './plant-state.js';
-import {CABIN_PACE} from './pace.js';
+import {CABIN_PACE,CREW_WALK_SPEED,DROID_GAIT} from './pace.js';
 import {LOUNGE_EXIT_SECONDS,LOUNGE_ENTRY_SECONDS,LOUNGE_TRANSITION_DECAY,LOUNGE_COMPANION_SECONDS,loungeApproachX} from './lounge-exit.js';
 import {LOUNGE_STOW_SECONDS} from './lounge-handling.js';
 import {reclineProgress,RECLINE_EXIT_SECONDS} from './recline.js';
 import {GymVisit,GYM_TURN_SECONDS,GYM_TURN_DECAY} from './gym-visit.js';
-import {BunkVisit,BUNK_TRANSITION_DECAY} from './bunk-visit.js';
+import {BunkVisit,BUNK_PHASE_SECONDS,BUNK_TRANSITION_DECAY} from './bunk-visit.js';
 import {HairGrowthClock,GroomingVisit} from './grooming-visit.js';
 import {SmokingClock,SmokingVisit,LOUNGE_SMOKING_SECONDS} from './smoking-visit.js';
 import {CabinEnvironment} from './environment.js';
@@ -19,9 +19,12 @@ import {EVA_PASSAGE,LADDER_WAY} from './layout.js';
 import {HatchRepairVisit} from './hatch-repair.js';
 import {ConsoleChair,ConsoleVisit} from './console-visit.js';
 import {CONSOLE_PASSAGE,inConsolePassage} from './cabin-walkway.js';
+import {worldActor,worldCat} from './curtis-traffic.js';
+import {DROID_PACE} from './droid-routine.js';
 import {loungeActorX,loungeCompanionAvailable,LOUNGE_COMPANION_GAP} from './lounge-conversation.js';
 
 const words=(ja,en)=>getLang()==='ja'?ja:en;
+// (from when the lamps are switched on: they take 1.6 s to come up, and nobody is awake the moment they do)
 export const OPENING_SLEEP_SECONDS=3;
 export const requestedGame=text=>/ポーカー|poker/i.test(text)?'poker':/リバーシ|オセロ|reversi|othello/i.test(text)?'reversi':/チェス|chess/i.test(text)?'chess':null;
 export const isChessRequest=text=>Boolean(requestedGame(text))||/ゲーム|\bgame\b|\bplay\b|遊ぼ|遊び|遊んで/i.test(text);
@@ -60,20 +63,19 @@ export class CabinBrain extends Brain {
     this.actor.stairs?.leave(this.actor);this.actor.gait=null;this.actor.turn=null;this.actor.loungeTableAccess=false;this.consoleVisit=null;this.actor.aside=null;
     this.cur=station;this.state='wakingBunk';this.actKey='perform';this.actStation='bunk';this.recoverNeed=null;
     this.openingWake={age:0,waiting:waitForActivation};
-    this.bunkVisit=new BunkVisit({startAsleep:true,
+    this.bunkVisit=new BunkVisit({startAsleep:true,clear:()=>this.bunkLaneClear(),
       exited:()=>{
-        this.catRoutine?.finishBunkWake();this.openingWake=null;this.bunkVisit=null;
+        this.catRoutine?.finishBunkWake();this.openingWake=null;this.bunkVisit=null;this.placeAtBunk();
         super._endPerform();this.finishDeparture();
       }
     });
-    this.bunkVisit.startYaw=0;
+    this.bunkVisit.startYaw=0;this.placeAtBunk();
     this.catRoutine?.beginBunkWake(this.bunkVisit);
     return true;
   }
   releaseOpeningSleep(){
     if(!this.openingWake?.waiting)return false;
-    this.openingWake.waiting=false;this.openingWake.age=OPENING_SLEEP_SECONDS;
-    this.bunkVisit.requestExit();
+    this.openingWake.waiting=false;this.openingWake.age=0;
     return true;
   }
   get statusNeeds(){return{...this.needs,exercise:this.exercise,health:this.health.value};}
@@ -173,8 +175,9 @@ export class CabinBrain extends Brain {
     if(!this.openingWake&&this.bunkVisit?.phase==='sleeping'&&this.needs.energy>=100)this._endPerform();
     if(gym&&this.gymVisit===gym)gym.update(dt);
     if(bunk&&this.bunkVisit===bunk)bunk.update(bunkDt);
+    this.placeAtBunk();
     this.updateConsole(dt,desk);
-    if(entry&&entry===this.loungeEntry){
+    if(entry&&entry===this.loungeEntry&&!this.waitsForLucy(entry,dt)){
       const seconds=entry.transitionSeconds??LOUNGE_ENTRY_SECONDS;
       entry.age=Math.min(seconds,entry.age+dt);
       if(entry.age===seconds){
@@ -218,6 +221,33 @@ export class CabinBrain extends Brain {
     if(this.health.needsCare){this.sick=true;this.mood='sick';}
     if((this.health.critical||(this.health.needsCare&&(this.gymVisit||this.smokingVisit)))&&this.actStation!=='medical')this._go(getStation('medical'));
     if(this.state==='orderingSupply'&&this.care.phase!=='transmitting')this._toIdle();
+  }
+  // ---- The berth in the wall (bunk-visit.js): the others keep clear of where he really is, not of his place in the aisle,
+  // and before he walks back out into it he lets pass whoever is about to go by.
+  placeAtBunk(){
+    if(this.bunkVisit)this.actor.aside={z:this.bunkVisit.pose.depth,bunk:true};
+    else if(this.actor.aside?.bunk)this.actor.aside=null;
+    // (on the lounge seat, neither on his way in nor out: his place in the aisle in front of the table is free, for Lucy to
+    // walk through. Taken to stand there he held her up while Curtis waited for her to go by, and neither could)
+    this.actor.settled=this.isSeatedInLounge()&&!this.loungeEntry&&!this.loungeExit;
+    // (the seat beside the visitor, from when he makes for it until he has left it: CatRoutine.makeRoom)
+    this.actor.seatX=this.loungeCompanion?.seatX??null;
+    // (and wherever he sits on the sofa: her tail keeps clear of him, CatMotion.seatWalls)
+    this.actor.sofaX=this.loungeEntry||this.loungeExit||this.isSeatedInLounge()?this.actor.seatX??(getStation('lounge').x-700)*.022:null;
+  }
+  // Before he sits down beside the visitor he waits, standing there, until Lucy has made room for him; for 10 s at most.
+  waitsForLucy(entry,dt){
+    const m=this.catRoutine?.motion;
+    if(!entry.companion||entry.age>0||!m?.onSofa||Math.abs((m.x-700)*.022-this.loungeCompanion.seatX)>=SOFA_ROOM)return false;
+    entry.waited=(entry.waited??0)+dt;return entry.waited<10;
+  }
+  bunkLaneClear(){
+    // (coming: somebody who walks towards him gets as far as this in the time he takes to walk out)
+    const at=worldActor(this.actor),seconds=BUNK_PHASE_SECONDS.departing,coming=(who,speed)=>{const s=who.step;return s?.kind==='walk'&&s.to&&(s.to.x-who.position.x)*(at.x-who.position.x)>0?speed*seconds:0;};
+    const near=(p,reach)=>Boolean(p)&&Math.abs(p.y-at.y)<1.4&&p.z>at.z&&Math.abs(p.x-at.x)<reach;
+    const droid=this.droidRoutine,visitor=droid?.visitor,cat=this.catRoutine?.motion;
+    return !(droid&&!droid.disabled&&!droid.docked&&near(droid.position,1.2+coming(droid,DROID_GAIT.speed*DROID_PACE)))&&!(visitor?.active&&near(visitor.trafficPosition??visitor.position,1.2+coming(visitor,CREW_WALK_SPEED*.022)))&&
+      !(cat&&!cat.hidden&&!cat.onSofa&&near(worldCat(cat),.7));
   }
   // ---- The pilot's chair on LEVEL 1 (console-visit.js): he sits down in it to order supplies or to read a message, does
   // that once he sits at the keys, and gets up before anything else.
@@ -332,8 +362,8 @@ export class CabinBrain extends Brain {
     if(station.id==='bunk'&&!this.bunkVisit){
       this.cur=station;this.state='enteringBunk';this.actKey='perform';this.actStation='bunk';this.recoverNeed=null;
       this.bunkVisit=new BunkVisit({
-        entered:()=>super._startPerform(station),
-        exited:()=>{this.bunkVisit=null;super._endPerform();this.finishDeparture();}
+        entered:()=>super._startPerform(station),clear:()=>this.bunkLaneClear(),
+        exited:()=>{this.bunkVisit=null;this.placeAtBunk();super._endPerform();this.finishDeparture();}
       });return;
     }
     const enteringLounge=station.id==='lounge'&&!seated&&!this.isSeatedInLounge();
@@ -391,8 +421,10 @@ export class CabinBrain extends Brain {
     else if(station.id==='lounge'&&this.leisure==='cat')this.catRoutine.inviteLounge(this);
     if(['eva','airlock','innerHatch'].includes(station.id))this.scene.obsUI?.inspectEVA?.(station.id);
   }
+  // In the opening nobody is woken before his time, neither in the dark nor while the lamps come up: orders wait.
+  get sleepsOn(){return Boolean(this.openingWake&&this.bunkVisit&&!this.bunkVisit.exitRequested);}
   _endPerform(){
-    if(this.openingWake?.waiting)return;
+    if(this.sleepsOn)return;
     if(this.hatchRepair){this.hatchRepair.requestExit();return;}
     if(this.smokingVisit){this.smokingVisit.requestExit();return;}
     if(this.bunkVisit){this.state='leavingBunk';this.recoverNeed=null;this.bunkVisit.requestExit();return;}
@@ -418,7 +450,7 @@ export class CabinBrain extends Brain {
     this.finishDeparture();
   }
   deferDeparture(callback){
-    if(this.openingWake?.waiting){this.afterActivity=callback;return true;}
+    if(this.sleepsOn){this.afterActivity=callback;return true;}
     this.cancelQueuedGrooming();
     if(this.hatchRepair){this.afterActivity=callback;this.hatchRepair.requestExit();return true;}
     if(this.smokingVisit){this.afterActivity=callback;this.smokingVisit.requestExit();return true;}

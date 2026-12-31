@@ -4,7 +4,7 @@
 // pinned bound for one that is accepted. PBT_SEED / PBT_RUNS replay or widen the generated runs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MiloWalker} from '../src/obs/milo-gait.js';
+import {MiloWalker,turnsFirst} from '../src/obs/milo-gait.js';
 import {CrewMotion,CREW_GAIT,Supplies,CatRoutine,advanceCabinTraffic,ROBOT_DETOUR,FLOORS,getStation} from '../src/obs/state.js';
 import {STATIONS,LADDER_X,CABIN_AISLE} from '../src/obs/layout.js';
 import {CabinStairs} from '../src/obs/stair-traffic.js';
@@ -262,7 +262,7 @@ test('CREW-11: a bunk visit with an exit requested in any phase ends once, never
       // the request comes in the bed, which otherwise holds him for ever)
       if(!requested&&visit.phase==='sleeping'){requested=true;visit.requestExit();}
       visit.update(dt);t+=dt;const pose=visit.pose;
-      for(const key of ['approach','seat','recline','tray','depth','open','lift','light'])assert.ok(Math.abs(pose[key]-last[key])<.2,`${key} jumps in ${pose.phase}`);
+      for(const key of ['seat','recline','depth','blanket','asleep','light'])assert.ok(Math.abs(pose[key]-last[key])<.2,`${key} jumps in ${pose.phase}`);
       last=pose;
     }
     assert.equal(visit.phase,'done',`stuck in ${visit.phase}`);assert.equal(exited,1);assert.ok(entered<=1);assert.ok(!enteredAfterExit);
@@ -419,12 +419,13 @@ test('CREW-23: while a walk goes on, the planned crew\'s look-ahead never steps 
 });
 
 // ---- CREW-22 (PROVED; checked): the turn before a walk ends on time and does not move him
-test('CREW-22: facing away, the crew turns on the spot for turnSeconds(delta)+settle and then sets off',()=>{
-  forAll(gen.record({yaw:gen.float(-Math.PI,Math.PI),dir:gen.pick([1,-1])}),({yaw,dir})=>{
-    const a=new CrewMotion({planned:true,floor:2,x:600});a.viewYaw=yaw;a.goTo({floor:2,x:600+dir*200});
+test('CREW-22: facing away, the crew sets off at once and comes round as it goes; only half round into little room it first turns on the spot for turnSeconds(delta)+settle',()=>{
+  forAll(gen.record({yaw:gen.float(-Math.PI,Math.PI),dir:gen.pick([1,-1]),far:gen.pick([200,35,10])}),({yaw,dir,far})=>{
+    const a=new CrewMotion({planned:true,floor:2,x:600});a.viewYaw=yaw;a.goTo({floor:2,x:600+dir*far});
     const way=dir*Math.PI/2,delta=Math.atan2(Math.sin(way-yaw),Math.cos(way-yaw));let t=0;
     while(!a.gait&&t<10){a.update(dt);t+=dt;assert.equal(a.x,600);}
-    const expected=Math.abs(delta)>CREW_GAIT.turnFrom?turnSeconds(delta)+CREW_GAIT.turnSettle:0;
+    const expected=turnsFirst(delta,far*.022)?turnSeconds(delta)+CREW_GAIT.turnSettle:0;
     assert.ok(Math.abs(t-expected)<=dt+1e-9||(expected===0&&t<=dt+1e-9),`${t.toFixed(3)} s against ${expected.toFixed(3)} s`);
+    if(!expected)assert.ok(Math.abs(a.walkPose.turned.body+(Math.abs(delta)>CREW_GAIT.turnFrom?delta:0))<1e-9,'as far short of the way as he faces off it');
   },{runs:200});
 });

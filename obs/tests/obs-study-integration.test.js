@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Group,MeshStandardMaterial,Vector3} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
-import {BunkVisit} from '../src/obs/bunk-visit.js';
+import {BunkVisit,BUNK_PHASE_SECONDS} from '../src/obs/bunk-visit.js';
 import {BED_ENTRY_SECONDS,BED_FOLLOW} from '../src/obs/bed-entry.js';
 import {MED_BED,medicalDuration} from '../src/obs/medical.js';
 import {cloneMiloSkinGeometry} from '../src/obs/milo-elbow.js';
@@ -19,7 +19,7 @@ const points=root=>root.userData.legs.map(r=>root.parent.worldToLocal(r.boot.get
 
 for(const kind of ['bunk','medical'])test(`OBS ${kind}: left foot leads on a translated and rotated cabin floor`,()=>{
   const root=character(),cabin=new Group();cabin.position.set(3,3.392,-1);cabin.rotation.y=.3;cabin.add(root);root.position.x=4;
-  const start=kind==='bunk'?6.95:5.05;
+  const start=kind==='bunk'?['approaching','sitting','settled','unfolding'].reduce((t,phase)=>t+BUNK_PHASE_SECONDS[phase],0):5.05;
   const pose=age=>{
     const visit=new BunkVisit();visit.startYaw=0;visit.update(start+age);
     animateMilo(root,{action:kind,moving:false,time:0,actionTime:start+age,actionDuration:medicalDuration(),bunkVisit:kind==='bunk'?visit:null});
@@ -31,7 +31,7 @@ for(const kind of ['bunk','medical'])test(`OBS ${kind}: left foot leads on a tra
   assert.ok(mid[left].y>initial[left].y+.5,'anatomical left reaches the mattress first');
   const end=pose(BED_ENTRY_SECONDS);
   assert.ok(Math.abs(end[0].y-end[1].y)<1e-8);
-  assert.ok(end.every(p=>Math.abs(p.y-(kind==='bunk'?.59:MED_BED.examTop)-.132)<1e-8));
+  assert.ok(end.every(p=>Math.abs(p.y-(kind==='bunk'?.59:MED_BED.examTop)-.132)<(kind==='bunk'?5e-4:1e-8)));   // (asleep the legs roll a little outward)
 });
 
 test('medical entry and interrupted exit follow the same supported path in reverse',()=>{

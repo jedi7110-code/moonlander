@@ -2,7 +2,6 @@ import {CabinAudio} from './obs/audio.js';
 import {CabinSoundEvents} from './obs/sound-events.js';
 import {CABIN_SOUNDS} from './obs/sound-library.js';
 import {BathroomVisit} from './obs/bathroom.js';
-import {BunkVisit} from './obs/bunk-visit.js';
 import {GroomingVisit} from './obs/grooming-visit.js';
 import {CatMotion,CatRoutine,CrewMotion,Supplies} from './obs/state.js';
 import {CAT_PORT,CAT_BOWL,FLOORS,LADDER_X,getStation} from './obs/layout.js';
@@ -60,7 +59,6 @@ function start(){
     driver.update(1/60,state);
   }
   if(['shower','toilet'].includes(kind))state.brain.bathroom=new BathroomVisit(kind);
-  if(kind==='bed')state.brain.bunkVisit=new BunkVisit({startAsleep:true});
   if(kind==='grooming'){
     const station=getStation('grooming');state.actor=new CrewMotion({floor:station.floor,x:station.x});
     state.brain.grooming=new GroomingVisit(1);driver.update(1/60,state);
@@ -115,7 +113,6 @@ function tick(now){
   const r=running,s=r.state;r.time+=dt;const t=r.time;
   if(r.kind==='meal'){s.brain.performT=Math.max(0,s.brain.curDurSec-t);if(t>=s.brain.curDurSec)s.brain.state='idle';}
   if(r.kind==='door')s.airlock.opening=t<.5?0:t<1.2?(t-.5)/.7:t<2?1:Math.max(0,1-(t-2)/.7);
-  if(s.brain.bunkVisit){if(t>.5)s.brain.bunkVisit.requestExit();s.brain.bunkVisit.update(dt);}
   if(s.brain.grooming)s.brain.grooming.update(dt);
   if(s.brain.bathroom){s.brain.bathroom.update(dt);if(t>9)s.brain.bathroom.requestExit();}
   if(r.kind==='walk'){s.actor.busy=t<4;if(s.actor.busy){s.actor.walkDistance+=dt*CREW_WALK_SPEED;s.actor.x+=dt*CREW_WALK_SPEED;}}
@@ -137,7 +134,7 @@ function tick(now){
     if(!s.cat.mouseChase.sim.active||t>45){stop();return;}
     frame=requestAnimationFrame(tick);return;
   }
-  if(s.brain.bunkVisit?s.brain.bunkVisit.phase==='done'||t>45:s.cat?!s.cat.motion.busy||t>60:r.kind.startsWith('miloClimb')?!s.actor.busy||t>35:t>(s.brain.bathroom?16:8)){stop();return;}frame=requestAnimationFrame(tick);
+  if(s.cat?!s.cat.motion.busy||t>60:r.kind.startsWith('miloClimb')?!s.actor.busy||t>35:t>(s.brain.bathroom?16:8)){stop();return;}frame=requestAnimationFrame(tick);
 }
 $('run').addEventListener('click',start);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();audio.pause(true);}else audio.pause(false);});

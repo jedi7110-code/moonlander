@@ -8,6 +8,7 @@ import {SHELL_WALL_Z,useCabinShell} from '../src/obs/cabin-shell.js';
 import {createMetalDeckStyle} from '../src/obs/metal-deck.js';
 import {ACCESS_LADDER,CABIN_AISLE} from '../src/obs/layout.js';
 import {FLOOR_Y,REAR_ROOM_GATES,RECESSED_OPENINGS} from '../src/obs/ship.js';
+import {BERTH} from '../src/obs/bunk.js';
 import {batchStatic} from '../src/obs/materials.js';
 import {buildSurfaceFixture,disposeSurfaceFixture} from './helpers/cabin-surface-fixture.js';
 
@@ -65,7 +66,11 @@ test('doors, gates and the supply hatch open into free space',()=>{
   const clear=(x,y,why)=>{ray.set(new Vector3(x,y,-.5),ahead);const hit=ray.intersectObjects(walls,false)[0];assert.ok(!hit,`${why}: ${hit?.point.z.toFixed(3)}`);};
   for(const g of REAR_ROOM_GATES)for(const [dx,dy]of [[0,.3],[0,1.3],[0,2.3],[-.84,1.3],[.84,1.3]])clear(g.x+dx,g.floor+dy,`gate on ${g.floor}: ${dx}, ${dy}`);
   // (a rib stands before the last hand's breadth of the toilet door, as it always has)
-  for(const r of RECESSED_OPENINGS)for(const u of [.03,.5,.93])for(const v of [.03,.5,.97])clear(r.left+(r.right-r.left)*u,r.bottom+(r.top-r.bottom)*v,`${r.id} at ${u}, ${v}`);
+  for(const r of RECESSED_OPENINGS.filter(r=>r.id!=='berth'))for(const u of [.03,.5,.93])for(const v of [.03,.5,.97])clear(r.left+(r.right-r.left)*u,r.bottom+(r.top-r.bottom)*v,`${r.id} at ${u}, ${v}`);
+  // Milo's berth: its rounded opening, the drawers under it and, at the deck, the room for the feet. Its own frame covers the edges.
+  const {floor}=RECESSED_OPENINGS.find(r=>r.id==='berth');
+  for(const u of [-1,-.5,0,.5,1])for(const y of [.70,1.15,1.60])clear(BERTH.x+u*(BERTH.width/2-.02)*(y>1.5?.93:1),FLOOR_Y[floor]+y,`berth at ${u}, ${y}`);
+  for(const u of [-.9,0,.9])clear(BERTH.x+u*BERTH.toe.half,FLOOR_Y[floor]+.06,`under the berth at ${u}`);
 });
 
 test('the ribs keep out of the lanes, and nothing hangs low over the floor',()=>{

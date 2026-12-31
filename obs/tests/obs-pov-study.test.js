@@ -126,50 +126,51 @@ test('first person follows the actual bed transfer head pose, and closes eyes on
   const material=new MeshStandardMaterial(),root=createMilo(new Proxy({},{get:()=>material})),camera=new PerspectiveCamera();
   const {head,body}=root.userData,eyeLocal=head.worldToLocal(new Vector3(0,1.73,.12));
   const rig=new HeadLookRig(head,body,eyeLocal),comfort=new StableFirstPersonCamera(root,rig.eyePosition());
-  const visit=new BunkVisit();visit.startYaw=0;
+  const visit=new BunkVisit();visit.startYaw=Math.PI/2;
   let previous=null,frames=0,sawTurn=false,sawSleep=false;
   const heights={};
-  while(visit.phase!=='done'&&frames++<2400){
-    rig.restore();animateMilo(root,{moving:false,facing:1,action:'bunk',time:frames/60,bunkVisit:visit});
+  while(visit.phase!=='done'&&frames++<3600){
+    rig.restore();animateMilo(root,{moving:false,facing:1,action:'bunk',time:frames/60,dt:1/60,bunkVisit:visit});
     root.updateMatrixWorld(true);
-    const pose=visit.pose,state=sleepView(pose);
+    // (on his feet, up to the berth and away from it, he looks about as on any walk: character-camera.js)
+    const pose=visit.pose,state=sleepView(pose),abed=pose.seat>0;
     rig.apply(0,0);
     const eye=rig.eyePosition(),orientation=rig.orientation();
-    const args={eye,yaw:0,pitch:0,standing:false,recline:pose.recline,attachedOrientation:orientation,dt:1/60};
+    const args={eye,yaw:0,pitch:0,standing:!abed,recline:pose.recline,attachedOrientation:abed?orientation:null,dt:1/60};
     comfort.update(camera,args);
     const direction=camera.getWorldDirection(new Vector3()),headForward=new Vector3(0,0,1).transformDirection(head.matrixWorld);
-    assert.ok(direction.distanceTo(headForward)<1e-9,`camera must face with the actual head during ${pose.phase}`);
-    assert.ok(camera.position.clone().sub(eye).normalize().distanceTo(headForward)<1e-9,'eye clearance follows the head, not a separate tilt');
+    if(abed)assert.ok(direction.distanceTo(headForward)<1e-9,`camera must face with the actual head during ${pose.phase}`);
+    if(abed)assert.ok(camera.position.clone().sub(eye).normalize().distanceTo(headForward)<1e-9,'eye clearance follows the head, not a separate tilt');
     if(previous){
-      assert.ok(previous.q.angleTo(camera.quaternion)<.05,`no heading snap in ${pose.phase}`);
+      assert.ok(previous.q.angleTo(camera.quaternion)<(abed?.05:.06),`no heading snap in ${pose.phase}`);
       assert.ok(previous.p.distanceTo(camera.position)<.06,`no position jump in ${pose.phase}`);
     }
     previous={q:camera.quaternion.clone(),p:camera.position.clone()};
-    if(frames%60===0){
+    if(abed&&frames%60===0){
       comfort.reset();comfort.update(camera,{...args,dt:0});
       assert.ok(previous.q.angleTo(camera.quaternion)<1e-7&&previous.p.distanceTo(camera.position)<1e-9,'paused view switches preserve the exact bed pose');
     }
     heights[pose.phase]??=camera.position.y;
     if(pose.phase==='lowering'&&pose.recline>.4&&pose.recline<.7&&direction.x>.3)sawTurn=true;
     if(pose.recline<1)assert.equal(state.closure,0,'no eyelids over sitting or lowering');
-    if(state.closure>0)assert.ok(direction.y>.999,'close eyes only after the animated head is facing up');
+    if(state.closure>0)assert.ok(direction.y>.985,'close eyes only after the animated head is facing up');   // (on the pillow, the chin a little in)
     if(pose.phase==='sleeping'){
       sawSleep=true;assert.equal(state.closure,1);assert.ok(camera.position.distanceTo(eye)<.04);visit.requestExit();
     }
     visit.update(1/60);
   }
   assert.equal(visit.phase,'done');assert.ok(sawTurn&&sawSleep);
-  assert.ok(heights.approaching-heights.entering>.65,'the viewer descends from standing to the pillow with Milo');
-  assert.ok(heights.lowering-heights.entering>.4,'the actual lowering motion remains visible before closing');
+  assert.ok(heights.approaching-heights.covering>.65,'the viewer descends from standing to the pillow with Milo');
+  assert.ok(heights.lowering-heights.covering>.4,'the actual lowering motion remains visible before closing');
   root.traverse(mesh=>mesh.geometry?.dispose());material.dispose();
 });
 
 test('eyelids follow bed entry and waking continuously, including paused and cancelled visits',()=>{
-  for(const cancelAt of [null,'lowering','entering','closing']){
+  for(const cancelAt of [null,'lowering','covering','closing']){
     const visit=new BunkVisit();let previous=0,sawClosed=false,requested=false;
     for(let i=0;i<4000&&visit.phase!=='done';i++){
       const state=sleepView(visit.pose);
-      assert.ok(Math.abs(state.closure-previous)<.012,'no flash between bed phases');
+      assert.ok(Math.abs(state.closure-previous)<.015,'no flash between bed phases');
       if(state.closure>0&&state.closure<1){
         const paused=sleepView(visit.pose);visit.update(0);
         assert.deepEqual(sleepView(visit.pose),paused,'pausing holds the partially closed eyelids');

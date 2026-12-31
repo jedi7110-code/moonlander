@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {DroidRoutine,DROID_PACE,DROID_JOBS} from '../src/obs/droid-routine.js';
 import {Supplies} from '../src/obs/state.js';
 import {PlantBed} from '../src/obs/plant-state.js';
-import {planDroidTurn} from '../src/obs/droid-turn.js';
+import {planDroidTurn,planDroidOpening} from '../src/obs/droid-turn.js';
 
 test('travel, pivots and hand actions run at 1.6x without speeding up the ship clock',()=>{
   const care=new Supplies(),brain={plants:new PlantBed()},routine=new DroidRoutine({care,brain,actor:{x:1040},cat:{mode:'sleep'}});
   routine.request('laundry');
   for(const s of routine.steps){
     if(s.kind==='walk')assert.ok(Math.abs(Math.hypot(s.to.x-s.from.x,s.to.y-s.from.y,s.to.z-s.from.z)/s.duration-.58*DROID_PACE)<1e-8);
-    if(s.turn)assert.equal(s.duration,planDroidTurn(s.turn.from,s.turn.to).duration/DROID_PACE);
+    if(s.turn)assert.equal(s.duration,(s.turn.walk?planDroidOpening:planDroidTurn)(s.turn.from,s.turn.to).duration/DROID_PACE);
     if(s.kind==='work')assert.equal(s.actionRate,DROID_PACE);
   }
   const wash=routine.steps.find(s=>s.action==='wash');assert.equal(wash.duration,15);

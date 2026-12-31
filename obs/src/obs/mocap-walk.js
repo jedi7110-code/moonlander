@@ -77,6 +77,12 @@ function meanArms(data){
   result.hipHeight=data.frames.reduce((sum,frame)=>sum+frame[data.names.indexOf('Hips')*3+1],0)/data.frames.length;
   armMeans.set(data,result);return result;
 }
+// from: share of the leg's length from which it stretches more gently; turned: rad the foot is turned for all of it
+const EASE={from:.985,turned:.2},ANKLE_TURN=.05,HANGING=[.1,1]; // (rad; how far its toes point down)
+function easeReach(way,length,share){
+  const d=way.length(),from=EASE.from*length,room=length-from;
+  return d>from?way.multiplyScalar(1+share*((from+room*(1-Math.exp(-(d-from)/room)))/d-1)):way;
+}
 const upright=new THREE.Quaternion(),standElbow=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.08,0,0));
 
 // Pose the figure from one sample of joint positions (root space).
@@ -92,8 +98,11 @@ const upright=new THREE.Quaternion(),standElbow=new THREE.Quaternion().setFromEu
 //         `rest` 0..1 how far the leg is simply the standing leg (only where the foot stands at rest),
 //         `bend` (x,z) => {x,z,yaw}: where that place is, and how the foot is turned, on a bent way (lane-walk.js),
 //         `ahead` how far the knee's aim is put forward of the measured one (m, default .30)
+//   tight  0..1, a bend as tight as beside the stairs, a foot on it turned by as much as 60 degrees against the hips: the leg stretches
+//         gently towards one out of its reach, instead of the knee snapping straight (some millimetres short of the place),
+//         and what an ankle cannot turn the thigh does
 // Without options this is the plain mocap pose.
-export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift=0,bob=1,centre=0,sideSway=1,aside=0,forward=0,feet=null}={}){
+export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift=0,bob=1,centre=0,sideSway=1,aside=0,forward=0,feet=null,tight=0}={}){
   const {body,chest,head,arms,legs}=root.userData,plain=walk===1&&sway===1;
   const pelvis=orientation(p.RightUpLeg.clone().sub(p.LeftUpLeg),p.Spine.clone().sub(p.Hips));
   const torso=orientation(p.RightArm.clone().sub(p.LeftArm),p.Neck.clone().sub(p.Hips));
@@ -131,6 +140,8 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
       target.x=placed.x;target.z=placed.z+rest.z*(1-(placed.turnout??1));target.y-=.003*(1-walk);
     }
     const turned=placed?.bend?.(target.x,target.z);
+    // (hanging toes down as it swings, it goes with the leg: turned about the upright then, the ankle would be wrung)
+    if(turned&&tight)turned.yaw*=1-tight*THREE.MathUtils.smoothstep(-new THREE.Vector3(0,0,1).applyQuaternion(foot).y,...HANGING);
     if(turned){target.x=turned.x;target.z=turned.z;foot.premultiply(new THREE.Quaternion().setFromAxisAngle(yAxis,turned.yaw));}
     stood.set(side,{foot,target,placed,turned:turned?.yaw??0});
     const joint=leg.position.clone().sub(hipPivot).applyQuaternion(pelvis).add(hip),x=target.x-joint.x,z=target.z-joint.z;
@@ -173,6 +184,7 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
   for(const {leg,knee,boot,side} of legs){
     const prefix=side<0?'Left':'Right',{foot,target,placed,turned}=stood.get(side);
     target.sub(body.position).applyQuaternion(inversePelvis);
+    if(tight&&turned)easeReach(target.sub(leg.position),knee.position.length()+boot.position.length(),tight*Math.min(1,Math.abs(turned)/EASE.turned)).add(leg.position);
     const pole=p[prefix+'Leg'].clone();pole.y+=.107-data.ankleHeight+.006;
     if(placed){
       // the knee keeps its place relative to the hips; standing, it points straight ahead
@@ -184,7 +196,7 @@ export function applyMocapSample(root,data,p,{walk=1,sway=1,arms:armSwing=1,lift
     // The recorded knee says which way it bends. Off a nearly straight leg that is a matter of millimetres:
     // there it points ahead, a little out, and the thigh is not wrung by them.
     const along=target.clone().sub(leg.position).normalize(),way=pole.sub(leg.position);way.addScaledVector(along,-way.dot(along));
-    way.add(KNEE_AHEAD);if(turned)way.applyAxisAngle(yAxis,turned/2);   // (the knee between the hips and the foot)
+    way.add(KNEE_AHEAD);if(turned)way.applyAxisAngle(yAxis,turned/2+tight*Math.sign(turned)*Math.max(0,Math.abs(turned)/2-ANKLE_TURN));   // (the knee between the hips and the foot)
     solveHingeLeg({leg,knee,boot},target,way);
     if(placed?.rest>0){leg.quaternion.slerp(upright,placed.rest);knee.quaternion.slerp(upright,placed.rest);}
     boot.quaternion.copy(pelvis).multiply(leg.quaternion).multiply(knee.quaternion).invert().multiply(foot);

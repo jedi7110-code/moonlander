@@ -21,7 +21,9 @@ const dt=1/60;
 const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const standing=(o={})=>{const c=new CurtisRoutine({planned:true,firstDelay:Infinity,random:()=>.5,...o});c.active=true;return c;};
 // the view's figure turns toward where he faces at a person's pace (as obs-curtis-walk.test.js)
-const follow=c=>{const y=c.viewYaw??c.yaw,d=angleDelta(y,c.yaw);c.viewYaw=y+Math.sign(d)*Math.min(Math.abs(d),3*dt);};
+// (setting off he comes round with his first steps: MiloWalker's pose tells how far he still is off his way)
+const facing=c=>c.yaw+(c.gait?.pose?.turned.body??0);
+const follow=c=>{if(c.gait?.pose?.turned.body){c.viewYaw=facing(c);return;}const y=c.viewYaw??c.yaw,d=angleDelta(y,c.yaw);c.viewYaw=y+Math.sign(d)*Math.min(Math.abs(d),3*dt);};
 // an aisle x on a deck, away from the ladder well and the cabin ends
 const aisleX=gen.float(-10.5,10.5);
 
@@ -47,8 +49,8 @@ function walkSamples({floor,x0,x1,room,face,off=0}){
   c.hold('window',30);
   const samples=[];
   for(let i=0;i<60*60&&c.step?.kind==='walk';i++){
-    const before={...c.trafficPosition},yaw=c.yaw,gait=c.gait;c.update(dt);follow(c);
-    samples.push({speed:flat(c.trafficPosition,before)/dt,turn:Math.abs(angleDelta(yaw,c.yaw))/dt,side:c.sideStep,gait:c.gait,setOff:Boolean(c.gait)});
+    const before={...c.trafficPosition},gait=c.gait,yaw=gait?facing(c):c.viewYaw??c.yaw;c.update(dt);const now=c.gait?facing(c):yaw;follow(c);
+    samples.push({speed:flat(c.trafficPosition,before)/dt,turn:Math.abs(angleDelta(yaw,now))/dt,side:c.sideStep,gait:c.gait,setOff:Boolean(c.gait)});
   }
   return {c,samples};
 }

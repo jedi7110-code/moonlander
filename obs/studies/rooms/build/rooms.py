@@ -150,7 +150,7 @@ def bodies(modules=MODULES):
 
 
 # How dark the corners get. What is wiped every day keeps cleaner corners than what stands in a drip tray.
-WIPED = ('locker', 'water', 'wash', 'med', 'galley', 'bunk', 'pilot', 'ash', 'seat', 'headset', 'jacket', 'bike', 'switch', 'cabinet', 'parts')
+WIPED = ('locker', 'water', 'wash', 'med', 'galley', 'pilot', 'ash', 'seat', 'headset', 'jacket', 'bike', 'switch', 'cabinet', 'parts')
 
 
 def shaded(name, value):
@@ -161,12 +161,12 @@ def shaded(name, value):
 
 # Drawn round their own foot: placed (or moved about) by src/obs/furniture.js. With where the first of each stands.
 LOCAL = dict(washDoor=(-10.855, HAB, -1.72), washFrame=(-10.12, HAB, 0), medFeet=(4.664, 2 * HAB, -.22), medCouch=(4.664, 2 * HAB, -.22), supplyDoor=(8.17, 0, -1.67),
-             incinerator=(-12.10, 0, -.39), incineratorDoor=(-12.10, .245, .076), pilotDesk=(-8.57, 2 * HAB, 0), bunkBase=(-4.18, HAB, 0), bunkBed=(-4.18, HAB, 0), galley=(-10.05, 0, 0),
+             incinerator=(-12.10, 0, -.39), incineratorDoor=(-12.10, .245, .076), pilotDesk=(-8.57, 2 * HAB, 0), galley=(-10.05, 0, 0),
              growRack=(-6.93, 0, 0), cableDrop=(4.98, HAB, -1.606), cableDropChase=(7.86, 0, -1.869),
              pilotSeat=(-8.57, 2 * HAB, .80), seatBase=(-8.57, 2 * HAB, .80), headset=(-8.57, 2 * HAB, .80), jacket=(-8.57, 2 * HAB, .80),
              bikeFrame=(3.08, 0, .30), bikeWheel=(3.08, .38, .96), bikeCrank=(3.08, .43, .62), bikePedal=(3.22, .43, .775),
              hoist=(11.36, 0, 2.86), switchBus=(-5.74, 2 * HAB + 2.23, -1.605), switchDoor=(-3.63, 2 * HAB + 1.90, -1.605), switchDimmer=(1.06, 2 * HAB + 2.22, -1.605),
-             switchCabin=(-6.00, HAB + 1.45, -1.869), switchPump=(7.47, 1.56, -1.869), switchCargo=(10.75, 2.05, -1.605),
+             switchCabin=(-5.941, HAB + 1.45, -1.606), switchPump=(7.47, 1.56, -1.869), switchCargo=(10.75, 2.05, -1.605),
              cabinetWide=(-12.02, 2 * HAB + 1.7, -1.606), cabinetSlim=(-5.74, 2 * HAB + 1.42, -1.606),
              partsRack=(6.37, HAB + 1.60, -1.605), partsDoor=(-4.20, HAB + 1.95, -1.605), partsManifold=(1.90, 1.95, -1.605))
 
@@ -183,7 +183,7 @@ def surroundings():
 def scene(named):
     """What stands round each piece while its shade is baked, in the piece's own frame."""
     turned_to = lambda name: move(*[-v for v in LOCAL.get(name, (0, 0, 0))])
-    company = {'medFeet': ['medCouch'], 'medCouch': ['medFeet'], 'bunkBase': ['bunkBed'], 'bunkBed': ['bunkBase'], 'washDoor': ['washFrame'], 'supplyDoor': ['supplyHatch'],
+    company = {'medFeet': ['medCouch'], 'medCouch': ['medFeet'], 'washDoor': ['washFrame'], 'supplyDoor': ['supplyHatch'],
                'pilotSeat': ['seatBase'], 'seatBase': ['pilotSeat'], 'headset': ['pilotSeat'], 'jacket': ['pilotSeat'], 'bikeFrame': ['bikeWheel']}
     out = []
     for name in named:
@@ -207,9 +207,9 @@ def standins():
         b.add(box(27., .10, 4.2, .004, base=True), 'girder', move(0, y - .0505, .45))
     b.add(box(.80, 3.2, .10, .004, base=True), 'girder', move(7.60, 1.6, -1.920))                     # recess beside the supply hatch
     b.add(box(.10, 3.2, .34, .004, base=True), 'girder', move(7.15, 1.6, -1.800))
-    b.add(box(1.6, 3.2, .26, .004, base=True), 'girder', move(-5.9, HAB + 1.7, -2.000))                # recess by the bunk
+    b.add(box(.33, 3.2, .26, .004, base=True), 'girder', move(-5.94, HAB + 1.7, -1.737))               # wall between the toilet door and the berth
     b.add(box(3.0, .30, .190, .004, base=True), 'girder', move(11.4, 3.149, 2.775))                    # edge beam the hoist hangs from
-    for w, h, d, x, y, z in ((.1, .1, 4.6, 12.7, 3.20, .50), (.1, 3.2, .5, -5.13, HAB + 1.7, -1.80), (.1, .1, .7, -8.30, 1.30, -1.35)):
+    for w, h, d, x, y, z in ((.1, .1, 4.6, 12.7, 3.20, .50), (.1, .1, .7, -8.30, 1.30, -1.35)):
         b.add(box(w, h, d, .004, base=True), 'girder', move(x, y, z))                                        # so that all of it is one ship
     b.add(box(2.90, 2.48, .15, .004, base=True), 'girder', move(-6.93, 1.27, -1.030))               # back of the grow rack (plants.js)
     return b

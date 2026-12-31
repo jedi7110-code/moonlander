@@ -107,7 +107,7 @@ export function attachMiloShoulder(root){
         bone.position.lerpVectors(line.from,line.to,(SHOULDER.y-y)/UPPER_ARM);bone.scale.copy(rig.arm.scale);bone.updateMatrixWorld(true);
       }
       // (the skin over the elbow lies half way between forearm and upper arm: between that and the arm as it lies, that is)
-      if(support){support.quaternion.copy(rig.arm.quaternion).invert().multiply(steps[STEPS].bone.quaternion).slerp(rig.elbow.quaternion,.5);support.updateMatrixWorld(true);}
+      if(support){support.quaternion.copy(rig.arm.quaternion).invert().multiply(steps[STEPS].bone.quaternion).slerp(rig.skinElbow?q.copy(rig.elbow.quaternion).multiply(rig.skinElbow.quaternion):rig.elbow.quaternion,.5);support.updateMatrixWorld(true);}
       // (the trunk's own skin beside the joint, and half of the way from there to the arm, in place as in direction)
       const {bone}=half;at.set(rig.side*MIDDLE.x,SHOULDER.y,MIDDLE.z).multiply(chest.scale).add(line.rise).applyQuaternion(chest.quaternion).add(chest.position);
       girdle.bone.position.copy(at);girdle.bone.quaternion.copy(chest.quaternion);girdle.bone.scale.copy(chest.scale);girdle.bone.updateMatrixWorld(true);

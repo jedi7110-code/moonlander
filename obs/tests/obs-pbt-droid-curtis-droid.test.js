@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {forAll,gen} from './support/property.js';
-import {DroidRoutine,DROID_FLOORS,DROID_LANE,DROID_PACE} from '../src/obs/droid-routine.js';
+import {DroidRoutine,DROID_FLOORS,DROID_LANE} from '../src/obs/droid-routine.js';
 import {CrewMotion,CatMotion,CatRoutine,Supplies,advanceCabinTraffic,ROBOT_DETOUR} from '../src/obs/state.js';
 import {PlantBed} from '../src/obs/plant-state.js';
 import {CabinStairs,stairSeconds,ladderSeconds} from '../src/obs/stair-traffic.js';
@@ -13,7 +13,6 @@ import {crewLadderPath,ladderPathsConflict} from '../src/obs/ladder-traffic.js';
 import {worldActor} from '../src/obs/curtis-traffic.js';
 import {CurtisRoutine,CURTIS_WALK_SPEED} from '../src/obs/curtis-routine.js';
 import {CABIN_FLOOR_Y} from '../src/obs/layout.js';
-import {DROID_GAIT,LADDER_ENTRY,DROID_LADDER_LANDING} from '../src/obs/pace.js';
 import {CabinSoundEvents} from '../src/obs/sound-events.js';
 import {LADDER_X,FLOORS} from '../src/obs/layout.js';
 
@@ -100,7 +99,8 @@ test('a paused tick changes nothing, and turning away from the shaft is never he
 });
 
 // bug: MB-29, STAIR-11
-test('the droid turns only on its turn steps, never on the rungs or the landing, and at most 0.1 rad a frame (bug: MB-29, STAIR-11)',()=>{
+// (a walk begins while it still comes round: droid-turn.js)
+test('the droid turns only on its turn steps and as it sets off from them, never on the rungs or the landing, and at most 0.17 rad a frame (bug: MB-29, STAIR-11)',()=>{
   forAll(gen.record({job:gen.pick(['feed','laundry','toilet','shower','cook','harvest']),stairs:gen.pick(['none','quickest','stairs']),dt:gen.pick([1/30,1/60])}),({job,stairs:mode,dt})=>{
     const care=new Supplies();care.catBowl=0;care.supplies.food=1;
     const plants=new PlantBed();for(const row of plants.rows)row.growth=1;
@@ -111,10 +111,10 @@ test('the droid turns only on its turn steps, never on the rungs or the landing,
     assert.ok(routine.request(job),`the ${job} job starts`);
     let yaw=routine.position.yaw;
     for(let i=0;i<900/dt&&!routine.docked;i++){
-      routine.stairs?.update(dt);const kind=routine.step?.kind;routine.update(dt);
+      routine.stairs?.update(dt);const step=routine.step,kind=step?.kind;routine.update(dt);
       const now=routine.position.yaw,d=turn(yaw,now);
-      if(d>1e-9)assert.ok(['turn','stairs'].includes(kind),`yaw changes by ${d.toFixed(3)} on a ${kind} step`);
-      assert.ok(d<=.1+1e-9,`${d.toFixed(3)} rad in a frame on a ${kind} step`);
+      if(d>1e-9)assert.ok(['turn','stairs'].includes(kind)||step.turnIn&&routine.age<1.2,`yaw changes by ${d.toFixed(3)} on a ${kind} step`);
+      assert.ok(d<=5.2*dt,`${d.toFixed(3)} rad in a frame on a ${kind} step`);
       yaw=now;
     }
     assert.ok(routine.docked,'back on the dock');
@@ -155,13 +155,11 @@ test('from anywhere to anywhere, the quickest routing takes the faster way and t
       assert.equal(curtis(new CabinStairs({right})),!ladder,'Curtis takes the quicker way');
       assert.equal(curtis(new CabinStairs({right,quickest:false})),true,'the stair studies keep the stairs');
     }
-    // the droid: its own pace on the floor and the rungs, and its ladder entry and landing
+    // the droid: by the stairs, however much longer that takes
     const droid=stairs=>{const r=new DroidRoutine({care:new Supplies()});r.stairs=stairs;r.plan={x:fromX,y:DROID_FLOORS[from],z:DROID_LANE,floor:from,yaw:0};r.travel(to,toX,DROID_LANE);return r.steps.some(s=>s.kind==='stairs');};
     const droidTrip=new CabinStairs({right}).trip(from,to,fromX,toX,{fromZ:DROID_LANE,toZ:DROID_LANE});
     if(droidTrip){
-      const w={speed:DROID_GAIT.speed*DROID_PACE,climb:.40*DROID_PACE,transfer:LADDER_ENTRY.seconds+DROID_LADDER_LANDING.seconds};
-      const ladder=ladderSeconds(droidTrip,fromX,toX,w)<stairSeconds(droidTrip,fromX,toX,w.speed);
-      assert.equal(droid(new CabinStairs({right})),!ladder,'the droid takes the quicker way');
+      assert.equal(droid(new CabinStairs({right})),true,'the droid takes the stairs');
       assert.equal(droid(new CabinStairs({right,quickest:false})),true);
     }
   },{runs:300});

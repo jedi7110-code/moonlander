@@ -42,17 +42,18 @@ for(const id of ['medical'])test(`${id}: an interrupted transfer returns through
     assert.ok(frames<maxFrames);assert.equal(brain.reclineExit,null);assert.equal(brain.actStation,'hydro');assert.ok(actor.busy);
   }
 });
-test('capsule interruptions wait for an open lid and a completed rise before walking',()=>{
-  for(const elapsed of [.5,3,6,9]){
+test('called out of bed he throws the blanket open, rises and makes the bed before he walks',()=>{
+  for(const elapsed of [.5,3,7.5,12,15,20]){let checked=0;
     const {brain,actor}=setup('bunk');brain.update(elapsed);brain._go(getStation('hydro'));
     assert.equal(currentAction(brain),'bunk');assert.equal(actor.busy,false);
     let frames=0;
     while(brain.bunkVisit&&frames++<1800){
       const visit=brain.bunkVisit;
-      if(['lowering','entering','leaving','rising'].includes(visit.phase))assert.equal(visit.pose.open,1);
+      if(['lowering','rising','seated'].includes(visit.phase)){assert.equal(visit.pose.blanket,1);assert.equal(visit.pose.seat,1);checked++;}
+      if(['standing','departing'].includes(visit.phase)){assert.equal(visit.pose.blanket,0);assert.equal(visit.pose.recline,0);checked++;}
       assert.equal(actor.busy,false);brain.update(1/60);
     }
-    assert.ok(frames<1800);assert.equal(brain.actStation,'hydro');assert.ok(actor.busy);
+    assert.ok(frames<1800);assert.ok(checked>60,`${checked} frames looked at`);assert.equal(actor.aside,null);assert.equal(brain.actStation,'hydro');assert.ok(actor.busy);
   }
 });
 test('a playing cat lowers its paw without standing abruptly, then rises before a feeding command',()=>{

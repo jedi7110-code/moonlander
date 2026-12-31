@@ -70,7 +70,7 @@
 | `build/rooms.py` | 壁コンソール。全部の形の一覧、置き場所 `LOCAL`、陰の濃さ `shaded` |
 | `build/joinery.py` | 家具共通の部品（扉、取っ手、くぼみ、管）と色 |
 | `build/cabinets.py` | 戸棚、給水機、浴室の扉、医務 |
-| `build/machines.py` | 冷却タンク、補給ハッチ、焼却炉、操縦席の台、寝台 |
+| `build/machines.py` | 冷却タンク、補給ハッチ、焼却炉、操縦席の台（寝台は [bunk-recess](../bunk-recess/README.md)） |
 | `build/kitchen.py` | 厨房 |
 | `build/seats.py` | 操縦席の椅子と、その上の上着・ヘッドセット。運動用の自転車 |
 | `build/cargo.py` | 貨物の巻き上げ機、壁のスイッチ箱・配電箱・部品棚 |

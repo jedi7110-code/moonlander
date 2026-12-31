@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import {hingeAngles} from './gym.js';
 import {applySequentialBedEntry,propOnHands} from './bed-entry.js';
 import {ARM_HANG} from './figure-size.js';
+import {bendTrunk} from './console-pose.js';
 
 const smooth=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);
 const lerp=THREE.MathUtils.lerp;
 
-export function applyBedTransferPose(root,pose,{top,walkDepth,standingDepth,seatDepth},startYaw=0){
-  if(pose.entry>0){applySequentialBedEntry(root,pose,{top,standingDepth});return;}
+export function applyBedTransferPose(root,pose,{top,walkDepth,standingDepth,seatDepth,lean=0,edge,surface=top},startYaw=0){
+  if(pose.entry>0){applySequentialBedEntry(root,pose,{top,standingDepth,edge,surface});return;}
   const {body,head,arms,legs}=root.userData;
   const {seat,recline,turn,depth,phase,approach}=pose;
   const lay=smooth(recline,.25,1),angle=-Math.PI/2*lay,c=Math.cos(angle),s=Math.sin(angle);
@@ -44,5 +45,7 @@ export function applyBedTransferPose(root,pose,{top,walkDepth,standingDepth,seat
     boot.rotation.set(footPitch-angle-leg.rotation.x-knee.rotation.x,0,0);
   }
   root.position.z=depth;
-  propOnHands(root,{lay},{top},smooth(seat,.45,1));
+  // (lean: rad he bends forward half way down, his weight over his feet and his head out of the way of what is above)
+  if(lean&&seat>0&&seat<1)bendTrunk(root,lean*Math.sin(Math.PI*seat)**1.2);
+  propOnHands(root,{lay},{top:surface,edge},smooth(seat,.45,1));
 }

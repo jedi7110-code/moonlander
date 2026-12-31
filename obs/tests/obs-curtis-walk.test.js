@@ -67,16 +67,21 @@ test('a sharp corner ends a walk; the curves round the lounge table do not',()=>
   assert.ok(CURTIS_GAIT.bend<Math.PI/2);
 });
 
-test('standing facing away, he turns on the spot before the first step',()=>{
-  const c=new CurtisRoutine({planned:true,firstDelay:Infinity});c.active=true;
-  c.position={x:2,y:3.392,z:.78};c.aisleTo(5,1);c.hold('coffee',30);c.viewYaw=-Math.PI/2;
-  c.update(dt);
-  assert.ok(c.turn,'turning');assert.equal(c.gait,null);
-  const start={...c.position};
-  for(let i=0;i<30&&c.turn;i++)c.update(dt);
-  assert.equal(flat(c.position,start),0,'no travel while turning');
-  for(let i=0;i<240&&!c.gait;i++)c.update(dt);
-  assert.ok(c.gait,'then he sets off');
+test('standing facing away, he comes round with his first steps; with no room for them he turns on the spot first',()=>{
+  // (studies/milo/turn-research.md)
+  const from=(to,yaw)=>{const c=new CurtisRoutine({planned:true,firstDelay:Infinity});c.active=true;c.position={x:2,y:3.392,z:.78};c.aisleTo(to,1);c.hold('coffee',30);c.viewYaw=yaw;c.update(dt);return c;};
+  const c=from(5,-Math.PI/2);
+  assert.ok(c.gait&&!c.turn,'he sets off at once');assert.ok(Math.abs(Math.abs(c.gait.pose.turned.body)-Math.PI)<1e-6,'still facing where he faced');
+  for(let i=0;i<150;i++)c.update(dt);
+  assert.ok(Math.abs(c.gait.pose.turned.body)<1e-9&&Math.abs(c.gait.pose.feet.Left.yaw)<1e-9&&Math.abs(c.gait.pose.feet.Right.yaw)<1e-9,'and after a few steps the way he goes');
+  // (right after a step to the side one foot is still in the air: it is set down in a turn on the spot, and not through the deck)
+  const beside=from(5,Math.PI/2);beside.gait=null;beside.viewYaw=-Math.PI/2;beside.sideStep=true;beside.update(dt);
+  assert.ok(beside.turn&&!beside.gait,'he finishes that step first');
+  const near=from(2.35,-Math.PI/2);assert.ok(near.turn,'turning');assert.equal(near.gait,null);
+  const start={...near.position};for(let i=0;i<30&&near.turn;i++)near.update(dt);
+  assert.equal(flat(near.position,start),0,'no travel while turning');
+  for(let i=0;i<240&&!near.gait;i++)near.update(dt);
+  assert.ok(near.gait&&near.gait.pose.turned.body===0,'then he sets off straight');
 });
 
 test('held up while walking, he comes to a stop in step, short of the one in his way',()=>{

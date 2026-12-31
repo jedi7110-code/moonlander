@@ -1,5 +1,5 @@
 import {Box3,Vector3} from 'three';
-import {CAT_PORT} from './layout.js';
+import {catCutZ} from './layout.js';
 import {createXRInstances,isWorldVisible} from './xr-instances.js';
 
 export const XR_FRAMEBUFFER_SCALE=.6;
@@ -106,7 +106,7 @@ export class XRCharacterPicker {
     for(const {id,box} of this.characters){
       if(box.isEmpty()||!raycaster.ray.intersectBox(box,this.point))continue;
       const distance=raycaster.ray.origin.distanceTo(this.point);
-      if(distance<raycaster.near||distance>raycaster.far||(id==='cat'&&this.point.z<CAT_PORT.wallZ))continue;
+      if(distance<raycaster.near||distance>raycaster.far||(id==='cat'&&this.point.z<catCutZ()))continue;
       if(!closest||distance<closest.distance)closest={type:'character',id,distance,point:this.point.clone()};
     }
     if(closest)return closest;

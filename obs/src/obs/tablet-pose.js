@@ -37,7 +37,7 @@ export function createGripHandGeometry(skin,side=0){
       const closed=THREE.MathUtils.lerp(to[j],to[j+1],(Math.abs(x)-from[j])/(from[j+1]-from[j]));
       const nx=THREE.MathUtils.lerp(Math.abs(x),closed,1-smooth(y,.880,.934)),ny=.934+(y-.934)*.80;
       position.setXYZ(i,handSide*nx,ny,z);
-      if(ny>.910)continue;
+      if(ny>.905)continue; // (there the wrist folds)
       const thumb=(1-smooth(Math.abs(x),.173,.183))*(1-smooth(z,-.020,-.006));
       const rank=THREE.MathUtils.clamp(Math.round((nx-.186)/.014),0,3),finger=handSide<0?3-rank:rank;
       const base=.934-.078+Math.abs(finger-1.5)*.009,curl=1-smooth(ny,base+.004,base+.024);

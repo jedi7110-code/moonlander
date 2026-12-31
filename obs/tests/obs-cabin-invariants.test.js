@@ -183,6 +183,23 @@ test('CLEARANCE milo-cat: Milo setting off up the left stairs waits for Lucy com
   const r=soakSeed({seed:73,minutes:13});
   assert.ok(!r.violations.CLEARANCE?.keys['milo-cat'],r.violations.CLEARANCE&&describe(r.violations.CLEARANCE));
 });
+// (seed 3 t=135.833 s after Lucy's way down from the berth changed: giving way to Curtis along her lane she stopped
+// short of Milo's place in the aisle while he sat on the sofa behind the table, and she and Curtis stood there for good)
+test('WAIT: Lucy walks by in front of the lounge table while Milo sits behind it, and stops short of him while he stands there',()=>{
+  const by=(settled,from,to)=>{
+    const actor=new CrewMotion({floor:1,x:1080,planned:true}),m=new CatMotion({turns:true});actor.settled=settled;
+    Object.assign(m,{floor:1,y:FLOORS[1].y,x:700+from/.022,z:CAT_PORT.walkZ,onSofa:false,elevation:0,heading:Math.sign(to-from)*Math.PI/2});
+    let arrived=false;m.queue=[{type:'walk',x:700+to/.022,giveWay:true}];m.onArrive=()=>{arrived=true;};
+    for(let i=0;i<12*60&&!arrived;i++)m.update(DT,actor,null);
+    return arrived;
+  };
+  for(const [from,to] of [[7.6,9.6],[9.6,7.2]]){assert.ok(by(true,from,to),`from ${from}, he sits`);assert.ok(!by(false,from,to),`from ${from}, he stands`);}
+  // and the brain says so only while he sits: not on his way in or out
+  const c=createCabin({seed:3});let sat=0;
+  try{for(let i=0;i<150/DT;i++){c.step();const {brain,actor}=c;if(actor.settled){sat++;assert.ok(brain.isSeatedInLounge()&&!brain.loungeEntry&&!brain.loungeExit);}}}
+  finally{c.dispose();}
+  assert.ok(sat>600,`${sat}`);
+});
 // (found by the 120-minute soak after the fixes above: Milo walking the lounge-table bulge passed
 // 0.32 m from Lucy standing in her lane there; he now stops short of her and she gives way, CAT_CROWD)
 test('CLEARANCE milo-cat: Milo in front of the lounge table keeps clear of Lucy standing in her lane (was seed 10 t=3360.217 s: 0.32 m)',()=>{

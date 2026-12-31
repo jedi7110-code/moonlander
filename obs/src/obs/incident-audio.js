@@ -1,16 +1,18 @@
 import {pursuitContact} from './incident-gait.js';
 import {createCabinRoom} from './cabin-room.js';
 import {CONTROL_AT,incidentFrame} from './curtis-incident.js';
+import {EFFECTS} from './incident-effects.js';
 
 const startDistance=incidentFrame(CONTROL_AT).advance;
 
-// Mechanical effects only. All character vocals use the recorded reel.
+// The light mechanical effects. What is heavy comes from a reel of its own (incident-effects.js, made from recordings by
+// studies/audio/incident-effects.py): the capsules, what Curtis weighs, and the robot he breaks. All character vocals use the recorded reel.
 // The whole scene is held back by 4 dB (the user, 2026-12-28): these here, and the reel by its gain in sound-library.js.
 const SCENE=.63;
 function samples(kind,rate){
-  const length={cutter:1.16,bite:.5,hatch:.85,vent:1.84,swing:.31,spray:.76,impact:.46,smash:.84,table:.74,stomp:.28,tread:.36,scrape:.31,pickup:.32}[kind];
+  const length={bite:.5,hatch:.85,vent:1.84,swing:.31,spray:.76,impact:.46,table:.74,pickup:.32}[kind];
   const data=new Float32Array(Math.ceil(rate*length));
-  let phase=0,breath=0,peak=.01;
+  let breath=0,peak=.01;
   const filters=[[0,0],[0,0],[0,0]];
   function formant(i,x,hz,width){
     const f=filters[i],r=Math.exp(-Math.PI*width/rate);
@@ -19,11 +21,7 @@ function samples(kind,rate){
   for(let i=0;i<data.length;i++){
     const t=i/rate,u=t/length,noise=Math.random()*2-1;
     breath+=.18*(noise-breath);
-    if(kind==='cutter'){
-      phase+=(112+31*Math.sin(Math.PI*u)-9*Math.sin(t*17))/rate;
-      data[i]=(Math.sin(phase*37.7)*.27+Math.sin(phase*12.57)*.44+
-        (.55+.33*Math.sin(phase*6.28))*noise)*Math.sin(Math.PI*u)**.48;
-    }else if(kind==='bite'){
+    if(kind==='bite'){
       const crunch=formant(0,noise,1070-700*u,310);
       const throat=formant(1,breath,124+55*Math.sin(9*u),69);
       const rasp=Math.max(0,Math.sin(107*t)+Math.sin(151*t));
@@ -34,23 +32,11 @@ function samples(kind,rate){
       const bolt=Math.max(0,t-.68);
       data[i]=(.27*noise+.19*Math.sin(695*t))*Math.sin(Math.PI*u)+
         (bolt>0?Math.exp(-28*bolt)*(Math.sin(440*bolt)+.45*noise):0);
-    }else if(kind==='tread'){
-      // A heavy palm on the steel tread followed by the short ring of
-      // the stair frame. Leave room in the mix for the pursuer's voice.
-      const thump=Math.sin(6.283*(104-144*t)*t)*Math.exp(-20*t);
-      const steel=.148*Math.sin(6.283*254*t)+.08*Math.sin(6.283*613*t);
-      data[i]=thump+steel*Math.exp(-13*t)+.48*noise*Math.exp(-61*t);
-    }else if(kind==='stomp'){
-      const slam=Math.sin(6.283*(92-105*t)*t)*Math.exp(-19*t);
-      data[i]=slam+.61*breath*Math.exp(-34*t)+.24*Math.sin(6.283*198*t)*Math.exp(-26*t);
-    }else if(kind==='scrape'){
-      const rub=formant(0,noise,620+260*u,120)+.4*formant(1,noise,1780,180);
-      data[i]=rub*Math.sin(Math.PI*u)+.36*noise*Math.exp(-48*t);
-    }else if(kind==='smash'||kind==='table'){
+    }else if(kind==='table'){
       // Crumpling casing, then smaller metal strikes as the pieces land.
       for(const hit of [0,.047,.138,.326,.492]){
         const a=t-hit;if(a<0)continue;
-        const tone=(kind==='table'?172:295)+hit*1480;
+        const tone=172+hit*1480;
         data[i]+=(hit===0?1:.35)*((noise*.48+breath*2)*Math.exp(-25*a)+
           Math.sin(6.283*(84-50*a)*a)*.54*Math.exp(-16*a)+
           (.20*Math.sin(6.283*tone*a)+.12*Math.sin(6.283*2.33*tone*a))*Math.exp(-10*a));
@@ -66,7 +52,7 @@ function samples(kind,rate){
     }
     peak=Math.max(peak,Math.abs(data[i]));
   }
-  const volume={hatch:.27,vent:.23,bite:.37,cutter:.22,swing:.22,spray:.22,stomp:.22,tread:.26,scrape:.16}[kind]??.55;
+  const volume={hatch:.27,vent:.23,bite:.37,swing:.22,spray:.22}[kind]??.55;
   for(let i=0;i<data.length;i++)data[i]*=SCENE*volume/peak;
   return data;
 }
@@ -83,14 +69,14 @@ const takes={
   miloFall:[[19.96,1.32]]
 };
 // What goes on under Milo's words, not over them, and how far it is held back.
-const UNDER={change:.24,lunge:.4,snarl:.45};
+const UNDER={change:.24,lunge:.4,snarl:.45,spray:.55};
 // Lucy, startled and then running: her one recorded cry (cat-meow.wav), quicker and higher than when she is hungry.
-// [start, duration] in it, rate, volume. As the picture comes down to her, and as she bolts.
-const lucy={catStartled:[.15,.61,1.3,2.8],catFleeing:[.15,1.12,1.2,2.6]};
+// [start, duration] in it, rate, volume. As the picture comes down to her, and as she bolts; and from where she hides.
+const lucy={catStartled:[.15,.61,1.3,2.8],catFleeing:[.15,1.12,1.2,2.6],catHidden:[.15,.80,1.18,2.4]};
 export function incidentAudio(audio,random=Math.random){
-  const cache=new Map(),playing=new Set(),last=new Map();
+  const cache=new Map(),playing=new Set(),heavy=new Set(),last=new Map();
   let voice=null,changing=false,jet=null,speech=null,said=null;
-  void audio.loadDeferred('incidentVoices');
+  void audio.loadDeferred('incidentVoices');void audio.loadDeferred('incidentEffects');
   // Words, groans and cries are all heard in the same narrow cabin.
   let room;
   const utter=(options,id='incidentVoices')=>{
@@ -105,7 +91,16 @@ export function incidentAudio(audio,random=Math.random){
   function play(kind,{pursuit=false,volume=1,pitch=1}={}){
     if(!audio.audible)return;
     if(lucy[kind]){
-      const [offset,duration,rate,volume]=lucy[kind];utter({offset,duration,rate,volume},'catMeow');return;
+      const [offset,duration,rate,loud]=lucy[kind];utter({offset,duration,rate,volume:loud*volume},'catMeow');return;
+    }
+    if(EFFECTS[kind]){
+      // Never the same take twice running.
+      const pool=EFFECTS[kind],prev=last.get(kind)??-1,index=pool.length<2?0:(prev+1+(pool.length>2?Math.floor(random()*(pool.length-1)):0))%pool.length;last.set(kind,index);
+      const [offset,duration]=pool[index],heard=utter({offset,duration,rate:pitch,volume},'incidentEffects');if(heard)heavy.add(heard);
+      for(const voice of heavy)if(voice.ended)heavy.delete(voice);
+      // With the robot its wires are torn open: heard for as long as the sparks are seen (incident-droid.js).
+      if(kind==='smash')play('sparks',{volume});
+      return;
     }
     if(takes[kind]){
       // A distant chase call must never cut off pain, a hit or a fall.
@@ -146,6 +141,7 @@ export function incidentAudio(audio,random=Math.random){
     playing.add(node);node.start();
   }
   function under(speaking){
+    if(jet&&Boolean(jet.under)!==speaking){jet.under=speaking;jet.gain.gain.setTargetAtTime(speaking?UNDER.spray:1,audio.context.currentTime,speaking?.06:.20);}
     const level=voice?.gain?.gain;if(!voice?.yields||!level||voice.ended||voice.stopping||Boolean(voice.under)===speaking)return;
     voice.full??=voice.volume;voice.under=speaking;voice.volume=voice.full*(speaking?voice.yields:1);
     level.setTargetAtTime(voice.volume,audio.context.currentTime,speaking?.06:.20);
@@ -161,7 +157,7 @@ export function incidentAudio(audio,random=Math.random){
       const volume=route?Math.max(.5,1-.045*Math.max(0,fight.gap-3)):1;
       if(contact){
         const {cue,right}=contact;
-        play(cue,{volume:volume*(right?1:.82),pitch:(right?.92:1.03)+random()*.05});
+        play(cue,{volume:volume*(right?1:.82),pitch:(right?.95:1.03)+random()*.05});
         if(cue!=='scrape')fight.thudAt=fight.time;
       }
       if(route&&fight.time>=nextCall){
@@ -201,6 +197,7 @@ export function incidentAudio(audio,random=Math.random){
     // He is cut off in the middle of a word.
     hush(){if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=said=null;},
     stop(){stopVoice();if(speech&&!speech.ended&&!speech.stopping)audio.stopVoice(speech);speech=null;for(const node of playing)node.stop();playing.clear();
+      for(const voice of heavy)if(!voice.ended&&!voice.stopping)audio.stopVoice(voice);heavy.clear();
       const left=room;room=undefined;if(left)setTimeout(()=>left.close(),900)?.unref?.();} // (once it has rung out)
   };
 }

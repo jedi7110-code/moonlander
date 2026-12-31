@@ -3,7 +3,6 @@ import {cabinAlarmActive} from './environment.js';
 import {hatchOpening} from './delivery.js';
 import {catPortOpening} from './cat-ports.js';
 import {DROID_WALK_CYCLE_DISTANCE} from './pace.js';
-import {BUNK_PHASE_SECONDS} from './bunk-visit.js';
 import {CABIN_SOUNDS,DROID_POWER_SOUND_IDS} from './sound-library.js';
 import {KIBBLE_STREAM,KIBBLE_CONTACT_DELAY} from './kibble-timing.js';
 import {diningPhase,MEAL_SPOON_CONTACTS} from './dining-timing.js';
@@ -21,8 +20,6 @@ const potLocation={x:-10.56,y:1.075+.23,z:-.17};
 const catDoorLocations=FLOORS.map(floor=>({x:(CAT_PORT.x-700)*.022,y:(870-floor.y)*.016+.045+CAT_PORT.height/2,z:CAT_PORT.wallZ+.055}));
 const catVocalModes=new Set(['look','prone','walk','follow','fetch','idle']);
 const chaseMouseCues=[{age:.65,id:'mouseSqueak1'},{age:2.8,id:'mouseSqueak2'}];
-const bedStrokes={opening:'bedPiston',closing:'bedPiston',waking:'bedPiston',sealing:'bedPiston',extending:'bedSlide',entering:'bedSlide',leaving:'bedSlide',retracting:'bedSlide'};
-const bedLocation={x:(getStation('bunk').x-700)*.022,y:(870-FLOORS[getStation('bunk').floor].y)*.016+.7,z:-.26};
 
 // Read only simulation state. This advances while muted, so turning sound on
 // never replays a backlog. Rendering, mirrors and multiple XR eyes cannot emit.
@@ -57,23 +54,6 @@ export class CabinSoundEvents {
     // One reused voice per motor; never a buzz per stroke or render frame.
     this.audio.setLoop('grooming-clipper','clipper',Boolean(clipping),{position});
     this.audio.setLoop('grooming-shaver','shaver',Boolean(shaving),{position});
-  }
-  bunk(dt,visit){
-    const previous=this.previousBunk,phase=visit?.phase,age=visit?.age??0;
-    const changed=previous?.visit!==visit||previous?.phase!==phase;
-    const discontinuity=dt>.1||(previous&&previous.visit===visit&&previous.phase===phase&&age<previous.age);
-    if((changed||discontinuity)&&this.bedVoice){this.audio.stopVoice(this.bedVoice);this.bedVoice=null;}
-    const id=bedStrokes[phase];
-    // One finite stroke per new mechanical phase, never per render/frame.
-    // Joining mid-stroke, seeking, muted/late loading or unpausing cannot replay it.
-    if(previous&&changed&&!discontinuity&&id&&age<=dt+1e-6){
-      const seconds=visit.seconds?.[phase]??BUNK_PHASE_SECONDS[phase];
-      // The lid sound is a natural-speed stroke, not a fill for the whole
-      // animation. Never slow it down to match a longer opening/closing.
-      const rate=id==='bedPiston'?1:CABIN_SOUNDS[id].duration/seconds;
-      this.bedVoice=this.audio.play(id,{position:bedLocation,rate});
-    }
-    this.previousBunk={visit,phase,age};
   }
   droidPower(dt,droid){
     if(this.droidPowerVoice?.ended||this.droidPowerVoice?.stopping)this.droidPowerVoice=null;
@@ -244,7 +224,7 @@ export class CabinSoundEvents {
   }
   update(dt,{actor,brain,droid,airlock,care,cat,curtis}){
     if(!(dt>0))return;
-    const audio=this.audio,bathroom=brain.bathroom,pose=bathroom?.pose;
+    const audio=this.audio,bathroom=brain.bathroom,pose=bathroom?.pose,bed=brain.bunkVisit?.pose;
     this.alarm(brain.environment);
     for(const id of ['shower','toilet'])this.door(id,bathroom?.id===id?(pose?.opening??0):droid?.door===id?droid.opening:0,locations[id],.75);
     this.door('inner',airlock?.opening??0,locations.inner);
@@ -255,7 +235,6 @@ export class CabinSoundEvents {
     this.startledCat(cat);
     this.hungryCat(dt,cat);
     this.chaseVocals(dt,cat);
-    this.bunk(dt,brain.bunkVisit);
     this.meal(dt,actor,brain);
     this.grooming(actor,brain.grooming);
     this.droidPower(dt,droid);
@@ -273,12 +252,13 @@ export class CabinSoundEvents {
     if(bathroom===this.previousBathroom&&bathroom?.id==='toilet'&&this.previousBathroomPhase==='use'&&bathroom.phase==='reopen')audio.play('flush',{position:locations.toilet});
     this.previousBathroom=bathroom;this.previousBathroomPhase=bathroom?.phase;
     const stairs=actor.onStairs,onStair=stairs?.trip.frame(stairs.t);
-    const milo=onStair?{x:onStair.x,y:onStair.y+.1,z:onStair.z}:{x:(actor.x-700)*.022,y:(870-actor.y)*.016+.1,z:pose?.depth??.78};
+    const milo=onStair?{x:onStair.x,y:onStair.y+.1,z:onStair.z}:{x:(actor.x-700)*.022,y:(870-actor.y)*.016+.1,z:pose?.depth??bed?.depth??.78};
     const walking=actor.busy&&!actor.climbing&&!actor.waitingForHatch&&!actor.waitingForCat&&!actor.waitingForDroid&&!actor.waitingForStairs&&!actor.stairWaiting;
     // (a planned walk counts the cycle's own phase: a footfall sounds where a foot lands, not where the walk starts)
     const planned=actor.planned&&!stairs;
     this.stride('milo',(actor.walkDistance??0)*.022,planned?Boolean(actor.gait):walking,walkCycle.cycleDistance/2,milo,'boots',Boolean(planned));
     this.stride('bathroom',pose?.walkDistance??0,Boolean(pose?.moving),walkCycle.cycleDistance/2,milo,'boots',Boolean(pose?.gait));
+    this.stride('bunk',bed?.walk.walkDistance??0,Boolean(bed?.moving),walkCycle.cycleDistance/2,milo,'boots',true);
     // Count ladder rungs from height, not time; waiting on the ladder is silent.
     // Height can increase or decrease; use travelled height for rung contacts.
     if(actor.climbing&&this.lastY!==undefined&&Math.abs(actor.y-this.lastY)<20){

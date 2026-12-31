@@ -133,7 +133,8 @@ test('Curtis descends more slowly than Milo and plants his feet on the treads',(
     if(!span)continue;
     const speed=60*(s.chaser-before);
     assert.ok(speed>1.5&&speed<1.9);
-    if(trip.flightGap(s.at)===0)assert.ok(f.velocity>speed);
+    // (not in the frame that takes him onto the flight: that is part landing)
+    if(trip.flightGap(s.at)===0&&trip.flightGap(s.at-.06)===0)assert.ok(f.velocity>speed);
     samples++;
     const x=(s.chaser-span.t0)*span.flight.cos;
     const gait=pursuitGait(frame,17.8+f.time,f);

@@ -104,8 +104,8 @@ export function createHeldHandGeometry(skin,side=0){
     }
     const bones=['hand',...[0,1,2,3,'thumb'].flatMap(k=>[0,1,2].map(j=>`held ${typeof k==='number'?'finger'+k:k} ${j}`))].map((name,i)=>names.indexOf(i?`Milo skin ${prefix} ${name}`:`Milo skin ${prefix}_hand`));
     for(const n of nodes){
-      // Toward the wrist the skin keeps the weights it had.
-      const own=1-smooth(n.p.y,-.030,-.010);if(own<=0)continue;
+      // Toward the wrist the skin keeps the weights it had: round its joint (WRIST_DROP, milo-forearm.js) it folds as ever.
+      const own=1-smooth(n.p.y,-.050,-.032);if(own<=0)continue;
       for(const id of n.ids){
         const all=new Map(),add=(bone,w)=>w>1e-4&&all.set(bone,(all.get(bone)??0)+w);
         for(let k=0;k<4;k++)add(skinIndex.array[id*4+k],skinWeight.array[id*4+k]*(1-own));

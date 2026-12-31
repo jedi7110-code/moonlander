@@ -24,6 +24,7 @@ import {AirlockPassage} from './airlock.js';
 import {healthDisplay} from './health-display.js';
 import {DroidRoutine} from './droid-routine.js';
 import {CurtisIncident} from './curtis-incident.js';
+import {rememberChange} from './change-seen.js';
 import {createCurtisCatPreview} from './curtis-cat-preview.js';
 import {CurtisRoutine} from './curtis-routine.js';
 import {runDeferredPreparation} from './deferred-preparation.js';
@@ -370,7 +371,7 @@ async function start(){
     if(new URLSearchParams(location.search).has('debug')){globalThis.cabinView=view;globalThis.cabinSim={actor,brain,cat,care,airlock,stairs,get droid(){return view.droidRoutine;}};}
     view.audio=audio;
     const droid=new DroidRoutine({care,brain,actor,cat});droid.stairs=stairs;view.droidRoutine=droid;brain.droidRoutine=droid;
-    const curtis=new CurtisRoutine({planned:true,prepare:()=>Promise.all([view.prepareCurtis(),audio.loadDeferred('coffeeMachine')])});curtis.stairs=stairs;stairs.bodies=cabinBodies({actor,droid,catMotion:cat.motion,curtis,crewDepth});
+    const curtis=new CurtisRoutine({planned:true,opening:true,prepare:()=>Promise.all([view.prepareCurtis(),audio.loadDeferred('coffeeMachine')])});curtis.stairs=stairs;stairs.bodies=cabinBodies({actor,droid,catMotion:cat.motion,curtis,crewDepth});
     view.curtisRoutine=curtis;droid.visitor=curtis;cat.motion.visitor=curtis;
     view.feedback=feedback;
     idleCamera=new IdleCamera(view);unbindIdleCamera=idleCamera.bindActivity(document);
@@ -398,7 +399,7 @@ async function start(){
     if(curtisCatPreview)openingMousePending=false;
     const preview=new URLSearchParams(location.search).get('preview'),catOnly=preview==='curtis-cat';
     const study=preview==='curtis-infection';
-    const incident=catOnly?null:new CurtisIncident({actor,brain,curtis,cat,droid:study?null:droid,prepare:async()=>{
+    const incident=catOnly?null:new CurtisIncident({actor,brain,curtis,cat,droid:study?null:droid,onChanged:study?undefined:rememberChange,prepare:async()=>{
       const {createIncidentScene}=await import('./incident-scene.js');
       view.incidentScene=await createIncidentScene({view,incident,audio,words,study,setPause,isPaused:()=>paused});
     }});
@@ -508,6 +509,8 @@ async function start(){
       curtis.ready=true;startConversationPreview();
     }).catch(error=>console.warn('Lounge conversation preview unavailable.',error));
     void runDeferredPreparation([
+      // He comes down soon after Milo is up, and making him holds the picture up for a moment: in the dark, if there is time for it, else as soon as the lights are on (curtis-routine.js).
+      async()=>{curtis.load();},
       nextFrame=>view.prepareDeferredDetails(nextFrame),
       nextFrame=>view.compilePrograms({nextFrame}),
       async()=>{try{if(!view.catDress)await loadCabinLucyGroomCache(view.cat);if(!view.disposed)cat.groomAvailable=true;}catch(error){console.warn('Lucy grooming correction unavailable; grooming stays off.',error);}},

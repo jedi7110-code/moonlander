@@ -12,8 +12,6 @@ import {BIKE,animateGym,createGym,cyclingFootPosition} from '../src/obs/gym.js';
 import {applyGymTransferPose} from '../src/obs/gym-pose.js';
 import {GALLEY} from '../src/obs/galley.js';
 import {MED_BED} from '../src/obs/medical.js';
-import {BUNK_BED,BUNK_TRAY} from '../src/obs/recline.js';
-import {animateBunk} from '../src/obs/bunk.js';
 import {animatePocketShutter} from '../src/obs/shutter.js';
 import {LOCKER_CALENDAR,LOCKER_POSTER,LOUNGE_LOCKER_MAGAZINES} from '../src/obs/wall-prints.js';
 import {buildSurfaceFixture,disposeSurfaceFixture} from './helpers/cabin-surface-fixture.js';
@@ -47,16 +45,16 @@ test('every shape in the file has its place in the ship, and the file stays smal
 
 test('the plain parts it replaces are gone, so nothing shows through',()=>{
   const names=new Set();for(const root of roots)root.traverse(o=>names.add(o.name));
-  for(const name of ['Aircraft cabin galley','Fixed capsule plinth','Tray mattress','Supply hatch receiving plinth','Oxblood supply hatch leaf','Shallow cup tray','Coolant pipe collar','Rear wall thin service pipe','Gym dumbbell wall plate','Humidity recovery hood','Nutrient reservoir','Waste door leaf','Sign: SUPPLY HATCH','Sign: COOLANT LOOP 02'])
+  for(const name of ['Aircraft cabin galley','Supply hatch receiving plinth','Oxblood supply hatch leaf','Shallow cup tray','Coolant pipe collar','Rear wall thin service pipe','Gym dumbbell wall plate','Humidity recovery hood','Nutrient reservoir','Waste door leaf','Sign: SUPPLY HATCH','Sign: COOLANT LOOP 02'])
     assert.ok(!names.has(name),name);
   // Without the file they are all still there.
   const before=new Set();for(const root of [plain.staticMesh,plain.animated])root.traverse(o=>before.add(o.name));
-  for(const name of ['Aircraft cabin galley','Fixed capsule plinth','Supply hatch receiving plinth','Sign: SUPPLY HATCH','Rear wall thin service pipe'])assert.ok(before.has(name),name);
+  for(const name of ['Aircraft cabin galley','Supply hatch receiving plinth','Sign: SUPPLY HATCH','Rear wall thin service pipe'])assert.ok(before.has(name),name);
 });
 
 test('nothing reaches into the lane the crew walk, and everything stands on its deck',()=>{
   const body=.17;
-  for(const [name,floor]of [['lockerHab',HAB],['lockerLounge',HAB],['waterStation',0],['medCabinet',OPS],['coolant',0],['supplyHatch',0],['incinerator',0],['bunkBase',HAB],['galley',0],['growRack',0]]){
+  for(const [name,floor]of [['lockerHab',HAB],['lockerLounge',HAB],['waterStation',0],['medCabinet',OPS],['coolant',0],['supplyHatch',0],['incinerator',0],['galley',0],['growRack',0]]){
     const b=box(name);near(b.min.y,floor,.012,`${name} on its floor`);
     assert.ok(b.max.z<CABIN_AISLE.crewZ-(name==='supplyHatch'?.02:body),`${name} reaches z=${b.max.z.toFixed(3)}`);
   }
@@ -95,15 +93,8 @@ test('the screens of the desks and the sick bay look out of open frames',()=>{
   for(const u of [-.49,0,.49])for(const v of [-.48,0,.48])assert.ok(face('medWall',3.75+u*1.16,OPS+1.87+v*.65)<-.676,'the monitor of the sick bay');
 });
 
-test('beds: sleeper and patient lie as high as before',()=>{
-  const bed=x=>top('bunkBed',-4.18+x,HAB+1.2,BUNK_BED.depth);
-  for(const x of [-.2,.3,.8])near(bed(x)-HAB,BUNK_BED.top,.016,`blanket at ${x}`);
-  near(bed(-.87)-HAB,.675,.02,'pillow');
+test('the patient lies as high as before',()=>{
   for(const x of [-.4,.3,1.1])near(top('medCouch',MED_BED.x+x,OPS+1.3,MED_BED.depth)-OPS,MED_BED.top+.012,.008,`couch at ${x}`);
-  // The tray slides out over its plinth without touching it.
-  const shut=box('bunkBed'),base=box('bunkBase');animateBunk(ship.bunk,{open:1,tray:1,occupied:false});ship.animated.updateMatrixWorld(true);
-  const out=box('bunkBed');near(out.max.z-shut.max.z,BUNK_TRAY.travel,.001,'travel');near(box('bunkBase').max.z,base.max.z,1e-6,'the plinth stays');assert.ok(out.min.y>HAB+.30);
-  animateBunk(ship.bunk,{open:0,tray:0,occupied:false});ship.animated.updateMatrixWorld(true);
 });
 
 test('cargo rolls out over the lifting table at the old height',()=>{
@@ -231,9 +222,9 @@ test('switch boxes keep the places of the old panels, and their lit caps sit in 
   for(const [name,at]of before){
     const now=ship.staticMesh.getObjectByName(name);assert.ok(now&&now.position.distanceTo(at)<1e-9,name);assert.ok(plates(now).length,name+' has its new case');
     now.traverse(cap=>{
-      if(cap.name!=='Switch cap face')return;caps++;const c=cap.getWorldPosition(new Vector3()),front=c.z+cap.scale.z/2;
+      if(cap.name!=='Switch cap face')return;caps++;const c=cap.getWorldPosition(new Vector3()),size=cap.getWorldScale(new Vector3()),front=c.z+size.z/2;
       // Beside the cap the collar stands up; the cap rises a little less far than its edge, or as far.
-      ray.set(new Vector3(c.x+cap.scale.x/2+.006,c.y,c.z+.2),ahead);const collar=ray.intersectObjects(plates(now),false)[0];
+      ray.set(new Vector3(c.x+size.x/2+.006,c.y,c.z+.2),ahead);const collar=ray.intersectObjects(plates(now),false)[0];
       assert.ok(collar&&Math.abs(collar.point.z-front)<.004,`${name}: cap ${front.toFixed(4)}, collar ${collar?.point.z.toFixed(4)}`);
     });
   }

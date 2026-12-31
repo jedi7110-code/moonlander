@@ -5,7 +5,7 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {loadCreature} from './creature-model.js';
 import {CreatureActor} from './creature-motion.js';
 import {pursuitGait} from './incident-gait.js';
-import {incidentFrame,CONTROL_AT,FALL_SECONDS} from './curtis-incident.js';
+import {incidentFrame,CONTROL_AT,FALL_SECONDS,WAKING} from './curtis-incident.js';
 import {feedingFrame} from './incident-feeding.js';
 
 const $=s=>document.querySelector(s),canvas=$('#scene');
@@ -35,6 +35,7 @@ const ACTIONS={
   徘徊:{length:12,at:pace(.92)},追跡:{length:8,at:pace(1.9)},
   飛びかかり:{length:1.6,at:t=>({menace:.6,acts:t<.88?{swipe:t}:{}})},
   叩き壊す:{length:1.8,at:t=>({menace:.6,acts:t<1.03?{smash:t}:{}})},
+  自我が出る:{length:WAKING.over+.6,at:t=>({gait:{stride:1.33,stepWeight:0,time:9},menace:t>WAKING.lost?1:.2,acts:t<WAKING.over?{wake:{age:t,say:Math.max(0,Math.sin(t*7))*Number(t>5&&t<7||t>8.8&&t<11)}}:{}})},
   被弾:{length:1.6,at:t=>({acts:t<.92?{stun:t}:{}})},
   噴射:{length:2.6,at:t=>({acts:{spray:t>.2&&t<1.6}})},
   倒れる:{length:2.4,at:t=>({acts:{fall:Math.min(FALL_SECONDS,t),toward:camera.position.x<0?-1:1}})},

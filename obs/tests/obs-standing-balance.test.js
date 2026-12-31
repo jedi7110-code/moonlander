@@ -68,3 +68,27 @@ test('a figure others pose, and one at work, is left as it is',()=>{
   const [plain,other]=[crew(undefined),crew(false)];for(let i=0;i<5;i++){plain.pose();other.pose();}
   for(const {body,chest}of [plain.u,other.u]){assert.equal(body.position.z,0);assert.equal(chest.rotation.x,0);}
 });
+
+test('with the extinguisher on his arms he never looks as if he went over backwards: bent forward, the hips over his feet, at every pace',async()=>{
+  const {Footwork,Heading,twistChest}=await import('../src/obs/incident-footwork.js'),{holdExtinguisher}=await import('../src/obs/incident-extinguisher.js'),{applyLoungeSpine,updateMiloSpine}=await import('../src/obs/milo-spine.js');
+  const {centreOfMass}=await import('./support/balance.js'),{animateMilo}=await import('../src/obs/characters.js'),{Object3D,Vector3}=await import('three'),{character}=await import('./support/arm-motions.js');
+  const milo=character(),bottle=new Object3D(),at=o=>o.getWorldPosition(new Vector3()),middle=(a,b)=>at(a).add(at(b)).multiplyScalar(.5),{legs,arms,head}=milo.userData;
+  // to and fro: getting up speed, running, stopping, backing off, stopping, short steps
+  const plan=[[.4,0],[1.3,2.58],[.5,0],[1.2,-1.55],[.5,0],[.2,2.58],[.3,0],[.2,-1.55],[.4,0]];
+  const feet=new Footwork(milo),means=new Map();let x=0,speed=0,t=0;
+  for(const [seconds,to]of plan)for(let i=0;i<seconds*60;i++){
+    t+=1/60;speed+=Math.max(-14/60,Math.min(12/60,to-speed));x+=speed/60;
+    milo.position.set(x,0,1.52);milo.rotation.set(0,Math.PI/2,0);animateMilo(milo,{time:18,dt:0});
+    const steps=feet.body(1/60);applyLoungeSpine(milo,steps.lean,steps.curl);twistChest(milo,steps.twist);updateMiloSpine(milo);feet.legs();holdExtinguisher(milo,bottle,{t:18,grab:1,held:true,drift:steps.drift});
+    milo.updateMatrixWorld(true);bottle.updateMatrixWorld(true);if(t<.4)continue;
+    const hips=middle(legs[0].leg,legs[1].leg),shoulders=middle(arms[0].arm,arms[1].arm),lean=Math.atan2(shoulders.x-hips.x,shoulders.y-hips.y)*180/Math.PI;
+    assert(lean>11&&lean<30,`his trunk leans ${lean.toFixed(0)} degrees forward at ${t.toFixed(2)} s`);
+    assert(at(head).x>hips.x+.10,`his head is behind his hips at ${t.toFixed(2)} s`);
+    const down=feet.feet.filter(foot=>!foot.swing);if(!down.length)continue;
+    const weight=centreOfMass(milo,[11,bottle.localToWorld(new Vector3(0,.32,0))]).x-down.reduce((sum,foot)=>sum+foot.at.x+.04,0)/down.length;
+    const key=to>0?'runs':to<0?'backs off':'stands';(means.get(key)??means.set(key,[]).get(key)).push(weight);
+  }
+  for(const [key,list]of means){const mean=list.reduce((a,b)=>a+b,0)/list.length;assert(mean>.02&&mean<.24,`${key}: his weight is ${(100*mean).toFixed(0)} cm before the feet that carry him`);}
+  assert.equal(means.size,3);
+});
+

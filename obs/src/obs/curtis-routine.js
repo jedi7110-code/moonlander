@@ -1,6 +1,6 @@
 import {worldActor,worldCat,close,approaches,approachesWay,nextActor,nextDroid,ladderHoldsCrew,CREW_CLEARANCE,CAT_CLEARANCE} from './curtis-traffic.js';
 import {humanTripDistance,humanTripStride} from './human-stair-gait.js';
-import {MiloWalker} from './milo-gait.js';
+import {MiloWalker,turnsFirst} from './milo-gait.js';
 import {miloWalkData} from './mocap-walk.js';
 import {angleDelta,turnSeconds} from './heading.js';
 import {CABIN_FLOOR_Y as FLOORS,CABIN_AISLE,LOUNGE_TABLE,LOUNGE_ACCESS,getStation,ladderApproachDepth,LADDER_WAY} from './layout.js';
@@ -11,7 +11,8 @@ import {CURTIS_CAT} from './curtis-cat-encounter.js';
 import {CURTIS_COFFEE} from './curtis-coffee.js';
 import {loungeWorldPose} from './lounge-conversation.js';
 
-export const CURTIS_TIMING={first:[90,150],between:[180,360],prepareAhead:35};
+// first: s after Milo has got out of his bed in the opening. between: from leaving to the next visit.
+export const CURTIS_TIMING={first:[5,10],between:[180,360],prepareAhead:35};
 export const CURTIS_WALK_SPEED=CREW_WALK_SPEED*.022;
 export const CURTIS={top:13.4,seatX:6.05,coffeeX:10.085,coffeeZ:-.50,roomX:-1.88,roomZ:-4.37};
 const CURTIS_LOUNGE_PASSAGE=Object.freeze({floor:1,x:CURTIS.seatX,
@@ -26,7 +27,7 @@ export const CURTIS_GAIT=Object.freeze({
   arrive:.04,     // m: this close to where a walk was to end, he has arrived
   startRoom:.6,   // m a walk needs to stop again after its first step: standing, he does not set off into less room
   look:.35,       // m ahead along the way he faces while walking (round the curves, not at their corners)
-  turnFrom:.12,   // rad: facing this far off the way to go, he turns on the spot first
+  turnFrom:.05,   // rad: facing this far off the way to go, he comes round with his first steps
   turnSettle:.05, // s after that turn before the first step
   stairRun:.3,    // m of a stair trip's own first stretch a walk may still use to get into stride
   release:.35,    // s a walk held up goes on stopping after it is let go (no stop-and-go while the way clears)
@@ -94,12 +95,14 @@ function curtisWalkway(x,floor,ladderSide=0){
 // imported later, and a failed load never interrupts the cabin simulation.
 export class CurtisRoutine {
   // planned: walk in planned bouts (as the cabin's Milo) instead of sliding along at a constant speed
-  constructor({random=Math.random,prepare=async()=>{},firstDelay,planned=false}={}){
+  // opening: the cabin begins with Milo in bed, see expected
+  constructor({random=Math.random,prepare=async()=>{},firstDelay,planned=false,opening=false}={}){
     this.random=random;this.prepare=prepare;this.time=0;this.due=firstDelay??this.range(CURTIS_TIMING.first);
     this.ready=false;this.loading=false;this.disposed=false;this.active=false;this.visits=0;
     this.steps=[];this.age=0;this.walkDistance=0;this.position={x:0,y:CURTIS.top,z:ladderApproachDepth(0)};
     this.yaw=Math.PI;this.waiting=false;this.ladderClaim=false;this.ladderQueue=null;
     this.planned=planned;this.gait=null;this.turn=null;this.viewYaw=null;this.bouts=0;this.stairPast=0;this.sideStep=false;this.goingBack=false;
+    this.opening=opening;
   }
   range([a,b]){return a+(b-a)*this.random();}
   get step(){return this.steps[0]??null;}
@@ -170,9 +173,14 @@ export class CurtisRoutine {
     this.aisleTo(0,s.fromFloor);this.climbTo(s.floor);this.aisleTo(end.x,s.floor);
     const ladder=this.steps;this.steps=saved;this.steps.splice(0,n,...ladder);this.age=0;
   }
+  // In the opening, until he comes down for the first time: the ladder is kept free for him, or he would stand at the top
+  // of it until somebody has done with it. Milo goes round by the stairs, and the robot leaves them to him: it stays in
+  // its dock until then (droid-routine.js). Not if his model could not be loaded: then he comes much later.
+  get expected(){return this.opening&&!this.active&&!this.visits&&!this.disposed&&this.due-this.time<=CURTIS_TIMING.first[1]+.1;}
   // The ladder as others see it (CabinStairs.ladderBusy): the stretch he holds, is queued
   // for or climbs; otherwise null.
   ladderUse(){
+    if(this.expected)return{from:CURTIS.top,to:FLOORS[1]};
     if(!this.active)return null;
     if(this.ladderClaim)return this.ladderPath;
     if(this.ladderQueue)return this.ladderQueue.path;
@@ -349,19 +357,18 @@ export class CurtisRoutine {
     let b=this.bout();
     if(!this.gait){
       if(b.length<=G.arrive&&!b.into){this.arrive(b.n);return;}
-      // Turn to face the way first (the figure's own turn on the spot, milo-turn.js; the view
-      // reports where it faces).
-      // (the way he will face once walking: no turn while he sets off)
+      // Facing another way he comes round as he sets off, with his first two steps (as Milo, state.js; the view reports where he
+      // faces). Only with too little room for them he turns on the spot first (turnsFirst).
       const yaw=b.into&&!(b.length>.05)?b.yaw:this.lookYaw(b)??Math.atan2(this.step.to.x-this.position.x,this.step.to.z-this.position.z);
+      const delta=Number.isFinite(this.viewYaw)?angleDelta(this.viewYaw,yaw):0;
       if(this.turn&&Math.abs(angleDelta(yaw,this.turn.yaw))>.05)this.turn=null;
-      if(!this.turn&&Number.isFinite(this.viewYaw)){
-        const delta=angleDelta(this.viewYaw,yaw);
-        if(Math.abs(delta)>G.turnFrom)this.turn={yaw,left:turnSeconds(delta)+G.turnSettle};
-      }
+      // (or right after a step to the side, whose last foot may still be in the air: the turn on the spot sets it down)
+      if(!this.turn&&(turnsFirst(delta,b.length,b.into)||this.sinceStep<.2&&Math.abs(delta)>G.turnFrom))this.turn={yaw,left:turnSeconds(delta)+G.turnSettle};
       this.yaw=yaw;
       if(this.turn){this.turn.left-=dt;if(this.turn.left>0)return;this.turn=null;this.viewYaw=yaw;}
       if(hold)return;
-      this.gait=MiloWalker.start(b.length,CURTIS_WALK_SPEED,{open:b.into,vary:++this.bouts});this.stairPast=0;this.walkHeading=b.yaw;
+      const turn=Number.isFinite(this.viewYaw)?angleDelta(this.viewYaw,yaw):0;
+      this.gait=MiloWalker.start(b.length,CURTIS_WALK_SPEED,{open:b.into,turn:Math.abs(turn)>G.turnFrom?turn:0,vary:++this.bouts});this.stairPast=0;this.walkHeading=b.yaw;
     }
     const walker=this.gait;walker.speed=CURTIS_WALK_SPEED;
     if(hold)walker.halt();
@@ -394,7 +401,7 @@ export class CurtisRoutine {
   // The walk goes on into the stair trip (which goes on in the plain cycle at this phase). A walk
   // that set off close to the entrance takes its next steps on the trip's own first stretch.
   intoStairs(s){
-    const walker=this.gait,ready=walker.pose.plain>.99&&walker.pose.walk>.99;
+    const walker=this.gait,ready=walker.pose.plain>.99&&walker.pose.walk>.99&&!walker.pose.turned.body;
     if(!ready&&this.stairPast<CURTIS_GAIT.stairRun)return;
     // (still exactly at the entrance: the walk step that led there is done)
     if(this.step!==s&&this.step?.kind==='walk'&&this.steps[1]===s)this.steps.shift();
@@ -504,10 +511,10 @@ export class CurtisRoutine {
     if(s?.type==='depth')next.z+=Math.sign(s.z-m.z)*Math.min(Math.abs(s.z-m.z),m.walkSpeed*.022*dt);
     // Reserve a sofa landing before a jump starts; a jump in progress has priority.
     // (planned: not while he stands waiting for her himself: then she goes first)
-    // From the adjacent cushion Lucy jumps outwards. Even the nearest end
-    // of the jump is 66 cm to his right while he stays seated for her.
-    const seatedForLucy=this.step?.kind==='relax'&&this.catEncounter?.story?.gathering&&m.hop&&!m.hop.up;
-    if(!seatedForLucy&&m.hop?.phase==='prepare'&&!m.hop.started&&close(p,this.trafficPosition,1.4)&&!(this.planned&&this.waiting&&!this.gait))return true;
+    // Nor on her way down while he sits there, which may be as long as Milo sits beside him (`sharing`, below): she comes
+    // down away from him and out into the aisle, never nearer to him than 90 cm.
+    const seated=this.step?.kind==='relax'&&m.hop&&!m.hop.up;
+    if(!seated&&m.hop?.phase==='prepare'&&!m.hop.started&&close(p,this.trafficPosition,1.4)&&!(this.planned&&this.waiting&&!this.gait))return true;
     if(m.crossing&&!m.crossing.active&&Math.abs(p.y-this.position.y)<.8&&Math.abs(p.x-this.position.x)<CAT_CLEARANCE+.06)return true;
     // (on her way through a door in the wall, and he stands and waits for her to: she goes on, short of touching him.
     // A hair's breadth inside the usual clearance the two would hold each other for good)
@@ -542,6 +549,8 @@ export class CurtisRoutine {
     if(!(dt>0)||this.disposed)return;
     this.time+=dt;
     if(!this.active){
+      // (as long as Milo is still in bed, or on his way out of it, the first visit stays as far off; the model is fetched meanwhile)
+      if(brain?.openingWake&&!this.visits)this.due+=dt;
       if(this.time>=this.due-CURTIS_TIMING.prepareAhead)this.load();
       if(!this.ready||this.time<this.due)return;
       this.beginVisit();
@@ -549,6 +558,7 @@ export class CurtisRoutine {
     const queued=this.ladderQueue;this.ladderQueue=null;
     let s=this.step;if(!s)return;
     const stepping=this.sideStep,goingBack=this.goingBack;this.goingBack=false;
+    this.sinceStep=stepping?0:(this.sinceStep??Infinity)+dt;
     this.waiting=false;this.sideStep=false;
     // (a walk under way whose next step is no walk any more first comes to a stop)
     if(this.planned&&this.gait&&!['walk','stairs'].includes(s.kind)){this.stopAhead();s=this.step;}
@@ -567,8 +577,8 @@ export class CurtisRoutine {
     if(droid?.position){
       // (the droid also stands for the stretch of its walk ahead, CURTIS_DROID_WAY, also while it
       // stands still before that walk: he does not step aside out across its lane in front of it,
-      // where it would then be held up by him)
-      obstacles.push({p:droid.position,r:.64,way:droidWayAhead(droid)});
+      // where it would then be held up by him; but not while it waits behind him to let him into the ladder)
+      obstacles.push({p:droid.position,r:.64,way:droid.behindVisitor?null:droidWayAhead(droid)});
     }
     if(cat?.motion&&!cat.motion.hidden)obstacles.push({p:worldCat(cat.motion),r:CAT_CLEARANCE});
     const path=this.approachingLadderPath;
@@ -741,7 +751,9 @@ export class CurtisRoutine {
     // Stepping into the aisle while the guest walks past creates a mutual hold.
     const sharing=brain?.loungeCompanion?.peer===this&&(brain.loungeEntry||brain.loungeExit||brain.isSeatedInLounge());
     const passing=actor?.busy&&actor.floor===1&&Math.abs((actor.x-700)*.022-CURTIS.seatX)<1.7;
-    if(s.kind==='relax'&&(sharing||passing))s.duration=Math.max(s.duration,this.age+dt+2);
+    // (and Lucy's way down from the seat beside him, see blocksCat: rising then, he would stop her half way)
+    const leaving=cat?.motion?.hop&&!cat.motion.hop.up;
+    if(s.kind==='relax'&&(sharing||passing||leaving))s.duration=Math.max(s.duration,this.age+dt+2);
     const before={...this.position};this.age=Math.min(s.duration,this.age+dt);
     let u=this.age/s.duration;
     // Ease ladder deck transfers while keeping the middle of the climb steady.

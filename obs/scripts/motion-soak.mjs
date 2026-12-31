@@ -147,7 +147,7 @@ export function bodies(c){
   {
     const w=on(m);let p;
     if(w)p=pick(stairs.position(w));else{p=worldCat(m);p.y+=m.elevation??0;}
-    out.cat={...p,present:!m.hidden&&!cat.bunkWake,climbing:false,stairs:Boolean(w),onSofa:m.onSofa};
+    out.cat={...p,present:!m.hidden&&!cat.bunkWake,climbing:false,stairs:Boolean(w),onSofa:m.onSofa&&m.hop?.phase!=='flight'};
   }
   return out;
 }

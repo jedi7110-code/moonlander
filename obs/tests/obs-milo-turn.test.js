@@ -10,7 +10,7 @@ import {diningApproach,diningPhase} from '../src/obs/dining.js';
 const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const character=()=>createMilo(new Proxy({},{get:(o,k)=>o[k]??=new THREE.MeshStandardMaterial()}));
 const footprint=[[0,-.098],[.04,-.08],[.06,.02],[.068,.05],[.05,.13],[.01,.177],[-.03,.165],[-.063,.105],[-.065,.03],[-.048,-.047],[-.02,-.094]];
-const support=[[-.04,-.107,-.09],[.04,-.107,-.09],[-.055,-.107,.105],[.055,-.107,.105],[-.02,-.107,.175],[.02,-.107,.175]];
+const support=[[-.04,-.107,-.09],[.04,-.107,-.09],[-.055,-.107,.105],[.055,-.107,.105],[-.02,-.107,.175],[.02,-.107,.175],[0,-.107,.183]];
 function overlaps(a,b){
   return[a,b].every(polygon=>polygon.every((p,i)=>{
     const q=polygon[(i+1)%polygon.length],nx=-(q.z-p.z),nz=q.x-p.x;
@@ -19,7 +19,10 @@ function overlaps(a,b){
   }));
 }
 
-test('small alternating steps keep a loaded sole still, clear the floor, and never cross the other boot',()=>{
+test('he turns in as few steps as people do; a loaded sole stays still or turns on its ball, clears the floor, and never crosses the other boot',()=>{
+  // (studies/milo/turn-research.md: 1.95 steps for 90 degrees, 2.75 for 135, 3.3 to 4.8 for 180)
+  for(const [degrees,steps] of [[45,2],[90,2],[135,3],[180,4]])for(const way of [-1,1])assert.equal(planMiloTurn(.61,.61+way*degrees*Math.PI/180).steps.length,steps,`${degrees} degrees`);
+  const ball=foot=>v(0,-.107,.105).applyQuaternion(foot.quaternion).add(foot.position);
   for(const degrees of [-180,-135,-90,-45,-10,10,45,90,135,180]){
     const plan=planMiloTurn(.61,.61+degrees*Math.PI/180,v(-1.88,3.392,.78));let previous;
     for(let i=0;i<=1000;i++){
@@ -28,8 +31,14 @@ test('small alternating steps keep a loaded sole still, clear the floor, and nev
       for(const foot of state.feet){
         const prior=previous?.feet.find(f=>f.side===foot.side);
         if(prior?.planted&&foot.planted){
-          assert.ok(foot.position.distanceTo(prior.position)<1e-9,'a loaded ankle does not slide');
-          assert.ok(foot.quaternion.angleTo(prior.quaternion)<1e-7,'a loaded shoe does not spin');
+          if(foot.turning||prior.turning){
+            // (as the other foot swings)
+            assert.ok(state.feet.some(f=>!f.planted)||previous.feet.some(f=>!f.planted),'it turns on its ball while it carries him alone');
+            assert.ok(ball(foot).setY(0).distanceTo(ball(prior).setY(0))<6e-4&&Math.abs(ball(foot).y-plan.origin.y)<.0095,'and the ball stays where it is');
+          }else{
+            assert.ok(foot.position.distanceTo(prior.position)<1e-9,'a loaded ankle does not slide');
+            assert.ok(foot.quaternion.angleTo(prior.quaternion)<1e-7,'a loaded shoe does not spin');
+          }
         }
         const floor=Math.min(...support.map(p=>v(...p).applyQuaternion(foot.quaternion).add(foot.position).y))-plan.origin.y;
         assert.ok(floor>=.003-1e-9&&floor<=.027+1e-9,'lift remains below 2.4 cm without sinking into the floor');
@@ -82,9 +91,12 @@ test('ordinary turns retain contacts when paused, retarget smoothly, and match a
 
 test('bathroom turns use planted steps but seated, ladder and walking poses retain their own legs',()=>{
   const root=character();root.rotation.y=Math.PI/2;
-  const visit=new BathroomVisit('shower');visit.update(.7);
-  animateMilo(root,{moving:false,action:'shower',time:.7,bathroom:visit.pose});
-  assert.ok(captureMiloFeet(root).some(f=>f.position.y+Math.min(...support.map(p=>v(...p).applyQuaternion(f.quaternion).y))>.008),'doorway turn lifts one foot');
+  const visit=new BathroomVisit('shower'),lifted=new Set();
+  for(let i=1;i<=24;i++){
+    visit.update(.05);animateMilo(root,{moving:false,action:'shower',time:i*.05,bathroom:visit.pose});
+    for(const f of captureMiloFeet(root))if(f.position.y+Math.min(...support.map(p=>v(...p).applyQuaternion(f.quaternion).y))>.012)lifted.add(f.side);
+  }
+  assert.equal(lifted.size,2,'doorway turn lifts one foot after the other');
   for(const options of [{action:'console',moving:false},{action:null,moving:true,facing:-1},{action:null,moving:false,climbing:true}]){
     animateMilo(root,{time:1,...options});assert.equal(root.userData.standingTurn,undefined);
   }

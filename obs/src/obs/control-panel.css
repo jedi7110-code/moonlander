@@ -121,6 +121,6 @@ html[lang=en] .window{font-size:max(11px,calc(13*var(--u)))}
   .need{flex:1}.key{height:28px}.panel-views,.panel-calls,.control-panel>.panel-system{height:66px}
 }
 @media(max-width:760px),(max-height:560px){html[lang=en] .panel-system .key{font:500 12.5px/1 'Barlow Condensed',sans-serif}}
-/* The headset key stays off phones and tablets; a headset that is ready keeps it at any size. */
-@media(max-width:760px),(hover:none) and (pointer:coarse){#obs-vr:not([data-xr-ready="true"]){display:none}}
+/* The headset key is shown in the headset's own browser only (xr.js). */
+#obs-vr[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.key,.key::after,.key>span::before,.need i::after{transition:none}}

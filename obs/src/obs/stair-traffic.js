@@ -325,9 +325,13 @@ export class CabinStairs {
 // `climb` m/s, and `transfer` s getting on and off). The towers stand at the ends of the cabin, so
 // from the middle of it the ladder is often the quicker way; everybody then takes the ladder.
 export function stairSeconds(trip,fromX,toX,speed){
+  return tripSecondsLeft(trip,0,speed)+(Math.abs(fromX-trip.from.x)+Math.abs(trip.to.x-toX))/speed;
+}
+// s from `from` metres along a stair trip to its end, walked at the cabin speed `speed` without a stop
+export function tripSecondsLeft(trip,from,speed){
   let t=0;const step=.1;
-  for(let s=0;s<trip.length;s+=step)t+=Math.min(step,trip.length-s)/(speed*Math.max(.2,trip.pace(s+step/2,speed)));
-  return t+(Math.abs(fromX-trip.from.x)+Math.abs(trip.to.x-toX))/speed;
+  for(let s=from;s<trip.length;s+=step)t+=Math.min(step,trip.length-s)/(speed*Math.max(.2,trip.pace(s+step/2,speed)));
+  return t;
 }
 // m the walk in to the ladder and out to the aisle again is longer than the way along the aisle (cabin-walkway.js), both ends together
 export const LADDER_DETOUR=2.2;
@@ -343,7 +347,7 @@ export function cabinBodies({actor,droid=null,catMotion=null,curtis=null,crewDep
     const out=[{agent:actor,x:(actor.x-700)*.022,y:(870-actor.y)*.016,z:crewDepth(actor)}];
     if(droid&&!droid.docked)out.push({agent:droid,x:droid.position.x,y:droid.position.y,z:droid.position.z});
     if(catMotion&&!catMotion.hidden)out.push({agent:catMotion,small:true,x:(catMotion.x-700)*.022,y:(870-catMotion.y)*.016+(catMotion.elevation??0),z:catMotion.z});
-    if(curtis?.active){const p=curtis.trafficPosition;out.push({agent:curtis,x:p.x,y:p.y,z:p.z});}
+    if(curtis?.active||curtis?.expected){const p=curtis.trafficPosition;out.push({agent:curtis,x:p.x,y:p.y,z:p.z});}
     return out;
   };
 }

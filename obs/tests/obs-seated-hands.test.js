@@ -95,8 +95,8 @@ test('tablet thumb opposition resets for walking, sleep, medical and other seate
       const a=root.userData.arms[i][name],b=fresh.userData.arms[i][name];
       assert.deepEqual(a.position.toArray(),b.position.toArray());assert.deepEqual(a.quaternion.toArray(),b.quaternion.toArray());
     }
-    if(action==='lounge'){
-      // Music now has its own closed-fist fit; it must start from the neutral
+    if(['lounge','medical'].includes(action)){
+      // Music has its own closed-fist fit, and on the couch he has his flat hands; both must start from the neutral
       // hand, not retain or compound the preceding tablet grip.
       assert.ok(root.userData.diningHandFit.original===original);
       assert.deepEqual(cloneMiloSkinGeometry(root.userData.bodySkin).attributes.position.array,cloneMiloSkinGeometry(fresh.userData.bodySkin).attributes.position.array);

@@ -4,11 +4,12 @@ import {MEDICAL} from './layout.js';
 import {applyBedTransferPose} from './bed-pose.js';
 import {turnHand} from './arm-limits.js';
 import {createMedicalRig,animateMedicalRig} from './medical-rig.js';
-import {BED_ENTRY_SECONDS,bedEntryMotion} from './bed-entry.js';
+import {BED_ENTRY_SECONDS,bedEntryMotion,keepHandsOut,layHandsFlat} from './bed-entry.js';
 import {furniture} from './furniture.js';
 
 export const MED_BED={x:(MEDICAL.x-700)*.022,depth:-.22,top:.62,examTop:.86,length:2.78,width:1.06,transition:5.05+BED_ENTRY_SECONDS+2};
-export const MED_TRANSFER={walkDepth:.78,standingDepth:.78,seatDepth:.22};
+// surface: the cloth his hands lie on; edge: how far out his wrists go, so that the finger ends stay on the level part of it.
+export const MED_TRANSFER={walkDepth:.78,standingDepth:.78,seatDepth:.22,surface:MED_BED.top+.012,edge:.132};
 export const medicalDuration=(course=MEDICAL.dur/1000)=>course+MED_BED.transition*2;
 export function medicalEntryTime(time,duration=medicalDuration(),transition=MED_BED.transition){
   return Math.max(0,Math.min(time,duration-time,transition));
@@ -33,13 +34,17 @@ export function medicalRecline(time,duration=medicalDuration()){
 export function applyMedicalPose(root,time,duration,startYaw=0,options){
   const pose=medicalTransferPose(time,duration,options);
   applyBedTransferPose(root,pose,{...MED_TRANSFER,top:MED_BED.top},startYaw);
-  root.userData.body.position.y+=pose.elevation;
   const rest=pose.entry===undefined?THREE.MathUtils.smoothstep(pose.recline,.25,1):THREE.MathUtils.smootherstep(bedEntryMotion(pose.entry).lay,.25,1);
   // Examination is palms-down beside the hips, unlike sleeping on the abdomen.
   if(rest>0)for(const {arm,elbow,hand,side}of root.userData.arms){
     const lying=(x,z=0)=>new THREE.Quaternion().setFromEuler(new THREE.Euler(x,0,z));
-    arm.quaternion.slerp(lying(.07,side*.12),rest);elbow.quaternion.slerp(lying(-.04),rest);turnHand(hand.quaternion,side,hand.quaternion.clone(),lying(-.03),rest);
+    arm.quaternion.slerp(lying(.07,side*.155),rest);elbow.quaternion.slerp(lying(-.04),rest);turnHand(hand.quaternion,side,hand.quaternion.clone(),lying(-.03),rest);
   }
+  // (lying open the fingers bend down a little of themselves: the hand as a whole rests that much higher)
+  if(rest>0)keepHandsOut(root,MED_TRANSFER.surface+.0125*rest,rest);
+  // (from the first step to the last, as in the berth: taken up on the way the hands would change shape at once)
+  layHandsFlat(root,THREE.MathUtils.smoothstep(pose.seat,.45,1),.5*rest);
+  root.userData.body.position.y+=pose.elevation;
   if(pose.phase==='departing')root.rotation.y=startYaw+Math.atan2(Math.sin(-startYaw),Math.cos(-startYaw))*pose.approach;
 }
 

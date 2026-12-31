@@ -9,9 +9,11 @@ import {posePursuitStairs} from './incident-stairs.js';
 import {createTableCollapse} from './incident-table.js';
 import {createDroidGuard} from './incident-droid.js';
 import {createSpray} from './incident-spray.js';
-import {holdExtinguisher,pickupGait} from './incident-extinguisher.js';
+import {holdExtinguisher,blowAt} from './incident-extinguisher.js';
+import {Footwork,Heading,twistChest,bendOver,CARRYING} from './incident-footwork.js';
 import {updateMiloBandage} from './milo-bandage.js';
-import {CONTROL_AT,DECK_Y,ease,CREATURE,GUARD} from './curtis-incident.js';
+import {CONTROL_AT,FETCH_AT,DECK_Y,ease,CREATURE,GUARD,WAKING} from './curtis-incident.js';
+import {hope} from './incident-waking.js';
 import {loadCreature} from './creature-model.js';
 import {CreatureActor} from './creature-motion.js';
 import {CHANGED_AT,createCurtisChangeSteps} from './creature-change.js';
@@ -20,9 +22,12 @@ import {runPreparationSteps} from './background-preparation.js';
 import {pursuitGait} from './incident-gait.js';
 import {CONCERN,concernAt} from './incident-concern.js';
 import {panicAt} from './incident-panic.js';
+import {createWatch,onTheArm} from './incident-gaze.js';
 import {giveWorry} from './crew-expression.js';
 import {armPose,contactArm,moveArm} from './arm-ik.js';
 import {fallPlace} from './incident-path.js';
+import {cablesOver,createIncidentCables} from './incident-cables.js';
+import {MotionSmear} from './motion-smear.js';
 
 const vec=(...v)=>new THREE.Vector3(...v);
 // The feet stay planted as the knees buckle, then the pelvis and shoulders
@@ -92,6 +97,7 @@ export async function createIncidentCast(view){
   const spray=createSpray(view.scene,bottle,milo);
   const guard=createDroidGuard(view);
   const collapse=createTableCollapse(view.ship.loungeTable,view.ship.loungeProps);
+  const cables=createIncidentCables(view,actor),smear=new MotionSmear(creature.body);
   let feed;
   function curtis(frame,t,fight){
     const stairs=fight?.curtisStairs,step=stairs?.point,down=fight?.curtisLife===0;
@@ -126,10 +132,10 @@ export async function createIncidentCast(view){
       smash:fight?.smash||null,
       table:fight?.tableStrike?{age:fight.tableStrike,side:fight.tableSide}:null,
       stun:fight?.stun>0&&!down?.92-fight.stun:null,
-      spray:fight?.pushed>0&&!down,feed:fight?.feeding??null,fall:down?fight.fall:null,toward,aside:-toward*shift,narrow,lift
+      spray:fight?.pushed>0&&!down,feed:fight?.feeding??null,wake:fight?.waking!=null?{age:fight.waking,say:frame.say??0,out:toward,under:cablesOver(fight)}:null,talk:down?null:frame.words??null,fall:down?fight.fall:null,toward,aside:-toward*shift,narrow,lift
     };
     const patrol=fight&&fight.life!==0&&fight.age!==undefined;
-    const near=fight?(patrol?0:1-ease(2.4,4.2,fight.gap)):ease(11.7,12.6,t);
+    const near=fight?(patrol?0:fight.waking!=null?.2+.8*ease(WAKING.lost,WAKING.lost+.2,fight.waking):1-ease(2.4,4.2,fight.gap)):ease(11.7,12.6,t);
     // He watches Milo; alone, he looks along the deck and lets his gaze wander.
     if(patrol||!milo.visible)milosHead.set(0,1.25+.35*Math.sin(t*.37),5).applyMatrix4(carrier.matrixWorld)
       .addScaledVector(vec(0,0,1),1.6*Math.sin(t*.23));
@@ -175,16 +181,27 @@ export async function createIncidentCast(view){
       for(const finger of rig.fingers)for(const link of finger.userData.links)link.rotation.x*=1-.75*hands;
     }
   }
-  const blend=new MiloPoseBlend(milo);let shownAt=null,walked=0,stepped=false;
+  // What Milo looks at: Curtis's face, whosever it is by now, and the arm while it is the worst of him.
+  const watch=createWatch(milo.userData.head);
+  function curtisSeen(t,clock){
+    const {head}=root.userData,[a,b]=head.userData.eyes,his=head.localToWorld(a.position.clone().add(b.position).multiplyScalar(.5));
+    return his.lerp(change.joint('head'),ease(10.2,11.8,t)).lerp(change.joint('elbow').lerp(change.joint('hand'),.45),onTheArm(clock));
+  }
+  const blend=new MiloPoseBlend(milo),footwork=new Footwork(milo),heading=new Heading();let shownAt=null,filmed=false,walked=0,stepped=false,called=0,calledTo=0;
   function player(frame,t,fight){
-    const clock=frame.clock+(fight?t-CONTROL_AT:0),act=fight?null:concernAt(clock),panic=fight?null:panicAt(clock);
+    const clock=frame.clock+(fight?t-CONTROL_AT:0),act=fight?null:concernAt(clock),panic=fight?null:panicAt(clock),mourn=frame.mourn??null;
     const stairs=fight?.stairs,level=fight?.y??DECK_Y;
     const speed=fight?.velocity??0;
-    const stepping=fight?Math.abs(speed)>.01:(t>9.5&&t<12.7)||(t>12.85&&t<14.86)||(t>15.68&&t<17.8);
+    const stepping=fight?Math.abs(speed)>.01:t>9.5&&t<12.7;
     const distance=frame.walk+(fight?.travel??0);
     const fallen=fight?.life===0;
     const dodge=fight?.dodge??0;
-    const yaw=fight?fight.facing*Math.PI/2+fight.dodgeYaw*(1-fight.aim):frame.yaw+(act?.turn??0);
+    const since=clock-(shownAt??clock),film=fight?.waking!=null,cut=since<0||since>.25||film!==filmed;shownAt=clock;filmed=film; // (he stands elsewhere in the film)
+    if(cut)blend.reset();
+    // On his own feet from the moment he makes for the extinguisher: he turns about, steps, backs off and stops as a man
+    // does (incident-footwork.js).
+    const afoot=fight?!stairs&&!fallen:t>=FETCH_AT&&t<=CONTROL_AT;if(!afoot||cut){footwork.reset();heading.reset();}if(!afoot&&!stairs||cut)footwork.hug=stairs?1:0;
+    const yaw=fight?(afoot?heading.step(fight.facing*Math.PI/2,since):fight.facing*Math.PI/2)+fight.dodgeYaw*(1-fight.aim):frame.yaw+(act?.turn??0);
     milo.rotation.set(0,fallen?THREE.MathUtils.lerp(yaw,fight.side*Math.PI/2,ease(0,.34,fight.fall)):yaw,0);
     milo.position.set(fight?.miloX??frame.miloX+(act?.x??0),level,fight?.miloZ??frame.miloZ+(act?.z??0));
     if(stairs){
@@ -194,27 +211,35 @@ export async function createIncidentCast(view){
       const avoid=(distance>0?-1:1)*Math.min(.30,Math.max(0,.88-Math.abs(distance)))*dodge;
       milo.position.x+=lane.dz*avoid;milo.position.z-=lane.dx*avoid;
     }
-    else animateMilo(milo,{moving:stepping||Boolean(act?.gait),gait:fight?undefined:act?.gait??pickupGait(t),climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
+    else animateMilo(milo,{moving:!afoot&&stepping||Boolean(act?.gait),gait:fight?undefined:act?.gait,climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
       facing:fight?.facing??1,time:clock,dt:0,health:view.incident.brain.health});
     // Setting off, stopping and turning about are taken up over a moment, as in the cabin (the film may be cut, or
     // shown again from an earlier moment). What his arms do besides comes on top of that.
     // (by the clock of the screen: the film may all but stand still meanwhile)
-    const since=clock-(shownAt??clock),cut=since<0||since>.25;shownAt=clock;if(cut)blend.reset();
     // He runs at twice the pace of his walk: what counts as a jump goes by how fast he is under way.
     const net={detect:!stairs,quick:cut||!since?1:quickness((distance-walked)/since)};
-    if(fight&&stepping!==stepped&&!stairs)blend.begin();
-    walked=distance;stepped=stepping;
+    if(Boolean(stairs)!==stepped&&fight)blend.begin();
+    walked=distance;stepped=Boolean(stairs);
     blend.blend(cut?0:since,net);
     const alarm=ease(2.2,3.5,t)*(1-ease(12.5,14.6,t));
     // (thrown back within a few frames, not from one to the next)
     const hurt=ease(.16,.52,fight?.hurt??0)*(1-ease(.54,.61,fight?.hurt??0));
-    const lift=ease(0,.145,fight?.swing??0),drop=ease(.145,.31,fight?.swing??0);
-    const settle=ease(.34,.59,fight?.swing??0),hit=drop-settle;
-    const cock=lift-drop;
-    const brace=ease(15.2,16.54,t);
-    if(!stairs)applyLoungeSpine(milo,.10*alarm+.20*hit-.20*hurt-.09*cock+(act?.17*act.lean-.10*act.start:0)+(panic?.lean??0),.04*brace+(act?.10*act.lean:0),.16*alarm+.13*dodge+(act?.06*act.lean:0));
+    const blow=afoot&&fight?blowAt(fight.swing):null,calm=ease(.2,2.2,mourn?.since??0);
+    const heard=fight?.waking!=null?hope(fight.waking):0;
+    const steps=afoot?footwork.body(cut?0:since,{ready:fight?ease(0,.5,fight.time)*(1-calm)*(1-.5*fight.aim)*(1-.7*heard):0,step:blow?.step??0,lunge:blow?.lunge??0,bend:mourn?.bend??0}):null;
+    const brace=ease(15.2,16.54,t)*(1-(mourn?.low??0));
+    if(!stairs)applyLoungeSpine(milo,.10*alarm+(blow?.lean??0)+CARRYING.lean*brace+(steps?steps.lean-CARRYING.lean:0)-.20*hurt+(act?.17*act.lean-.10*act.start:0)+(panic?.lean??0)+(mourn?.lean??0),CARRYING.curl*brace+(act?.10*act.lean:0),.16*alarm+.13*dodge+(act?.06*act.lean:0));
+    else if(frame.held&&!fallen)bendOver(milo);
+    if(steps)steps.drift.y-=.11*heard;
+    if(steps)twistChest(milo,(blow?.twist??0)+steps.twist);
     updateMiloSpine(milo);
     milo.userData.head.rotation.y=-.16*alarm;
+    // Going to the wall and backing off from it he keeps an eye on him, as far as a head turns.
+    const wary=!fight&&afoot?ease(12.95,13.35,t)*(1-ease(13.95,14.4,t))+ease(15.62,16.05,t)*(1-ease(17.1,17.75,t)):0;
+    if(wary>0){
+      const {head}=milo.userData,eyes=change.joint('head').sub(head.getWorldPosition(vec())),aside=Math.atan2(eyes.x,eyes.z)-milo.rotation.y;
+      head.rotation.y+=(THREE.MathUtils.clamp(Math.atan2(Math.sin(aside),Math.cos(aside)),-1,1)-head.rotation.y)*wary;
+    }
     if(act){
       // He looks him in the face, his own a little to one side.
       // (at where his face is, not after every jerk of it)
@@ -223,13 +248,23 @@ export async function createIncidentCast(view){
       head.rotation.z+=.11*act.look*(1-act.start)*(1-act.arm);head.rotation.x+=.30*act.arm-.10*act.start;
     }
     if(panic)milo.userData.head.rotation.x+=panic.duck;
-    // He calls to him over his shoulder, if need be: as far as a head turns, and by the open side.
-    if(frame.call&&!stairs&&!fallen){
-      const {head}=milo.userData,back=fight.side*Math.PI/2-yaw;let turn=Math.atan2(Math.sin(back),Math.cos(back));
-      if(Math.abs(turn)>2)turn=-Math.sign(yaw)*Math.abs(turn);
-      head.rotation.y+=(THREE.MathUtils.clamp(turn,-1.1,1.1)-head.rotation.y)*frame.call;
+    if(fight?.waking!=null){const {head}=milo.userData;head.rotation.x-=.10*ease(.5,1.2,fight.waking);}
+    if(mourn){
+      // Down at him, as far as a neck bends; the eyes do the rest.
+      const {head}=milo.userData,to=change.joint('head').sub(head.getWorldPosition(vec())),aside=Math.atan2(to.x,to.z)-milo.rotation.y;
+      head.rotation.y=THREE.MathUtils.clamp(Math.atan2(Math.sin(aside),Math.cos(aside)),-.45,.45)*mourn.look+mourn.shake;
+      head.rotation.x+=.46*mourn.look-.04*mourn.up;milo.userData.body.position.y+=mourn.rise;
     }
-    worry(Math.max(act?.worry??0,panic?.fear??0,.8*(frame.call??0)));
+    // He calls to him over his shoulder, if need be: as far as a head turns, and by the open side.
+    // (cut short, or on the stairs, he turns back over a moment; and the head goes round to the other side, never jumps)
+    const calls=stairs||fallen?0:frame.call??0,before=called;called=cut?calls:called+THREE.MathUtils.clamp(calls-called,-since/.22,since/.14);
+    if(called>0&&!fallen){
+      const {head}=milo.userData,back=(frame.callTo??fight.side*Math.PI/2)-yaw;let turn=Math.atan2(Math.sin(back),Math.cos(back));
+      if(Math.abs(turn)>2)turn=-Math.sign(yaw)*Math.abs(turn);
+      const aim=THREE.MathUtils.clamp(turn,-1.1,1.1);if(!before||cut)calledTo=aim;else if(calls)calledTo+=THREE.MathUtils.clamp(aim-calledTo,-6*since,6*since);
+      head.rotation.y+=(calledTo-head.rotation.y)*called;
+    }
+    worry(Math.max(act?.worry??0,panic?.fear??0,.8*called,mourn?.worry??0,fight?.waking!=null?.95*ease(.6,1.6,fight.waking):0));
     // Eyes narrowed at him; wide for a moment as he starts.
     if(act)milo.userData.head.userData.setBlink?.(Math.max(milo.userData.head.userData.growth?.blink??0,.20*act.worry*(1-act.start)*(1-(panic?.fear??0))));
     // (his arm stays down until he has something to do with it)
@@ -238,19 +273,23 @@ export async function createIncidentCast(view){
     if(act?.reach)handToHisBack(act);
     if(panic?.hands){milo.updateMatrixWorld(true);handsUp(panic);}
     if(frame.grab>0)holdExtinguisher(milo,bottle,{
-      t,home,grab:frame.grab,held:frame.held,cock,hit,aim:fight?.aim??0,swing:fight?.swing??Infinity
+      t,home,grab:frame.grab,held:frame.held,drift:steps?.drift??(stairs&&!fallen?footwork.hugging(since,1):null),aim:fight?.aim??0,low:mourn?.low??0,down:stairs?0:mourn?.down??0,loose:stairs?0:mourn?.loose??0,swing:fight?.swing??Infinity
     });
     if(!frame.held){bottle.position.copy(home);bottle.quaternion.identity();}
+    if(steps)footwork.legs();
     if(fallen)fallMilo(milo,bottle,fight.fall,level,fight.side);
     milo.userData.updateWristTwists?.();
     blend.elbows.apply(cut?0:since,net);
     updateMiloNeck(milo,{attached:true});
     milo.updateMatrixWorld(true);updateMiloBandage(milo);
+    const dead=mourn&&mourn.up<.5?change.joint('head'):null;
+    watch(clock,cut?Infinity:since,!milo.visible?null:fight?dead??(fight.waking!=null?change.joint('head'):null):curtisSeen(t,clock));
+    if(mourn?.shut){const face=milo.userData.head.userData;face.setBlink?.(Math.max(face.growth?.blink??0,mourn.shut));}
     bottle.updateMatrixWorld(true);spray(fight);
   }
   // The body and the painted shirt have separate materials from the visitor.
   // Compile both bodies while Milo walks to the meeting point.
-  actor.pose(0);change.prepare();
+  actor.pose(0);change.prepare();cables.prepare();
   view.emergencyLighting?.addRoots([carrier,bottle,spray.root]);
   await view.renderer.compileAsync(carrier,view.camera,view.scene);
   // The hide's images are large. Left to the first frame that shows them,
@@ -261,9 +300,16 @@ export async function createIncidentCast(view){
   return {carrier,bottle,actor,curtis:root,
     // World position of a joint, on whichever body is showing there.
     joint:name=>change.joint(name),
+    // The convulsions, and how it throws itself about when it has him again: over the finished picture.
+    smear(fight){
+      if(!(fight?.waking>WAKING.fits-.4)){smear.rest();return;}
+      if(carrier.visible)smear.draw(view.renderer,view.camera,fight.waking);
+    },
     hideCurtis(){carrier.visible=castShadow.visible=view.curtis.root.visible=false;},
+    // (until the next frame)
+    hideMilo(){milo.visible=bottle.visible=false;},
     restore(){
-      this.hideCurtis();milo.visible=true;
+      this.hideCurtis();cables.release();smear.dispose();milo.visible=true;worry(0);
       bottle.visible=true;bottle.position.copy(home);bottle.quaternion.copy(homeRotation);
     },
     patrol(frame,fallen,p){
@@ -271,9 +317,9 @@ export async function createIncidentCast(view){
       collapse(p);guard(t,p);carrier.visible=true;toon.update(view.width,view.height);
       if(p.feeding){milo.visible=true;player(frame,CONTROL_AT+fallen.time,fallen);}
       else milo.visible=false;
-      curtis(frame,t,p);
+      curtis(frame,t,p);cables.release();
     },
     render(frame,t,fight){
-    collapse(fight);guard(t,fight);carrier.visible=true;curtis(frame,t,fight);player(frame,t,fight);toon.update(view.width,view.height);
+    milo.visible=bottle.visible=true;collapse(fight);guard(t,fight);carrier.visible=true;curtis(frame,t,fight);cables.update(fight,carrier);player(frame,t+(frame.mourn?.since??0),fight);toon.update(view.width,view.height);
   }};
 }

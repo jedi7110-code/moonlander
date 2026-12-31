@@ -12,7 +12,8 @@ export class CabinAudio {
     this.enabled=enabled;this.unlocked=false;this.paused=false;this.context=null;this.createContext=createContext;this.fetchAudio=fetchAudio;
     this.playbackSession=playbackSession;
     this.library=library;this.gameActive=false;this.gameVoices=new Set();this.gameBuffers=new Map();
-    this.deferred=new Set(defer);this.pendingDeferred=new Map();
+    // (late: fetched when it is asked for, whoever starts the cabin)
+    this.deferred=new Set([...defer,...Object.keys(library).filter(id=>library[id].late)]);this.pendingDeferred=new Map();
     this.buffers=new Map();this.voices=new Set();this.loops=new Map();this.failures=[];this.disposed=false;
     this.ambience=ambience;
     this.listener={x:0,y:3.4,z:1,rightX:1,rightY:0,rightZ:0,overview:true,focus:0};

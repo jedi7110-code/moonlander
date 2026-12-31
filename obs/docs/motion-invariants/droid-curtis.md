@@ -116,7 +116,7 @@ section (e)).
 | DROID-LIVENESS | Every droid job docks again; no wait over about 30 s. | PROPERTY-TESTED | every job in "DROID-HOME-DOCK ..."; soak: longest droid wait 34.3 s |
 | DROID-CURTIS-GAP | On one deck the droid and Curtis stay 0.64 m apart. | COUNTEREXAMPLE-ACCEPTED (0.6078 m) | soak; Curtis PBT "steps aside ... and gets by" pins 0.63 m against a robot at work |
 | DROID-BATTERY | Battery in [0, 1]. | PROVED | proof below; asserted every tick in "DROID-HOME-DOCK ..." |
-| DROID-TURN-PLAN | A turn has an even number (at least 2) of steps of at most 30 degrees a pair; its yaw is monotone from start to end. | PROVED + PROPERTY-TESTED | invariants: "DROID-TURN-PLAN ..."; proof below |
+| DROID-TURN-PLAN | A turn on the spot has two steps for each quarter turn begun; its yaw is monotone from start to end. (On its way it turns as it sets off: `planDroidOpening`, studies/milo/turn-research.md, test in obs-droid-turn.) | PROVED + PROPERTY-TESTED | invariants: "DROID-TURN-PLAN ..."; proof below |
 | DETERMINISM | Given the random source, Curtis's motion is a function of the tick sequence; no clock of its own. | PROVED (no clock: checked by test) + PROPERTY-TESTED (same seed, same visit) | invariants: "CUR-DT-GUARD, DETERMINISM ..." |
 | CUR-DT-GUARD | `CurtisRoutine.update` ignores a dt that is not finite and positive. | COUNTEREXAMPLE-FIXED (proved after the fix) | same test; Curtis PBT "a paused tick changes nothing ... (MB-17)" |
 | SND-FOOTFALL | A contact sounds only for a strict +1 change of the step index with forward travel under one spacing. | PROVED (per call) + PROPERTY-TESTED | cabin PBT "footfalls ... (MB-43, CURTIS-07)"; proof below |
@@ -285,14 +285,12 @@ and 0.63 m (generated walks past a robot at work).
 **DROID-BATTERY.** `advance` sets `battery = max(0, min(1, battery + dt*rate))`, the only write
 after the constructor's 1; so it is in [0, 1] after every tick.
 
-**DROID-TURN-PLAN.** `steps = 2*max(1, ceil(|d|/(pi/6)))` is even and at least 2, and
-|d|/(steps/2) <= |d|/ceil(|d|/(pi/6)) <= pi/6. In `sampleDroidTurn`, progress = clamp(age/D)*steps
-and step = min(steps - 1, floor(progress)); reach = smooth(clamp((phase - .12)/.76)) is in [0, 1]
-and non-decreasing in phase; yaw = from + inc*(step + reach)/2 with inc = d/(steps/2). As age
-grows, (step + reach) is non-decreasing (within a step reach grows; at a step boundary reach goes
-from 1 to 0 while step grows by 1, keeping step + reach = step + 1), so yaw is monotone in the
-direction of d. At age >= D, step = steps - 1, phase = 1, reach = 1, so yaw = from + inc*steps/2 =
-from + d.
+**DROID-TURN-PLAN.** `steps = 2*max(1, ceil(|d|/(pi/2) - 1e-6))` is even and at least 2. In
+`sampleDroidTurn`, n = steps + e, where e = 1 if the foot on the outside of the turn is still in the
+air (it is set down first), else 0; progress = clamp(age/D)*n is non-decreasing in age and
+yaw = from + d*smooth((progress - .2 - .6e)/(n - .35 - .6e)); smooth is non-decreasing on [0, 1] and
+constant outside, so yaw is monotone in the direction of d. At age <= 0 the argument is below 0, so
+yaw = from; at age >= D it is (n - .2 - .6e)/(n - .35 - .6e) > 1, so yaw = from + d.
 
 **DETERMINISM.** No file of this area reads a clock (checked by the test); all time comes through
 `update(dt)`; randomness comes only from the injected `random` (production passes none to

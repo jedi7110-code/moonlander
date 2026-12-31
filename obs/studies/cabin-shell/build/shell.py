@@ -258,7 +258,16 @@ CHASE = (7.20, 7.985)                                    # LEVEL 3: the coolant 
 OPEN = (8.02, 10.02, 2.21)                               # the supply hatch itself
 BATHS = ((-10.925, -9.315), (-7.845, -6.235))            # LEVEL 2: shower and toilet doors
 KIT = (-9.10, -8.02, .20, 2.42)                          # LEVEL 2: the switchboard and the case between them
-BUNK = (-6.215, -5.02, .20, 2.42)                        # LEVEL 2: the bunk's own recess
+BERTH = (-4.65, 2.236, .128, 1.728, .200)                 # LEVEL 2: Milo's berth in the wall (studies/bunk-recess): middle, width, foot, top, its upper corners
+
+TOE = .95                                                # half the width of the room for the feet under it
+
+def berth_hole(k=0.):
+    """What the berth's frame and its drawers cover: square at the foot, round above, 1 cm inside the edge of the frame."""
+    x, w, y0, y1, c = BERTH
+    a = [math.radians(90 * i / 8) for i in range(9)]
+    right = [(x + w / 2 - c + c * math.cos(t), y1 - c + c * math.sin(t)) for t in a]
+    return [(x - w / 2, y0), (x + w / 2, y0), *right, *[(2 * x - px, py) for px, py in right[::-1]]]
 
 
 def rooms3(b):
@@ -302,29 +311,28 @@ def rooms2(b):
     """LEVEL 2: cream throughout. Shower and toilet doors, between them a recess for switchboard and case, the bunk in its own."""
     y, top = DECK, TOP[1]
     m = up(y)
-    backing(b, -END, END, y, top, [GAP, SHAFT, *[(x0, x1, 0, SPLIT - .02) for x0, x1 in BATHS], KIT, BUNK])
+    backing(b, -END, END, y, top, [GAP, SHAFT, *[(x0, x1, 0, SPLIT - .02) for x0, x1 in BATHS], KIT, (BERTH[0] - BERTH[1] / 2 - .05, BERTH[0] + BERTH[1] / 2 + .05, 0, 1.80)])
+    for s in (-1, 1):                                    # behind the joint over the kick strip, beside its feet
+        b.add(box(.080, .20, .008, .001), 'pit', move(BERTH[0] + s * (BERTH[1] / 2 + .025), y + .16, WALL - .044))
     main(b, -END, BATHS[0][0], y, 'wall')
     q = niche(b, *KIT, y, 'opsdark')
     main(b, BATHS[0][1], BATHS[1][0], y, 'wall', holes=[q])
-    q = niche(b, *BUNK, y, 'wall')
-    main(b, BATHS[1][1], GATE[0], y, 'wall', holes=[[(max(px, BATHS[1][1] + .012), py) for px, py in q]])
+    main(b, BATHS[1][1], GATE[0], y, 'wall', holes=[berth_hole()])
     around_gate(b, y, 'wall', SPLIT)
     for x0, x1 in ((LADDER, 1.30), (1.30, 3.12), (3.12, 5.24), (5.24, 7.14), (7.14, 9.24), (9.24, END)):
         main(b, x0, x1, y, 'wall')
-    kick(b, [(-END, BATHS[0][0]), (BATHS[0][1], BATHS[1][0]), (BATHS[1][1], GATE[0]), (LADDER, END)], y)
+    kick(b, [(-END, BATHS[0][0]), (BATHS[0][1], BATHS[1][0]), (BATHS[1][1], BERTH[0] - TOE), (BERTH[0] + TOE, GATE[0]), (LADDER, END)], y)
     upper(b, [(-END, -10.1), (-10.1, -7.05), (-7.05, GATE[0]), (LADDER, 2.9), (2.9, 6.3), (6.3, 9.9), (9.9, END)], y, top)
     panel(b, m, span_of(GATE[0] + .006, GATE[1] - .006, SPLIT + .1, top), 0, -.041, 'band', corner=.02, edge=.006, cell=.42, rim=.22)
     duct(b, -END + .15, GATE[0] - .02, y)
     duct(b, 1.36, END - .1, y)
     hatch(b, m @ move(-11.42, .58, 0), .36, .46, 'wall')
-    louvre(b, m @ move(-4.05, .40, 0), .62, .18)
-    outlet(b, m @ move(-4.62, .86, 0))
-    conduit(b, y, -4.62, .905, 2.60)
     outlet(b, m @ move(8.96, 1.24, 0))
     conduit(b, y, 8.96, 1.285, 2.60)
     for x in (-8.80, -8.68, -8.36):                       # the switchboard's feeds, up through the recess
         conduit(b, y, x, 2.19, 2.42, NICHE)
-    conduit(b, y, -5.93, 1.74, 2.42, NICHE)
+    conduit(b, y, -5.885, 1.70, 2.60)                    # the switches between the toilet door and the berth
+    conduit(b, y, -5.36, 1.738, 2.60)                     # power for the berth
     for x0, x1 in BATHS:
         casing(b, x0, x1, y)
     for x in (-END + .01, 3.12, END - .02):

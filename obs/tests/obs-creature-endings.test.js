@@ -6,7 +6,6 @@ import {loadActor,surface} from './creature-rig.js';
 import {depths} from './support/creature-depths.js';
 import {createMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
-import {separateCurtis,CUTS} from '../src/obs/incident-cut.js';
 import {feedingFrame,feedingRig,BITES} from '../src/obs/incident-feeding.js';
 import {pursuitGait} from '../src/obs/incident-gait.js';
 import {CabinFight,incidentFrame,CONTROL_AT,DECK_Y,FALL_SECONDS,MAX_HP} from '../src/obs/curtis-incident.js';
@@ -15,32 +14,6 @@ import {LOUNGE_TABLE,GYM} from '../src/obs/layout.js';
 import {CABIN_AISLE} from '../src/obs/layout.js';
 
 const frame=incidentFrame(CONTROL_AT),gait=()=>pursuitGait(frame,CONTROL_AT);
-
-test('two cuts divide the fallen body into three solid parts that move clear of each other',async()=>{
-  for(const side of [-1,1]){
-    const actor=await loadActor(),carrier=new Group(),scene=new Group();
-    carrier.add(actor.group);scene.add(carrier);
-    carrier.position.set(4*side,DECK_Y,1.4);carrier.rotation.y=-side*Math.PI/2;
-    actor.pose(0,{gait:gait(),acts:{fall:FALL_SECONDS,toward:side}});
-    const cut=separateCurtis(scene,carrier,side,actor.creature.body),parts=scene.children.filter(o=>o!==carrier);
-    assert.equal(parts.length,3);
-    const points=surface(actor,{step:23}).map(p=>p.applyMatrix4(carrier.matrixWorld)),count=[0,0,0];
-    const planes=parts.map(part=>part.children.find(o=>o.isSkinnedMesh).material.clippingPlanes);
-    for(const p of points){
-      const inside=planes.map(list=>list.every(plane=>plane.distanceToPoint(p)>=0));
-      assert.equal(inside.filter(Boolean).length,1);count[inside.indexOf(true)]++;
-    }
-    // Head and hands, chest, hips and legs: none is a sliver.
-    assert.ok(count.every(n=>n>points.length*.08),count.join(' '));
-    // Each part shows flesh inside its hide.
-    for(const part of parts)assert.ok(part.children.some(o=>o.isSkinnedMesh&&o.material.side===1));
-    cut.update(9);
-    const [head,trunk,legs]=parts.map(part=>part.position.x*-side);
-    assert.ok(head>.15&&Math.abs(trunk)<1e-6&&legs<-.15);
-    cut.dispose();
-    assert.equal(CUTS.length,2);
-  }
-});
 
 test('only the swallowed part of Milo is hidden, and he gets his own materials back',async()=>{
   const bytes=await readFile(new URL('../public/assets/obs/milo/body.json',import.meta.url));

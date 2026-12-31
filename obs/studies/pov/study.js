@@ -72,8 +72,10 @@ function createRigs(){
     droid:new HeadLookRig(robot.head,robot.root,robot.face.viewpoint.clone()),
   };
 }
+// (on his feet, up to the berth and away from it, he looks about as on any walk: character-camera.js)
+const abed=()=>Boolean(brain.bunkVisit&&brain.bunkVisit.pose.seat>0);
 function freedom(){
-  if(selected==='milo')return brain.grooming?.18:brain.bunkVisit?.25:brain.state==='performing'?.55:1;
+  if(selected==='milo')return brain.grooming?.18:abed()?.25:brain.state==='performing'?.55:1;
   if(selected==='cat')return ['sleep','groom','eat'].includes(cat.mode)?.3:1;
   return droid.docked?.45:droid.pose.mode==='work'?.6:1;
 }
@@ -92,7 +94,7 @@ function updateCamera(baseFrustum){
     view.viewHeight=view.targetHeight=selected==='cat'?1.2:3.5;
   }else{
     camera.position.copy(eye);camera.quaternion.copy(orientation).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI));camera.fov=profile.fov;
-    if(selected==='milo')comfort.update(camera,{eye,yaw:look.yaw,pitch:look.pitch,dt:frameDt,climbing:actor.climbing,recline:sleep.recline,attachedOrientation:brain.bunkVisit||sleep.medical?orientation:null,standing:actor.busy||(!brain.grooming&&!brain.bunkVisit&&brain.state!=='performing'&&!brain.loungeEntry&&!brain.loungeStow&&!brain.loungeExit&&!brain.reclineExit)});
+    if(selected==='milo')comfort.update(camera,{eye,yaw:look.yaw,pitch:look.pitch,dt:frameDt,climbing:actor.climbing,recline:sleep.recline,attachedOrientation:abed()||sleep.medical?orientation:null,standing:actor.busy||(!brain.grooming&&!abed()&&brain.state!=='performing'&&!brain.loungeEntry&&!brain.loungeStow&&!brain.loungeExit&&!brain.reclineExit)});
     view.viewHeight=view.targetHeight=2;
   }
   camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
@@ -172,9 +174,9 @@ async function start(){
   if(previewArea==='bunk'){
     brain.needs.energy=35;brain._startPerform(getStation('bunk'));
     // Optional paused review poses; normal previews play the complete transfer.
-    const beforeLowering=['approaching','opening','extending','sitting','settled'].reduce((t,phase)=>t+BUNK_PHASE_SECONDS[phase],0);
+    const beforeLowering=['approaching','sitting','settled','unfolding'].reduce((t,phase)=>t+BUNK_PHASE_SECONDS[phase],0);
     if(params.get('sleep')==='lowering')brain.bunkVisit.update(beforeLowering+BUNK_PHASE_SECONDS.lowering/2);
-    if(params.get('sleep')==='closing')brain.bunkVisit.update(beforeLowering+BUNK_PHASE_SECONDS.lowering+BUNK_PHASE_SECONDS.entering+BUNK_PHASE_SECONDS.closing/2);
+    if(params.get('sleep')==='closing')brain.bunkVisit.update(beforeLowering+BUNK_PHASE_SECONDS.lowering+BUNK_PHASE_SECONDS.covering+BUNK_PHASE_SECONDS.closing/2);
   }
   const headMeshes=new Set();view.milo.userData.head.traverse(mesh=>{if(mesh.isMesh)headMeshes.add(mesh);});
   for(const mesh of view.catDress?.face??[])headMeshes.add(mesh);

@@ -1,105 +1,78 @@
+// Milo's berth in the rear wall of the crew deck: a lined recess behind a rounded opening, the bed in it, drawers below.
+// Built in studies/bunk-recess/build; without the file a plain recess of the same measures stands there.
 import * as THREE from 'three';
-import {box,cylinder,pipe,rod} from './materials.js';
-import {BUNK_BED,BUNK_TRAY} from './recline.js';
-import {CABIN_WARM_LIGHT_COLOR} from './lighting.js';
-import {furniture} from './furniture.js';
+import {box} from './materials.js';
+import {cabinPlate,cabinPlateReady,cabinShapes,loadCabinPlate,useCabinPlate} from './cabin-plate.js';
+import {lettered} from './furniture.js';
+import {createBlanket,loadBlanket} from './berth-blanket.js';
 
-export const BUNK_DOME={length:2.42,width:1.36,height:.62*2/3,rim:.67,angle:.43,cap:.50,lift:.56};
-const CLEAR_GLASS=new THREE.Color(0xb9d6cf),SMOKED_GLASS=new THREE.Color(0x18231f);
+export const useBerth=(data,maps)=>useCabinPlate('berth',data,maps);
+export const berthReady=()=>cabinPlateReady('berth');
+// (without its blanket the berth is still the built one)
+export const loadBerth=options=>Promise.all([loadCabinPlate('berth',options),loadBlanket(options).catch(error=>console.warn(error))]);
+// Metres from the deck and across the cabin; `x` is the middle of the opening.
+// toe: the room for the feet under the drawers, half its width, its height and how far back it goes.
+export const BERTH=Object.freeze({x:-4.65,width:2.10,sill:.59,lintel:1.68,face:-1.606,rear:-2.68,front:-1.558,halfLength:1.16,ceiling:1.76,toe:Object.freeze({half:.95,height:.128,rear:-2.418})});
+// How bright the lamp over the bed burns: with nobody in it, with him awake in it, and while he sleeps.
+export const BERTH_GLOW=Object.freeze({empty:.62,awake:1,night:.09});
+const STRIP=new THREE.Color(1,.885,.66),DARK=new THREE.Color(.045,.040,.034);
 
-function capsuleRings(){
-  const d=BUNK_DOME,rings=[],steps=28;
-  // This meridian rounds the pole and eases both slope and curvature into the barrel.
-  // Each ring carries its analytic tangent so highlights follow the same smooth surface.
-  const end=t=>{
-    const u=1-t,x=d.cap*(1.2*u**3*t**2+4*u**2*t**3+3.6*u*t**4+t**5);
-    const radius=1.5*u**4*t+6.4*u**3*t**2+10*u**2*t**3+5*u*t**4+t**5;
-    const dx=d.cap*(2.4*u**3*t+8.4*u**2*t**2+6.4*u*t**3+1.4*t**4);
-    const dr=1.5*u**4+6.8*u**3*t+10.8*u**2*t**2;
-    return[x,radius,dx,dr];
-  };
-  for(let i=0;i<=steps;i++)rings.push(end(i/steps));
-  for(let i=1;i<=24;i++)rings.push([d.cap+(d.length-2*d.cap)*i/24,1,1,0]);
-  for(let i=1;i<=steps;i++){
-    const [x,radius,dx,dr]=end(1-i/steps);rings.push([d.length-x,radius,dx,-dr]);
-  }
-  return rings;
+const card=(key,x,y,z,width)=>[key,new THREE.Matrix4().makeTranslation(x,y,z+.0014),width];
+const face=BERTH.face;
+const LETTERS=[card('jarvis',-.52,1.711,face+.0365,.068),card('bedding',-.845,.407,face+.0165,.084),card('woollens',.245,.407,face+.0165,.084),
+  card('berth',-.736,1.222,BERTH.rear+.0140,.036),card('night',-.692,1.222,BERTH.rear+.0140,.036)];
+
+// The plain one: what the cabin shows when the built one is not there, and what the tests stand him in.
+function plainBerth(m){
+  const root=new THREE.Group(),{halfLength:x,rear,ceiling}=BERTH,deep=face-rear,mid=(face+rear)/2;
+  box(root,m.enamel,0,(.36+ceiling)/2,rear-.02,2*x,ceiling-.36,.04).name='Berth rear wall';
+  for(const side of [-1,1])box(root,m.enamel,side*(x+.02),(.36+ceiling)/2,mid,.04,ceiling-.36,deep).name='Berth end wall';
+  box(root,m.enamel,0,ceiling+.02,mid,2*x+.08,.04,deep).name='Berth ceiling';
+  box(root,m.cushion,0,.49,-2.152,2.22,.15,.97,.05).name='Berth mattress';
+  box(root,m.olive,.45,.565,-2.152,1.32,.04,.94,.02).name='Berth blanket';
+  box(root,m.cloth,-.855,.62,-2.15,.42,.11,.66,.05).name='Berth pillow';
+  box(root,m.olive,0,.337,face-.01,2.22,.41,.05,.012).name='Berth drawers';
+  box(root,m.dark,0,.5635,face-.01,1.85,.053,.096,.02).name='Berth sill';
+  const {toe}=BERTH,under=(face+toe.rear)/2,far=face-toe.rear;
+  box(root,m.dark,0,-.009,under,2*toe.half+.024,.012,far).name='Room for the feet';
+  box(root,m.dark,0,toe.height+.009,under,2*toe.half+.024,.018,far).name='Room for the feet';
+  box(root,m.dark,0,toe.height/2,toe.rear-.006,2*toe.half+.024,toe.height+.03,.012).name='Room for the feet';
+  for(const side of [-1,1])box(root,m.dark,side*(1.11+toe.half)/2,.070,face-.01,1.11-toe.half,toe.height+.020,.05).name='Berth foot';
+  for(const side of [-1,1])box(root,m.metal,side*1.09,1.12,face+.01,.08,1.12,.06,.02).name='Berth frame';
+  box(root,m.metal,0,1.715,face+.01,2.26,.07,.06,.02).name='Berth frame';
+  return root;
 }
 
-export function createCapsuleGlazing(){
-  const d=BUNK_DOME,rings=capsuleRings(),vertices=[],normals=[],indices=[],na=64;
-  for(const [x,radius,dx,dr]of rings)for(let j=0;j<=na;j++){
-    const a=j/na*Math.PI,y=Math.sin(a)*d.height*radius,z=Math.cos(a)*d.width/2*radius;
-    vertices.push(x,y,z);
-    const normal=new THREE.Vector3(-dr,dx*Math.sin(a)/d.height,dx*Math.cos(a)/(d.width/2)).normalize();normals.push(...normal.toArray());
-  }
-  for(let i=0;i<rings.length-1;i++)for(let j=0;j<na;j++){
-    const a=i*(na+1)+j,b=a+na+1;
-    if(i>0)indices.push(a,b,a+1);
-    if(i<rings.length-2)indices.push(b,b+1,a+1);
-  }
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geometry.setIndex(indices);
-  return geometry;
+// The shell's wall is cut to the berth's own frame. Where the plain wall stands in for it, its opening is a plain square one.
+function wallPlate(m){
+  const hole=new THREE.Path(),x=1.09,top=1.70,r=.20,foot=BERTH.toe.half+.005,sill=.150;
+  hole.moveTo(-foot,.002);hole.lineTo(-foot,sill);hole.lineTo(-x,sill);hole.lineTo(-x,top-r);hole.absarc(-x+r,top-r,r,Math.PI,Math.PI/2,true);hole.absarc(x-r,top-r,r,Math.PI/2,0,true);hole.lineTo(x,sill);hole.lineTo(foot,sill);hole.lineTo(foot,.002);
+  // (open at the deck only as wide as the room for the feet)
+  const outline=[new THREE.Vector2(-1.26,.002),...hole.getPoints(8),new THREE.Vector2(1.26,.002),new THREE.Vector2(1.26,1.86),new THREE.Vector2(-1.26,1.86)];
+  const plate=new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(outline),{depth:.012,bevelEnabled:false}),m.enamel);plate.position.z=face-.022;plate.name='Berth wall plate';return plate;
 }
-
-export function createBunk(m){
-  const root=new THREE.Group();root.name='Sleeping capsule';
-  const {depth,top,length,width}=BUNK_BED,d=BUNK_DOME;
-  const base=furniture('bunkBase'),bed=furniture('bunkBed');
-  if(base)root.add(base);else box(root,m.dark,0,.18,depth,2.5,.20,1.36,.04).name='Fixed capsule plinth';
-  const tray=new THREE.Group();tray.name='Sliding sleep tray';root.add(tray);
-  if(bed)tray.add(bed);
-  else{
-    box(tray,m.metal,0,.345,depth,2.40,.07,1.31,.035).name='Tray pan';
-    box(tray,m.cushion,0,.45,depth,length,.18,width,.07).name='Tray mattress';
-    box(tray,m.olive,.32,top-.05,depth+.01,1.60,.10,1.13,.03).name='Tray blanket';
-    box(tray,m.cloth,-.87,.59,depth,.47,.18,.91,.08).name='Tray pillow';
-    for(let i=0;i<10;i++)rod(tray,m.olive,[-.36+i*.14,.597,depth-.53],[-.34+i*.14,.60,depth+.51],.008);
-  }
-  const runners=new THREE.Group();runners.name='Telescoping bed rails';root.add(runners);
-  for(const x of [-.86,.86]){
-    if(!base)box(root,m.dark,x,.285,depth,.12,.10,1.21,.012);
-    box(runners,m.metal,x,.295,depth+.05,.082,.065,1.12,.008);
-    box(tray,m.metal,x,.30,depth+.04,.048,.04,1.04,.005);
-    for(const z of [depth-.35,depth+.43]){
-      const roller=cylinder(runners,m.black,x,.30,z,.045,.095);roller.rotation.z=Math.PI/2;
-    }
-  }
-  if(!base)box(root,m.dark,-1.30,.47,depth,.10,.30,.55,.035);
-  const hingeCarriage=new THREE.Group();hingeCarriage.name='Elevating head hinge';root.add(hingeCarriage);
-  const lid=new THREE.Group();lid.name='Head-hinged glass dome';lid.position.set(-d.length/2,d.rim,depth);hingeCarriage.add(lid);
-  const glass=new THREE.MeshPhysicalMaterial({color:CLEAR_GLASS,metalness:.04,roughness:.10,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false,clearcoat:1,envMapIntensity:.35});
-  const shell=new THREE.Mesh(createCapsuleGlazing(),glass);shell.name='Capsule glazing';lid.add(shell);
-  const rings=capsuleRings(),outline=[...rings.map(([x,r])=>[x,0,r*d.width/2]),...rings.slice(1,-1).reverse().map(([x,r])=>[x,0,-r*d.width/2]),[0,0,0]];
-  pipe(lid,m.metal,outline,.020);
-  pipe(lid,m.rubber,outline.map(([x,y,z])=>[x,-.028,z]),.025);
-  rod(lid,m.metal,[0,0,-.72],[0,0,.72],.025);
-  const liftPistons=[];
-  for(const side of [-1,1]){
-    const z=depth+side*.72;
-    if(!base)box(root,m.dark,-d.length/2,.46,z,.13,.37,.14,.02).name='Hinge lift guide';
-    cylinder(root,m.metal,-d.length/2,.62,z,.060,.04);
-    const piston=cylinder(root,m.metal,-d.length/2,.645,z,.036,.05);piston.name='Telescoping hinge post';liftPistons.push(piston);
-    const hinge=cylinder(hingeCarriage,m.metal,-d.length/2,d.rim,z,.055,.13);hinge.rotation.x=Math.PI/2;hinge.name='Head hinge';
-  }
-  const glow=new THREE.MeshStandardMaterial({color:CABIN_WARM_LIGHT_COLOR,emissive:CABIN_WARM_LIGHT_COLOR,emissiveIntensity:.18});
-  box(root,m.dark,-.95,.64,depth-.49,.28,.075,.08,.012);
-  box(root,glow,-.95,.653,depth-.443,.21,.025,.01,.005);
-  const light=new THREE.PointLight(CABIN_WARM_LIGHT_COLOR,.65,1.5,2);light.position.set(-.92,.74,depth-.40);root.add(light);
-  return {root,lid,hingeCarriage,liftPistons,light,glow,glass,tray,runners};
+export function createBunk(m,{wall=false}={}){
+  const root=new THREE.Group(),fixed=berthReady()?cabinPlate('berth',['berth'],'berth',{castShadow:false}):plainBerth(m);root.name='Berth lamps';
+  fixed.name='Berth in the wall';if(wall)fixed.add(wallPlate(m));
+  if(berthReady()){const letters=lettered('berth',LETTERS);letters.userData.castShadow=false;fixed.add(letters);}
+  const glass=new THREE.MeshBasicMaterial({name:'Berth lamp glass',color:0xffffff,toneMapped:false});
+  const reading=glass.clone();reading.name='Berth reading lamp glass';
+  for(const material of [glass,reading]){material.userData.cabinAlwaysPowered=true;material.userData.castShadow=false;material.userData.cabinNoOutline=true;}
+  const lamp=(node,material)=>{for(const geometry of cabinShapes('berth',node)){const mesh=new THREE.Mesh(geometry,material);mesh.name=material.name;mesh.userData.castShadow=false;root.add(mesh);}};
+  lamp('berthStrip',glass);lamp('berthBulb',reading);
+  const blanket=berthReady()?createBlanket():null;if(blanket)root.add(blanket);
+  // startup-lighting.js reads these: the light reaches everything that is inside the recess (berth-lighting.js).
+  const power={value:BERTH_GLOW.empty},bedside={value:0},origin={value:new THREE.Vector3()};
+  root.userData.berthLighting={power,bedside,origin};
+  const bunk={root,fixed,blanket,glass,reading,power,bedside,origin};animateBunk(bunk,null);return bunk;
 }
+export function placeBunk(bunk,x,y){for(const part of [bunk.root,bunk.fixed])part.position.set(x,y,0);bunk.origin.value.set(x,y,0);}
 
 export function animateBunk(bunk,pose){
-  const open=THREE.MathUtils.clamp(pose?.open??0,0,1);
-  const elevation=THREE.MathUtils.clamp(pose?.lift??open,0,1)*BUNK_DOME.lift;
-  bunk.hingeCarriage.position.y=elevation;
-  for(const piston of bunk.liftPistons){piston.position.y=.645+elevation/2;piston.scale.y=(.05+elevation)/.05;}
-  bunk.lid.rotation.z=open*BUNK_DOME.angle;
-  const extension=THREE.MathUtils.clamp(pose?.tray??0,0,1)*BUNK_TRAY.travel;
-  bunk.tray.position.z=extension;bunk.runners.position.z=extension*.5;
-  const smoke=pose?.occupied?THREE.MathUtils.smoothstep(1-open,0,1):0;
-  bunk.glass.color.copy(CLEAR_GLASS).lerp(SMOKED_GLASS,smoke);
-  bunk.glass.opacity=THREE.MathUtils.lerp(.13,.78,smoke);
-  const brightness=pose?.light??.2;
-  bunk.light.intensity=.65*brightness;bunk.glow.emissiveIntensity=.18*brightness;
+  const {empty,awake,night}=BERTH_GLOW,lit=pose?THREE.MathUtils.lerp(empty,THREE.MathUtils.lerp(night,awake,THREE.MathUtils.clamp(pose.light??1,0,1)),pose.near??1):empty;
+  const inside=pose?.occupied?1:0;
+  bunk.blanket?.userData.setState(pose?.blanket??0);
+  bunk.power.value=lit;bunk.bedside.value=inside*THREE.MathUtils.smoothstep(lit,.2,.9);
+  bunk.glass.color.copy(DARK).lerp(STRIP,Math.min(1,Math.sqrt(lit)*1.02));
+  bunk.reading.color.copy(DARK).lerp(STRIP,bunk.bedside.value);
 }

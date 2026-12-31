@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {LADDER,applyLadderPose,LADDER_WRIST_OFFSET,placeLadderHand,poseGrip} from './ladder-pose.js';
 import {fitLadderGripContact,fitLadderWatch} from './ladder-hand-fit.js';
 import {fitLadderEntryBody} from './ladder-entry.js';
-import {planMiloTurn,sampleMiloTurn,miloTurnSway,placeMiloTurnLegs,applyMiloTurnLead} from './milo-turn.js';
+import {planMiloTurn,sampleMiloTurn,miloTurnStep,miloTurnSway,placeMiloTurnLegs,applyMiloTurnLead} from './milo-turn.js';
 import {ACCESS_LADDER,ladderApproachDepth} from './layout.js';
 import {LADDER_LANDING} from './pace.js';
 
@@ -88,8 +88,8 @@ function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,po
   const lastMover=turning?(stepping?.plan??planMiloTurn(startYaw,startYaw+angle,deck)).steps.at(-1).side:0;
   let merged=1;
   if(upper&&stepping){
-    const count=stepping.plan.steps.length,p=stepping.state.progress*count,index=Math.min(count-1,Math.floor(p));
-    merged=index<count-1?0:ease(THREE.MathUtils.clamp((p-index-.1)/.8,0,1),0,1);
+    const {index,local}=miloTurnStep(stepping.plan,stepping.state.progress);
+    merged=index<stepping.plan.steps.length-1?0:ease(THREE.MathUtils.clamp((local-.1)/.8,0,1),0,1);
   }
   const follower=upper&&lastMover!==1?1:0,followWindow=turning?[.30,.355]:[.25,.31],preWindow=turning?[.24,.30]:[.19,.25];
   const followT=follower?phase(u,followWindow):0;
@@ -113,7 +113,7 @@ function applyLadderEntry(root,sample,{height,startHeight,startYaw,startDepth,po
   if(upper){
     // Shift the pelvis toward the loaded sole while each turn step swings.
     if(stepping){
-      const {plan,state}=stepping,count=plan.steps.length,local=state.progress*count-Math.min(count-1,Math.floor(state.progress*count));
+      const {plan,state}=stepping,{local}=miloTurnStep(plan,state.progress);
       const loaded=state.feet.find(f=>f.side===state.support).position.clone().sub(plan.origin);loaded.y=0;
       standingBody.addScaledVector(loaded.normalize(),.035*Math.sin(Math.PI*Math.min(1,local)));
     }

@@ -96,17 +96,24 @@ export class CharacterCamera {
     return true;
   }
   pointerEnd(event){if(this.touch?.id===event.pointerId)this.touch=null;return this.active;}
+  // The wall toward space, which the view of the whole ship leaves out: there for his own eyes, and for a film's camera
+  // that stands inside (incident-scene.js, every frame after this one's update).
+  enclose(on){
+    this.wall.visible=on;
+    for(const part of this.view.ship?.staticMesh.userData.cutaway??[])part.visible=!on;
+    this.view.deckStyle?.setFootlightsVisible(on);
+  }
   update(dt,{actor,brain,catRoutine}){
-    this.wall.visible=this.active;
-    for(const part of this.view.ship?.staticMesh.userData.cutaway??[])part.visible=!this.wall.visible;
-    this.view.deckStyle?.setFootlightsVisible(this.wall.visible);
+    this.enclose(this.active);
     if(this.transition)this.transition.age+=this.view.reducedMotion?1:dt;
     if(!this.active){this.rest=inactiveRest();this.view.onFirstPersonFrame?.(this.rest,false);return;}
     const medical=medicalView(brain,this.selected);
     this.rest=medical.active?{...medical,closure:0,medical:true}:this.selected==='cat'?
       catSleepView(this.view.cat.userData.cabin?.sleepWeight):sleepView(brain.bunkVisit?.pose,this.selected);
     if(this.rest.locked)this.look.reset();
-    const freedom=this.selected==='milo'?(brain.grooming?.18:brain.bunkVisit?.25:brain.state==='performing'?.55:1):
+    // (on his feet, up to the berth and away from it, he looks about as on any walk)
+    const abed=this.abed=Boolean(brain.bunkVisit&&brain.bunkVisit.pose.seat>0);
+    const freedom=this.selected==='milo'?(brain.grooming?.18:abed?.25:brain.state==='performing'?.55:1):
       this.selected==='cat'?(['sleep','groom','eat'].includes(catRoutine.mode)?.3:1):
       this.view.droidRoutine?.docked?.45:this.view.droidRoutine?.pose.mode==='work'?.6:1;
     this.look.update(dt,freedom);
@@ -124,8 +131,8 @@ export class CharacterCamera {
       camera.near=.025;camera.fov=LOOK_PROFILES[this.selected].fov;
       camera.position.copy(this.eye);camera.quaternion.copy(this.orientation).multiply(cameraForward);
       if(this.selected==='milo')this.comfort.update(camera,{eye:this.eye,yaw:this.look.yaw,pitch:this.look.pitch,dt,climbing:actor.climbing,recline:this.rest.recline,
-        attachedOrientation:brain.bunkVisit||this.rest.medical?this.orientation:null,
-        standing:actor.busy||(!brain.grooming&&!brain.bunkVisit&&brain.state!=='performing'&&!brain.loungeEntry&&!brain.loungeStow&&!brain.loungeExit&&!brain.consoleVisit&&!brain.reclineExit)});
+        attachedOrientation:this.abed||this.rest.medical?this.orientation:null,
+        standing:actor.busy||(!brain.grooming&&!this.abed&&brain.state!=='performing'&&!brain.loungeEntry&&!brain.loungeStow&&!brain.loungeExit&&!brain.consoleVisit&&!brain.reclineExit)});
     }else if(this.angle!=='front'||this.transition){
       let yaw,pitch,fov;camera.near=.1;
       if(this.angle==='front'){

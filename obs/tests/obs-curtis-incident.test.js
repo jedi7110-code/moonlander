@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {CabinSoundEvents} from '../src/obs/sound-events.js';
 import {CURTIS_CAT,LUCY_REFUGE} from '../src/obs/curtis-cat-encounter.js';
 import {createCabin} from '../scripts/motion-soak.mjs';
-import {CurtisIncident,miloNearCurtis,CabinFight,WATCH_X,MEET_X,CONTROL_AT,incidentFrame,filmTime,screenTime,ANSWER,MAX_HP,FALL_SECONDS} from '../src/obs/curtis-incident.js';
+import {CurtisIncident,miloNearCurtis,CabinFight,WATCH_X,MEET_X,CONTROL_AT,incidentFrame,filmTime,screenTime,ANSWER,MAX_HP,FALL_SECONDS,SWING} from '../src/obs/curtis-incident.js';
 
 test('while Curtis screams the film all but stands still, never goes back, and loses nothing',()=>{
   let last=-1/120,shots=[];
@@ -25,9 +25,10 @@ test('while Curtis screams the film all but stands still, never goes back, and l
 
 test('on first and later visits Milo and Lucy come to seated Curtis before he rises in pain',async()=>{
   // Cover both sides of the first-visit threshold without forcing a preview.
-  for(const [seed,visit] of [[1,2],[2,1],[6,2]]){
+  // (seeds with which Milo is free at that very visit; with one in four he is not, and it comes at the next)
+  for(const [seed,visit] of [[4,2],[2,1],[3,2]]){
     const c=createCabin({seed});
-    if(visit===1)c.curtis.random=()=>{c.curtis.random=c.random;return .19;};
+    c.curtis.random=()=>{c.curtis.random=c.random;return visit===1?CURTIS_CAT.firstChance-.01:CURTIS_CAT.firstChance;};
     try{
       let loads=0,invited=false,stood=false,retreated=false;
       const event=c.incident=new CurtisIncident({...c,prepare:async()=>{loads++;}});
@@ -111,7 +112,8 @@ test('Milo can open a gap on either side, then Curtis catches up if he stops',()
     for(let i=0;i<3*fps;i++){
       const before=f.gap;
       f.update(1/fps,{left:side===1,right:side===-1});
-      assert.ok(f.gap>before,'no catch-up boost');
+      // (Curtis is on him until he has got up speed)
+      assert.ok(f.gap>before||i<fps/4&&f.gap>=before-1e-9,'no catch-up boost');
     }
     assert.ok(f.gap>4.5);
     for(let i=0;i<4*fps;i++)f.update(1/fps);
@@ -128,8 +130,8 @@ test('backpedal preserves facing, a forward hit interrupts a pounce once, a miss
   const f=new CabinFight(),advance=(n,input)=>{for(let i=0;i<n;i++)f.update(1/60,input);};
   advance(10,{left:true,shift:true});assert.equal(f.facing,1);assert.ok(f.miloX<.3);
   advance(10,{left:true});assert.equal(f.facing,-1);
-  f.curtisX=f.miloX+2.36;f.update(1/60,{attack:true});advance(40,{});assert.equal(f.hits,0);
-  f.update(1/60,{shift:true,attack:true});advance(20,{});assert.equal(f.hits,1);assert.ok(f.stun>0);
+  f.curtisX=f.miloX+2.36;f.update(1/60,{attack:true});advance(Math.ceil(60*SWING.done),{});assert.equal(f.hits,0);
+  f.update(1/60,{shift:true,attack:true});advance(Math.floor(60*SWING.hit)-1,{});assert.equal(f.hits,0,'not before it lands');advance(2,{});assert.equal(f.hits,1);assert.ok(f.stun>0);
   const before=f.miloX;f.update(0,{left:true});assert.equal(f.miloX,before);
   advance(310,{left:true});assert.ok(f.stairs);assert.equal(f.result,null);
   const idle=new CabinFight();for(let i=0;i<600;i++)idle.update(1/60);
@@ -173,6 +175,7 @@ test('the three metre check uses both aisle axes and excludes stairs and other d
   const c=createCabin();
   try{
     const {actor,brain,curtis}=c;
+    brain.bunkVisit=null;brain.placeAtBunk();   // (up from his bed)
     actor.floor=1;actor.x=700+2/.022;actor.queue=[];
     curtis.position={x:5,y:3.392,z:.78};
     assert.ok(miloNearCurtis(actor,brain,curtis));
@@ -210,4 +213,16 @@ test('an uneventful visit leaves everyone alone and the next can invite them',as
     assert.ok(!event.gathering&&!event.walking&&!cat.curtisEncounter.story);
     event.gather();assert.ok(!event.gathering);
   }finally{c.dispose();}
+});
+
+test('he gets up speed and stops as a man does, whichever way he is sent, and is as fast as before',()=>{
+  for(const fps of [30,60,120]){
+    const f=new CabinFight({x:0,y:-10,z:0}),far=()=>{f.curtisX=f.miloX+6*f.side;f.cooldown=9;};f.miloX=0;
+    let last=0,most=0;
+    for(const [seconds,input]of [[1,{right:true}],[.6,{}],[1,{left:true}],[.5,{right:true}],[1,{left:true,shift:true}],[.5,{}]]){
+      for(let i=0;i<seconds*fps;i++){far();const x=f.miloX;f.update(1/fps,input);const v=(f.miloX-x)*fps;assert.ok(Math.abs(v-last)<=15.1/fps+1e-6,`from ${last.toFixed(2)} to ${v.toFixed(2)} m/s in a frame`);most=Math.max(most,Math.abs(v));last=v;}
+      if(!input.left&&!input.right)assert.equal(last,0,'he stands');
+    }
+    assert.ok(Math.abs(most-2.58)<1e-6);
+  }
 });

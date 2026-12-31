@@ -44,7 +44,7 @@ function backUp(root,{feet,fraction,u}){
   for(const {arm,side}of arms)arm.rotation.x+=.10*((feet[(1-side)/2].along-feet[(side+1)/2].along)*1.5);
 }
 // The trunk bends forward from the hips; shoulders and head go with it, the head a little less.
-function bend(root,angle){
+export function bendTrunk(root,angle){
   const {chest,head,arms}=root.userData;
   chest.rotation.x=angle;chest.position.set(0,PIVOT*(1-Math.cos(angle)),-PIVOT*Math.sin(angle));chest.updateMatrix();
   for(const {arm,side}of arms)arm.position.set(side*SHOULDER.x,SHOULDER.y,0).applyMatrix4(chest.matrix);
@@ -70,7 +70,7 @@ export function applyConsolePose(root,visit){
   const reach=legs[0].leg.position.y-.110-Math.sqrt(Math.max(.01,length*length-(back+.013)**2));
   // (squared: a straight leg's knee comes forward with the root of what the hips come down)
   body.position.y=Math.min(low*smooth(u)**2,-Math.max(0,reach));
-  bend(root,LEAN*Math.sin(Math.PI*smooth(u))**1.4);
+  bendTrunk(root,LEAN*Math.sin(Math.PI*smooth(u))**1.4);
   // Feet: where he stood while he sits down; off the floor and drawn to their place before the seat while the chair turns.
   const w=smooth(pose.swinging/.35),lift=LIFT*Math.min(smooth(pose.swinging/.16),smooth((1-pose.swinging)/.16)),open=smooth((u-.15)/.85);
   legs.forEach((rig,i)=>{

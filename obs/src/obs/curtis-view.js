@@ -22,6 +22,7 @@ import {clutchInjury,idleArmPain} from './curtis-pain.js';
 import {curtisCoffeePose} from './curtis-coffee.js';
 import {updateCupWater} from './cup-water.js';
 import {MiloPoseBlend} from './milo-pose-blend.js';
+import {StanceHold} from './stance-hold.js';
 
 export class CurtisView {
   static async create(view){
@@ -79,8 +80,10 @@ export class CurtisView {
   }
   render(routine,dt,{brain}={}){
     const root=this.root,s=routine.step;
+    // (the time the cabin has gone on by since the last picture; and his legs as the walk had them then: stance-hold.js)
+    const passed=dt>0?Math.max(0,routine.time-(this.shownAt??routine.time-dt)):0;this.shownAt=routine.time;this.stance?.release();
     this.stream.visible=false;
-    if(!routine.active||!s){root.visible=false;this.poseBlend?.reset();if(this.view.ship.coffeeMug)this.view.ship.coffeeMug.visible=true;return;}
+    if(!routine.active||!s){root.visible=false;this.poseBlend?.reset();this.stance?.reset();if(this.view.ship.coffeeMug)this.view.ship.coffeeMug.visible=true;return;}
     const p=routine.trafficPosition,age=routine.age;
     const coffee=s.kind==='coffee'?curtisCoffeePose(age):null;
     this.dock.position.copy(this.cupHome);
@@ -104,7 +107,9 @@ export class CurtisView {
       root.position.x=CURTIS.seatX;root.position.z=pose.depth;
     }
     // (planned: the walk's own pose; a side-step out of the way is walked in the plain cycle)
-    const gait=routine.planned&&!routine.sideStep?routine.gait?.pose??null:undefined;
+    let gait=routine.planned&&!routine.sideStep?routine.gait?.pose??null:undefined;
+    // (coming round as he sets off, his feet are laid out along his way: lane-walk.js)
+    if(gait&&(gait.turned.body||gait.feet.Left.yaw||gait.feet.Right.yaw)){const way=routine.yaw;gait={...gait,lane:ahead=>({x:p.x+Math.sin(way)*ahead,z:p.z+Math.cos(way)*ahead,yaw:way})};}
     const curtisPose={gait,moving:s.kind==='walk'||s.kind==='stairs',waiting:routine.waiting||Boolean(routine.turn),climbing:false,
       facing:Math.sign(Math.sin(routine.yaw))||1,walkYaw:routine.yaw,walkDistance:routine.walkDistance,
       action:seated?'lounge':s.kind==='coffee'?'hydro':null,
@@ -112,7 +117,8 @@ export class CurtisView {
       leisure:conversation?'conversation':null,conversation,loungeExit:exit,diningDocks:s.kind==='coffee'?{mug:this.dock}:null,
       standing:!seated&&!['coffee','climb','stairs'].includes(s.kind)};
     // On the stair tower the stair walk places body and legs (as for Milo).
-    if(s.kind==='stairs'&&s.entered)poseHumanTrip(root,s.trip,s.t,routine.time,{waiting:routine.waiting,arrival:s.arrival,cabinPose:(walkDistance,walkStride)=>animateMilo(root,{...curtisPose,gait:undefined,walkDistance,walkStride})});
+    let deck=null;   // (as for Milo in view.js: while his walk goes over into the stairs' own, or back)
+    if(s.kind==='stairs'&&s.entered){const {handover}=poseHumanTrip(root,s.trip,s.t,routine.time,{waiting:routine.waiting,arrival:s.arrival,cabinPose:(walkDistance,walkStride,gait,walkYaw)=>animateMilo(root,{...curtisPose,gait,walkYaw,walkDistance,walkStride})});if(handover<1&&!routine.waiting)deck=root.parent.localToWorld(new THREE.Vector3(0,s.trip.frame(s.t).y,0)).y;}
     else animateMilo(root,curtisPose);
     // (the planned walk turns on the spot before it sets off: it needs to know where the figure faces)
     routine.viewYaw=root.rotation.y;
@@ -148,7 +154,7 @@ export class CurtisView {
       if(!coffee)root.rotation.y+=Math.atan2(Math.sin(Math.PI-root.rotation.y),Math.cos(Math.PI-root.rotation.y))*(1-Math.exp(-5*dt));
       const ease=THREE.MathUtils.smoothstep(Math.min(age,s.duration-age),0,1.5);
       if(s.kind==='work'){
-        applyLeisurePose(root,'tablet',age,s.duration);setTabletHandFit(root,true);
+        applyLeisurePose(root,'tablet',age,s.duration);setTabletHandFit(root,true);root.userData.updateWristTwists?.();
         // A personal terminal at the rear workbench, independent of Milo's pad.
         root.userData.head.rotation.x=.23*ease;
       }else if(s.kind==='window'){
@@ -196,8 +202,11 @@ export class CurtisView {
     // Where two motions do not hand over in the same pose, the jump is taken up over a moment
     // (as for Milo; the ladder and the stair flights are quick and exact by themselves).
     this.poseBlend??=new MiloPoseBlend(root);
-    if(routine.poseSeam){routine.poseSeam=false;this.poseBlend.begin();}
-    this.poseBlend.apply(dt,{detect:s.kind!=='climb'&&s.kind!=='stairs'});
+    if(routine.poseSeam){routine.poseSeam=false;this.poseBlend.begin({walking:true});}
+    const walks=Boolean(s.kind==='stairs'||routine.gait);
+    this.poseBlend.apply(walks?passed:dt,{detect:s.kind!=='climb'&&s.kind!=='stairs'});
+    this.stance??=new StanceHold(root);
+    this.stance.apply(dt,{floor:deck,walking:walks,passed});
     // His moon injury is already dressed on arrival, independent of Milo's
     // treatment timer. Refit after the ladder/hand corrections have finished.
     root.userData.bandage.visible=true;

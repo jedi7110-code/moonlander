@@ -4,6 +4,7 @@ import {Color,Vector3} from 'three';
 import {LADDER_LIGHT_LAYOUT,EVA_SPOT_LAYOUT} from './lighting.js';
 import {ACCESS_LADDER} from './layout.js';
 import {applyBathroomLightingShader} from './bathroom-lighting.js';
+import {applyBerthLightingShader} from './berth-lighting.js';
 export const STARTUP_LIGHT_DELAY=1;
 export const STARTUP_LIGHT_SECONDS=1.6;
 export const STARTUP_TOTAL_SECONDS=STARTUP_LIGHT_DELAY+STARTUP_LIGHT_SECONDS;
@@ -210,10 +211,11 @@ export class CabinStartupLighting {
     this.reducedMotion=reducedMotion;this.time=0;this.done=false;this.waiting=start&&waitForActivation;this.materials=[];
     this.active={value:1};this.levels={value:new Float32Array(STARTUP_CIRCUITS)};
     this.roomLevels={value:new Float32Array(STARTUP_CIRCUITS)};
-    const lights=[],bathrooms=[];
+    const lights=[],bathrooms=[],berths=[];
     for(const root of roots)root?.traverse(light=>{
       if(light.isPointLight&&light.userData.cabinShaderLight)lights.push(light);
       if(light.userData.bathroomLighting)bathrooms.push(light.userData.bathroomLighting);
+      if(light.userData.berthLighting)berths.push(light.userData.berthLighting);
     });
     // XR switches these off together with the scene's real point lights.
     this.shaderLights={
@@ -222,13 +224,13 @@ export class CabinStartupLighting {
       colors:{value:lights.map(light=>new Color().copy(light.color).multiplyScalar(light.intensity))},
       falloff:{value:lights.map(light=>new Vector3(light.distance,light.decay,light.name==='Ladder shaft fill'?1:0))},
     };
-    this.bathrooms=bathrooms;
+    this.bathrooms=bathrooms;this.berths=berths;
     this.addRoots(roots);
     if(!start)this.update(STARTUP_TOTAL_SECONDS);
   }
   // Whatever joins the cabin later stands under the same lamps.
   addRoots(roots){
-    const lights=this.shaderLights.positions.value,{bathrooms}=this;
+    const lights=this.shaderLights.positions.value,{bathrooms,berths}=this;
     const materials=new Set();
     for(const root of roots)root?.traverse(mesh=>{
       if(!mesh.isMesh||/toon outline$/.test(mesh.name))return;
@@ -264,9 +266,9 @@ export class CabinStartupLighting {
             ${material.userData.cabinCoat?COAT_SPILL:material.userData.cabinBaked?BAKED_SPILL:'gl_FragColor.rgb += diffuseColor.rgb * cabinPracticalSpill(inverseTransformDirection(normal, viewMatrix));'}
           #endif
           #include <tonemapping_fragment>`);
-        if(spill)applyBathroomLightingShader(shader,bathrooms);
+        if(spill){applyBathroomLightingShader(shader,bathrooms);applyBerthLightingShader(shader,berths);}
       };
-      material.onBeforeCompile=wrapped;material.customProgramCacheKey=()=>baseKey+'-cabin-boot-v15-'+Number(fixture)+'-'+Number(spill)+'-'+(lit?lights.length:0)+'-'+bathrooms.length;material.needsUpdate=true;
+      material.onBeforeCompile=wrapped;material.customProgramCacheKey=()=>baseKey+'-cabin-boot-v16-'+Number(fixture)+'-'+Number(spill)+'-'+(lit?lights.length:0)+'-'+bathrooms.length+'-'+berths.length;material.needsUpdate=true;
       this.materials.push({material,compile,key,wrapped});
     }
   }

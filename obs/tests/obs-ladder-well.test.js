@@ -151,7 +151,7 @@ function ladderTransfers(){
       root.position.set(0,height,ladderApproachDepth(from));animateMilo(root,{time:0,moving:false,dt:0});
       const sample=applyCabinLadder(root,{height,startHeight,endHeight,startYaw:yaw,endYaw:yaw,startDepth:ladderApproachDepth(from),endDepth:ladderApproachDepth(to)});
       root.updateMatrixWorld(true);
-      if(sample[phase])frames.push({u:sample[phase].progress,entryU:phase==='entry'?sample[phase].progress:1-sample[phase].progress,feet:root.userData.legs.map(rig=>({side:rig.side,yaw:bootYaw(rig.boot),ankle:rig.boot.getWorldPosition(new Vector3()),
+      if(sample[phase])frames.push({u:sample[phase].progress,entryU:phase==='entry'?sample[phase].progress:1-sample[phase].progress,feet:root.userData.legs.map(rig=>({side:rig.side,yaw:bootYaw(rig.boot),ankle:rig.boot.getWorldPosition(new Vector3()),ball:rig.boot.localToWorld(new Vector3(0,-.107,.105)),
         clearance:Math.min(...BOOT_OUTLINE.map(([x,z])=>rig.boot.localToWorld(new Vector3(x*rig.side,-.107,z)).y))-deck-.003}))});
       actor.update(1/60);
     }
@@ -186,7 +186,8 @@ test('arriving on a well deck ends facing along the aisle after a planted steppi
     for(let i=1;i<turn.length;i++)for(const foot of turn[i].feet){
       const prior=turn[i-1].feet.find(f=>f.side===foot.side);
       if(foot.clearance>.008)lifted.add(foot.side);
-      if(prior.clearance<.0005&&foot.clearance<.0005)drift+=Math.hypot(foot.ankle.x-prior.ankle.x,foot.ankle.z-prior.ankle.z);
+      // (it turns on its ball while the other foot swings: milo-turn.js)
+      if(prior.clearance<.0005&&foot.clearance<.0005)drift+=Math.hypot(foot.ball.x-prior.ball.x,foot.ball.z-prior.ball.z);
     }
     assert.equal(lifted.size,2,`${label}: both feet step through the final turn`);
     assert.ok(drift<.006,`${label}: loaded boots slide ${(drift*1000).toFixed(1)} mm during the final turn`);

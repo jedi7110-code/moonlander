@@ -24,6 +24,7 @@
 | `src/character-viewer.js` | 観察モードのキャラの画面 |
 | `src/obs/observation-nav.js` | 宇宙船とキャラを行き来するボタン。両方の画面で同じものを使う |
 | `src/obs/curtis-form.js` | カーティスの「変身」と「元に戻す」。映像は本編と同じ `creature-change.js` |
+| `src/obs/change-seen.js` | 本編で変身を見た記録。「変身」のボタンは、記録があるときだけ出る |
 
 ## 作り直し方
 

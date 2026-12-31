@@ -242,10 +242,11 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   if(loungeEntry)applyLoungeEntry(root,loungeEntry);
   if(seated){
     const rise=loungeExit?loungeExitPose(loungeExitPoseAge(loungeExit)).rise:loungeEntry?loungeExitPose(loungeEntryPoseAge(loungeEntry)).rise:0;
-    applySeatedLegSpread(root,1-rise);
+    // (up on his feet he turns away on them: levelled again here, they went round with the body)
+    if(rise<1)applySeatedLegSpread(root,1-rise);
   }
   if(consoleVisit)applyConsolePose(root,consoleVisit);
-  if(action==='bunk'&&!moving)applyReclinedPose(root,reclineProgress(actionTime,actionDuration??BUNK_BED.duration,BUNK_BED.transition),BUNK_BED.top,root.userData.bunkStartYaw);
+  if(action==='bunk'&&!moving&&!bunkVisit)applyReclinedPose(root,reclineProgress(actionTime,actionDuration??BUNK_BED.duration,BUNK_BED.transition),BUNK_BED.top,root.userData.bunkStartYaw);
   if(action==='gym'&&!moving){if(gymVisit)applyGymVisitPose(root,gymVisit);else applyCyclingPose(root,actionTime);}
   if(action==='medical'&&!moving)applyMedicalPose(root,actionTime,actionDuration,root.userData.medicalStartYaw,{sequential:sequentialBedEntry});
   if(reclineExit?.id==='medical')applyMedicalPose(root,medicalExitTime(reclineExit),reclineExit.actionDuration,root.userData.medicalStartYaw);
@@ -322,8 +323,8 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   updateMiloBandage(root);
   updateMiloWatch(root,shipHour);
   updateMiloBioSensor(root,health);
-  // He shuts his eyes once he lies in his bunk.
-  const lying=bunkVisit?(bunkVisit.pose.entry===undefined?bunkVisit.pose.recline:bedEntryMotion(bunkVisit.pose.entry).lay)
+  // He shuts his eyes once he lies in his bunk, under his blanket.
+  const lying=bunkVisit?.80+.20*bunkVisit.pose.asleep
     :action==='bunk'&&!moving?(reclineExit?reclineExitProgress(reclineExit):reclineProgress(actionTime,actionDuration??BUNK_BED.duration,BUNK_BED.transition)):0;
   updateCrewFace(root,time,THREE.MathUtils.smoothstep(lying,.80,1));
   // Raycast bounds must follow the current pose, not the first observed pose.

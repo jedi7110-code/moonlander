@@ -480,12 +480,30 @@ Milo uses separate human takes from the WAV at 38.776, 40.358, 29.816 and 35.918
 
 `incident-voices.mp3` contains two pain takes, the transformation, a lunge, three attacks, three hit reactions and a final collapse for Curtis, plus three hit reactions and a collapse for Milo. Clip offsets are in `incident-audio.js`. The cries take up the first 21.45 seconds.
 
-The spoken lines, eight of Milo's and two of Curtis's, follow them, in English in every language of the cabin. They are synthetic: made by the project's owner on 2026-12-28 and 29 in Google AI Studio (Gemini speech generation, voices designed there), and carry Google's inaudible SynthID mark. `studies/audio/gemini-lines.py` trimmed them, softened sharp s sounds, matched their levels, and wrote the times into `src/obs/milo-voice.js`. The terms for publishing them are for the owner to check. (Before that the lines were spoken by Kokoro-82M; see `studies/audio/milo-lines.py`. None of that is in the file any more.)
+The spoken lines, 17 of Milo's and seven of Curtis's, follow them, in English in every language of the cabin. They are synthetic: made by the project's owner from 2026-12-28 to 31 in Google AI Studio (Gemini speech generation, voices designed there), and carry Google's inaudible SynthID mark. `studies/audio/gemini-lines.py` trimmed them, softened sharp s sounds, matched their levels, and wrote the times into `src/obs/milo-voice.js`. What Curtis says as the creature it also joined from parts and doubled an octave and more below; where "help me" breaks into a scream, his recorded cries at the head of this reel, slowed down, go on with it. The terms for publishing them are for the owner to check. (Before that the lines were spoken by Kokoro-82M; see `studies/audio/milo-lines.py`. None of that is in the file any more.)
 
-Whole reel: mono 24 kHz, 96 kbps, 44.50 seconds, 535,148 bytes. SHA-256 `9c6a7588683c844f2216206c901c2f603c68fd0f0511e8d242c46c102495645a`.
+Whole reel: mono 24 kHz, 96 kbps, 90.53 seconds, 1,087,532 bytes. SHA-256 `31cca3ff5e948d914358f0e09622ac1a2faac39461dc51d19a14ebd8dea10161`.
 
 ## Curtis — bandaged forearm, 2026-12-18
 
 `curtis-groan.mp3` uses two short breaths from the same CC0 recording by thebardofblasphemy credited above. The first starts at 9.970 s in the source and plays at native speed. The second starts at 7.005 s and plays at 0.92× speed. Both have gentle fades and band limiting. The runtime alternates the takes at offsets 0 and 1 s when Curtis grips his arm during a visit.
 
 Mono 24 kHz, 80 kbps, 1.85 seconds, 19,485 bytes. SHA-256 `97d55e054dd16a8d677b69a5334b23ea9009619e4098bf22b6dd454a9974e3ea`.
+
+## Incident effects reel — 2026-12-31
+
+- `incident-effects.mp3`: the steps of the changed Curtis (deck, stairs down, stairs up), the service robot he breaks and
+  the sparks it throws, and the capsules set down on the trolley and locked. Made by `studies/audio/incident-effects.py` from recordings already listed above, all CC0:
+  `step-metal-boots-*.wav`, `step-rubber-*.wav`, `metal.wav`, `latch.wav`, `appliance-lid.wav`,
+  `door-close-air-motor.wav` and `bed-slide.wav` (the CC0 cylinder, not the Pixabay strut of the bed lid); for the robot
+  also `chop.wav`, `step-ladder-boots-*.wav`, `meal-cutlery-*.wav`, `hair-clipper.wav`, `electric-shaver.wav` and
+  `kibble-pour.wav`; for the cables his head heaves up, `bed-slide.wav`, `step-rubber-*.wav`, `latch.wav`
+  and `metal.wav`.
+- Where Curtis comes to himself for a moment (`gasp`, `strain`, `cry`, `breath`, `roar`) it is his own recorded voice, slower and
+  shaken: `curtis-groan.mp3` and `incident-voices.mp3`, listed above. No other voice is used.
+- The recordings are played 0.3 to 1.7 times as fast and layered; a falling low tone (the weight) and the tones of a
+  steel plate are synthesized under them. Nothing was downloaded for it. Mono 44.1 kHz, 128 kbit/s, 31.3 s.
+  The discharges of the sparks are shaped noise under the clipper, the shaver and the poured food.
+- Replaces the oscillator-only `stomp`, `tread`, `scrape` and `smash` and the `impact`/`pickup` of the loading in
+  `src/obs/incident-audio.js`.
+

@@ -26,6 +26,12 @@ export const HYDRO_TRAY={depth:.40,z:-.40,cupZ:-.28,standZ:.10};
 // open: the wall passages between the decks are in use (closed and not shown for now: Lucy
 // changes decks by the stair towers only).
 export const CAT_PORT={open:false,x:744,walkZ:CABIN_AISLE.catZ,turnInset:.65,insideZ:-2.8,wallZ:-1.48,width:.50,height:.66,doorSeconds:.7};
+// Lucy is not drawn (nor picked) behind this: the wall while its passages are in use, otherwise nothing in her reach,
+// for she sleeps in the berth, which lies behind the wall's face.
+export const catCutZ=()=>CAT_PORT.open?CAT_PORT.wallZ:-3.4;
+// Lucy asleep on Milo in his berth, rolled up on his legs: how far towards its foot from his station (px), how far in,
+// how high over the deck and which way round, so that one sees her face; and where she stands when she has got down (lucy-descent.js).
+export const CAT_BERTH=Object.freeze({x:15,z:-2.11,y:.852,yaw:-1.65,land:-1.146});
 export const CAT_SCALE=.8;
 // In the corner between the galley's right side (x -8.52) and the grow rack's front posts
 // (z -.49), off the crew aisle. It leaves the narrow gap beside the galley open (the mouse's
@@ -50,6 +56,6 @@ export const EVA={id:'eva',floor:DECK.OPERATIONS,x:1111,need:null,dur:8000};
 const AIRLOCK={id:'airlock',floor:DECK.OPERATIONS,x:1260,need:null,dur:8000};
 const INNER_HATCH={id:'innerHatch',floor:DECK.OPERATIONS,x:990,need:null,dur:8000};
 export const EVA_PASSAGE={floor:DECK.OPERATIONS,x:1022,approach:48,plannedApproach:44,clearance:27,openTime:.7};
-export const STATIONS=[...sharedStations.filter(station=>station.id!=='stereo').map(station=>({...station,floor:cabinFloor(station.floor),...(station.id==='hydro'?{x:528}:station.id==='console'?{x:700+CONSOLE_SEAT.x/.022}:{}),...(['galley','hydro'].includes(station.id)?{dur:station.id==='galley'?10000:8000}:{})})),GYM,MEDICAL,EVA,AIRLOCK,INNER_HATCH,PLANT,GROOMING,SMOKING];
+export const STATIONS=[...sharedStations.filter(station=>station.id!=='stereo').map(station=>({...station,floor:cabinFloor(station.floor),...(station.id==='hydro'?{x:528}:station.id==='bunk'?{x:700-4.75/.022}:station.id==='console'?{x:700+CONSOLE_SEAT.x/.022}:{}),...(['galley','hydro'].includes(station.id)?{dur:station.id==='galley'?10000:8000}:{})})),GYM,MEDICAL,EVA,AIRLOCK,INNER_HATCH,PLANT,GROOMING,SMOKING];
 export const getStation=id=>STATIONS.find(station=>station.id===id);
 export {LADDER_X};

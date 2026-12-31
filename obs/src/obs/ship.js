@@ -8,7 +8,7 @@ import {createPlantRack} from './plants.js';
 import {catPort} from './cat-ports.js';
 import {createEVABaySteps} from './eva.js';
 import {createMedicalBay,MED_BED} from './medical.js';
-import {createBunk} from './bunk.js';
+import {BERTH,createBunk,loadBerth,placeBunk} from './bunk.js';
 import {industrialMaterials,addIndustrialDeck,addWorkLights,rearWallPipeRun} from './industrial.js';
 import {createStairTowerGroup,openStairTowerWall,createRightStairTowerGroup,openRightStairTowerWall} from './stair-tower.js';
 import {loadStairTowerBody} from './stair-tower-body.js';
@@ -65,7 +65,7 @@ export const positionY=y=>(870-y)*.016;
 export const RECESSED_OPENINGS=['shower','toilet','hatch'].map(id=>{
   const station=getStation(id),x=positionX(station.x),y=FLOOR_Y[station.floor],half=id==='hatch'?.90:.78;
   return{id,floor:station.floor,left:x-half,right:x+half,bottom:y+.04,top:y+(id==='hatch'?2.22:2.56)};
-});
+}).concat({id:'berth',floor:DECK.HABITATION,left:BERTH.x-1.18,right:BERTH.x+1.18,bottom:FLOOR_Y[DECK.HABITATION],top:FLOOR_Y[DECK.HABITATION]+1.80});
 export const HABITAT_VIEW={centerY:6.35,minHeight:16.1,panMinY:-.6,panMaxY:13.4};
 export function groomingGateBounds(){
   const gate=REAR_ROOM_GATES[DECK.HABITATION];
@@ -474,7 +474,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
 
   const habitation=FLOOR_Y[DECK.HABITATION],operations=FLOOR_Y[DECK.OPERATIONS];
   const bathrooms={shower:createBathroom(staticRoot,animated,m,positionX(240),habitation,'shower'),toilet:createBathroom(staticRoot,animated,m,positionX(380),habitation,'toilet')};
-  const bunk=createBunk(m);bunk.root.position.set(positionX(510),habitation,0);animated.add(bunk.root);
+  const bunk=createBunk(m,{wall:!shell});placeBunk(bunk,BERTH.x,habitation);staticRoot.add(bunk.fixed);animated.add(bunk.root);
   for(const [name,...measures]of [['lockerHab',2.1,habitation,-1.14,1.54,2.31],['lockerLounge',11.55,habitation,-1.11,1.35,2.35]]){
     const baked=furniture(name);if(baked)staticRoot.add(baked);else cupboard(staticRoot,m,...measures);
   }
@@ -572,7 +572,7 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   yield;
   const dressing=yield* addCabinDressingSteps(staticRoot,m,FLOOR_Y);
   for(const {name,variant,x,floor,scale,height,z=-1.35,heightScale=scale} of [
-    {name:'Bunk service parts / cassette',variant:'cassette',x:-4.2,floor:DECK.HABITATION,scale:.43,height:1.95},
+    {name:'Bunk service parts / cassette',variant:'cassette',x:BERTH.x,floor:DECK.HABITATION,scale:.43,height:2.12},
     {name:'Gym service parts / manifold',variant:'manifold',x:gymServiceX,floor:DECK.LIFE_SUPPORT,scale:.48,height:1.95},
     {name:'Ashtray service parts / rack',variant:'rack',x:ASHTRAY.x,floor:DECK.HABITATION,scale:.48,height:1.91},
     {name:'Lounge service parts / rack',variant:'rack',x:6.37,floor:DECK.HABITATION,scale:.48,height:1.60,z:-1.52,heightScale:.36},
@@ -647,7 +647,7 @@ export function buildShip(sourceMaterials,options){
 }
 export async function buildShipInBackground(sourceMaterials,{nextFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),onStep=()=>{},...options}={}){
   // Without their files the towers and decks keep their plain shapes: the cabin works either way.
-  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadLadderBay(),loadWashrooms(),loadCargo(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
+  if(options.stairTower)await Promise.all([loadStairTowerBody(),loadDeckFrame(),loadRoomPlates(),loadCabinShell(),loadLadderBay(),loadWashrooms(),loadBerth(),loadCargo(),loadReadyRoomBody(),loadFittings(),loadFixtures(),loadRearRooms(),loadViewingWall(),loadCrewBoots({copy:'-light'})].map(part=>part.catch(error=>console.warn(error))));
   const steps=buildShipSteps(sourceMaterials,options);
   const timings=[];
   for(;;){

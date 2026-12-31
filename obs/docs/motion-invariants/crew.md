@@ -57,7 +57,7 @@ it) was put back temporarily, the property failed, and the file was restored byt
 | WALK-07 | `bug: WALK-07 — from standing, a swinging foot never hangs or moves back, and the body sets off before the first landing` | yes (first foot held in place while it lifts) |
 | WALK-02 | `bug: WALK-02 — after a retarget, the walk arrives in about the time a fresh walk of that distance takes` | yes (retarget keeps the old pace and aim) |
 | SEAM-02 | `bug: SEAM-02 — held as soon as his reach touches a line, the planned crew never crosses it and does not flicker` | yes (reach 0 while walking) |
-| SEAM-03 | `bug: SEAM-03 — every planned walk starts facing the way it goes` | yes (turn-before-walk disabled) |
+| SEAM-03 | `bug: SEAM-03 — every planned walk ends up facing the way it goes, from wherever he faced` (since 2026-12-31 he no longer turns on the spot first but comes round with his first two steps: studies/milo/turn-research.md) | yes (turn-before-walk disabled) |
 | SEAM-08 | `bug: SEAM-08 — on curved lanes the root never moves faster than the walk itself` | yes (arc-length solve removed: 4.98 m/s) |
 | WALK-06 | `bug: WALK-06 — under any walk the spine follows the chest and the head stays on the neck` | yes (spine refit skipped) |
 | MB-10, SEAM-05 | `bug: MB-10, SEAM-05 — station steps and passages move only while stepping, continuously, without sliding a planted foot` | yes (station step posed standing) |
@@ -108,7 +108,7 @@ added and mutation-checked), COUNTEREXAMPLE-ACCEPTED (bound pinned in a test).
 | CREW-19 | The table-access lane is only taken on deck 1, and a lounge-access errand always takes it, also when jammed stairs send it to the ladder | COUNTEREXAMPLE-FIXED (latent, twice: see the review follow-up) | `CREW-19: … also by the ladder when the stairs jam`, `CREW-01..04, CREW-19` |
 | CREW-20 | MiloWalker ends in bounded time under any halts/retargets; pose channels finite, weights in [0,1], `u` non-decreasing; at the end `remaining` is 0 | COUNTEREXAMPLE-FIXED (`remaining`), PROPERTY-TESTED (the rest) | `CREW-20, CREW-21: …` |
 | CREW-21 | `stopReach ≥ stopDistance` (the traffic never looks shorter than the stop) | PROVED | proof P5; `CREW-20, CREW-21: …` |
-| CREW-22 | A turn before a walk lasts `turnSeconds(Δ)+turnSettle`, does not restart and does not move him | PROVED | proof P6; `CREW-22: …` |
+| CREW-22 | He sets off at once and comes round with his first steps; only with too little room for that (`turnsFirst`) he first turns on the spot, for `turnSeconds(Δ)+turnSettle`, without restarting or moving | PROVED | proof P6; `CREW-22: …` |
 | CREW-23 (new) | While one walk goes on, its look-ahead front `x+reach` steps forward at most 0.2 m more than the walk's own travel in a tick | COUNTEREXAMPLE-ACCEPTED | `CREW-23: …` |
 
 ### Proofs
@@ -134,10 +134,12 @@ value and never above 100. `exercise` is written only by its random start and by
 `max(0, min(100, …))`. By induction over the writes every value stays in [0,100], and under the
 premises every operand is finite, so no write yields NaN.
 
-**P3 (CREW-11, termination).** BunkVisit's transitions depend only on `(phase, exitRequested)`:
+**P3 (CREW-11, termination).** BunkVisit's transitions depend only on `(phase, exitRequested)`, apart from two
+delays: `leaving` is left out unless Lucy lies on him (`withCat`), and at the start of `departing` he
+waits while the aisle is not `clear()`, for `BUNK_PATIENCE` seconds in all at most (`waited` only grows):
 the table `next` leads every phase except `sleeping` to its successor after a finite duration, and
 `cancelled` maps every phase before the bed to the leaving branch. Every path through `next` from
-the leaving phases (`waking, leaving, rising, seated, standing, retracting, departing, sealing`)
+the leaving phases (`waking, leaving, uncovering, rising, seated, folding, standing, departing`)
 reaches `done` without passing `sleeping` again. `sleeping` is left only by `requestExit`, which
 sets `waking`. `exited` is called only when the phase becomes `done`, which happens once because
 `update` stops at `done`. `entered` is called only on the transition into `sleeping` with no
@@ -161,11 +163,12 @@ returns `stopReach/.022` while a gait exists, so the traffic's look-ahead in pix
 than the walk's own stopping distance. (Continuity of the look-ahead is a different matter: CREW-23.)
 
 **P6 (CREW-22).** In `advancePlanned`, a turn is created only when `this.turn` is null, `viewYaw`
-is finite and `|Δ| > turnFrom`, with `left = turnSeconds(Δ)+turnSettle`. While it exists, each tick
+is finite, and `turnsFirst(Δ, way to go, into a stair trip)` holds (`milo-gait.js`: too little room to come
+round as he goes), with `left = turnSeconds(Δ)+turnSettle`; else the gait starts in the same tick, with `turn = Δ`. While it exists, each tick
 subtracts `dt` and returns before any gait is created, so `x` does not change. It is cleared early
 only if the wanted yaw moves by more than 0.05 rad, which requires the walk's direction or lane to
 change. When `left ≤ 0` the code sets `viewYaw = yaw` itself; on the next pass `|Δ| = 0 ≤ turnFrom`,
-so no second turn starts and the gait starts in the same tick. The number of ticks is
+so no second turn starts and the gait starts in the same tick, straight on. The number of ticks is
 `⌈left/dt⌉`, so the turn ends within one tick of `turnSeconds(Δ)+turnSettle`.
 
 **P7 (CREW-04, the size of a correction).** Inside `CrewMotion`, `x` is written in six places: the
@@ -237,7 +240,7 @@ sign is the accepted counterexample below.
   walk ends.
 - **CREW-06.** Coming out of a stair trip in stride, a station that lies closer to the trip's end
   than the stopping distance (only the smoking station, from the galley or the console) is passed
-  by up to 0.45 m; Milo stops, turns on the spot and walks back. The test checks every
+  by up to 0.45 m; Milo stops, turns round and walks back. The test checks every
   station-to-station deck change with the production stairs: all arrive exactly, the overshoot is
   pinned at 0.5 m and at most four pairs overshoot. A fix belongs to the stair planner's choice of
   exit (`stair-traffic.js`, outside this area) or needs a backward step primitive.
