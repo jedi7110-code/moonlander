@@ -3,12 +3,13 @@ import {box,cylinder,rod} from './materials.js';
 import {createLoungeTitanium} from './machined-metals.js';
 import {createLoungeCoffee} from './lounge-table-props.js';
 import {fixture} from './fixtures.js';
+import {paintMashimoto} from './mashimoto-logo.js';
 
 // An original shipboard bean-to-cup appliance. All lettering is baked once;
 // the dispensing bay is open geometry, not a black rectangle on a solid box.
 export const COFFEE_PRINT_SIZE=[1024,512];
 const tiles={brand:[0,0,768,96],screen:[0,96,512,304],gauge:[768,0,256,256],
-  espresso:[512,96,256,120],americano:[512,216,256,120],service:[512,336,512,96],tray:[0,432,512,80]};
+  espresso:[512,96,256,120],americano:[512,216,256,120],service:[512,336,512,96],tray:[0,432,512,80],maker:[512,432,472,80]};
 
 export function createCoffeePrint(){
   if(typeof document==='undefined')return null;
@@ -41,6 +42,7 @@ export function createCoffeePrint(){
   text('THERMAL / PRESSURE CONTROL',532,365,19);text('TWIN BOILER   /   CLOSED SERVICE CIRCUIT',532,393,13,dim);
   text('HOT SURFACE  /  KEEP HANDS CLEAR',532,415,12,amber);
   text('MUG ONLY',25,464,18,ink,600);text('REMOVE CUP AFTER DISPENSING',25,490,12,dim);
+  c.save();c.translate(512,432);paintMashimoto(c,472,80,'plate',{ink:'#182220',light:ink});c.restore();
   const map=new THREE.CanvasTexture(canvas);map.name='Coffee / static control atlas';map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
   return map;
 }
@@ -88,6 +90,8 @@ export function createCoffeeMachine(m={},titanium=createLoungeTitanium()){
     root.add(baked);
     print(root,ink,'brand',0,1.345,.3250,.80,.10);print(root,screen,'screen',-.15,1.09,.3315,.440,.260);print(root,ink,'gauge',.315,1.185,.3745,.131,.131);
     for(const [key,x]of [['espresso',-.219],['americano',.219]])print(root,ink,key,x,.80,.3632,.380,.120);
+    // (the maker's plate on the bare end of the drip tray, low on the right as on the washing machines)
+    print(root,ink,'maker',.335,.107,.3676,.170,.0288);
     print(root,ink,'tray',0,.107,.3716,.43,.067);print(root,ink,'service',-.5098,.97,-.020,.40,.075).rotation.y=-Math.PI/2;
     box(root,light,0,.7225,.07,.532,.012,.024).name='Coffee / cup bay light';
     const glass=new THREE.MeshStandardMaterial({name:'Coffee / hopper glass',color:0xb9c4bd,roughness:.10,metalness:0,transparent:true,opacity:.20,depthWrite:false});
@@ -138,7 +142,7 @@ export function createCoffeeMachine(m={},titanium=createLoungeTitanium()){
   housing(root,titanium,'drip tray',0,.105,.04,1.02,.105,.66,.019);
   box(root,dark,0,.162,.07,.79,.009,.48).name='Coffee / drain well';
   for(let i=0;i<18;i++)box(root,titanium,-.37+i*.0435,.175,.08,.018,.019,.43).name='Coffee / removable drain grate';
-  print(root,ink,'tray',0,.107,.376,.43,.067);
+  print(root,ink,'tray',0,.107,.376,.43,.067);print(root,ink,'maker',.335,.107,.376,.170,.0288);
   const mug=parkedMug(m);root.add(mug);
   // Closed twin-grinder cartridges give the upper housing a purposeful service seam.
   for(const x of [-.215,.215]){

@@ -92,7 +92,7 @@ export function applyLeisurePose(root,mode,time,duration=36,catReady=false){
     applyDeskHands(root);applyMusicGuard(root,time,listening);setMealHandFit(root,listening);
     for(const rig of arms)closeMusicFist(rig,listening);
   }else if(mode==='cat'){
-    const swing=Math.sin(time*2.1)*(catReady?.07:.025)*ease;
+    const swing=Math.sin(time*2.1)*THREE.MathUtils.lerp(.025,.07,Number(catReady))*ease;
     toy.visible=true;toy.position.set(-.36,1.23,.24+swing);
     toy.quaternion.setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(-.29,.26,-.16).normalize());
     toy.rotateZ(Math.sin(time*1.4)*.10*ease);

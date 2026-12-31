@@ -24,10 +24,10 @@ import {setTabletHandFit} from './tablet-pose.js';
 import {setLadderHandFit} from './ladder-hand-fit.js';
 import {setCupHandFit} from './cup-hand-fit.js';
 import {updateInjuryAppearance} from './injury-appearance.js';
-import {applyLoungeConversation} from './lounge-conversation.js';
+import {applyLoungeConversation,hushLounge} from './lounge-conversation.js';
 import {prepareLoungeRise,applyLoungeRise} from './lounge-rise.js';
 import {applyLoungeExit,applyLoungeEntry,loungeExitPose,loungeExitPoseAge,loungeEntryPoseAge} from './lounge-exit.js';
-import {applySeatedLegSpread,applyThighHands} from './seated-pose.js';
+import {applySeatedLegSpread,keepSeatedFeet,applyThighHands} from './seated-pose.js';
 import {attachMiloSpine,updateMiloSpine} from './milo-spine.js';
 import {attachMiloNeck,setMiloNeckProtraction,updateMiloNeck} from './milo-neck.js';
 import {CONSOLE_DESK,CONSOLE_SEAT,LOUNGE_SEAT} from './layout.js';
@@ -183,8 +183,10 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
   // (sitting down at the console and getting up: on his feet for the first of it, console-pose.js)
   const seated=['lounge','console'].includes(action)&&!moving&&!['turn','back'].includes(consoleVisit?.part);
   const dining=['galley','hydro'].includes(action)&&!moving;
+  // (held up by the others he stands on his way and faces along it. Sitting or busy somewhere he is on no way: there it means nothing)
+  const held=waiting&&(moving||!action);
   const calling=callingTime!==null&&!moving&&!action;
-  const desired=bathroom?root.userData.bathroomStartYaw+angleDelta(root.userData.bathroomStartYaw,bathroom.yaw??0)*(bathroom.turn??1):dining||climbing||calling?Math.PI:walking||waiting?walkYaw??(facing||1)*Math.PI/2:['eva','plant'].includes(action)?Math.PI:['airlock','innerHatch'].includes(action)?Math.PI/2:action==='console'?CONSOLE_SEAT.yaw:action ? .15 : root.rotation.y;
+  const desired=bathroom?root.userData.bathroomStartYaw+angleDelta(root.userData.bathroomStartYaw,bathroom.yaw??0)*(bathroom.turn??1):dining||climbing||calling?Math.PI:walking||held?walkYaw??(facing||1)*Math.PI/2:['eva','plant'].includes(action)?Math.PI:['airlock','innerHatch'].includes(action)?Math.PI/2:action==='console'?CONSOLE_SEAT.yaw:action ? .15 : root.rotation.y;
   const authored=hatchRepair||(smokingVisit&&!smokingVisit.seated)||bathroom||bunkVisit||gymVisit||consoleVisit||loungeEntry||loungeExit||(action==='medical'&&!moving)||reclineExit||(action==='bunk'&&!moving);
   if(authored){delete root.userData.headingTurn;delete root.userData.standingTurn;}
   else if(walking&&Number.isFinite(walkYaw)){
@@ -244,6 +246,8 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
     const rise=loungeExit?loungeExitPose(loungeExitPoseAge(loungeExit)).rise:loungeEntry?loungeExitPose(loungeEntryPoseAge(loungeEntry)).rise:0;
     // (up on his feet he turns away on them: levelled again here, they went round with the body)
     if(rise<1)applySeatedLegSpread(root,1-rise);
+    // (on his way in and out he is on his feet, and they are placed already)
+    if(leisure&&action==='lounge'&&!loungeEntry&&!loungeExit)keepSeatedFeet(root);
   }
   if(consoleVisit)applyConsolePose(root,consoleVisit);
   if(action==='bunk'&&!moving&&!bunkVisit)applyReclinedPose(root,reclineProgress(actionTime,actionDuration??BUNK_BED.duration,BUNK_BED.transition),BUNK_BED.top,root.userData.bunkStartYaw);
@@ -311,7 +315,7 @@ export function animateMilo(root,{moving,waiting=false,climbing,facing,walkYaw,a
     applyThighHands(root,THREE.MathUtils.smoothstep(1-rise,.55,1));
   }
   if(loungeExit?.companion)applyLoungeRise(root,loungeExit);
-  if(conversation&&seated&&!loungeEntry&&!loungeExit)applyLoungeConversation(root,conversation);
+  if(conversation&&seated&&!loungeEntry&&!loungeExit)applyLoungeConversation(root,conversation);else hushLounge(root);
   updateStandingBalance(root,standing,gait,dt);
   root.userData.updateWristTwists?.();
   updateMiloSpine(root);

@@ -15,7 +15,7 @@ export function prepareLoungeRise(root,exit){
   const {arms,legs,head,chest}=root.userData;
   const lower=legs.flatMap(({leg,knee,boot})=>[leg,knee,boot]),saved=lower.map(joint=>joint.quaternion.clone());
   applySeatedLegSpread(root);
-  applyLoungeConversation(root,exit.conversation??{age:0,weight:0});
+  applyLoungeConversation(root,{...exit.conversation??{age:0,weight:0},hushed:true});
   const start=capture(arms),headStart=head.rotation.clone(),chestYaw=chest.rotation.y;
   const palms=legs.map(({leg})=>leg.quaternion.clone());
   for(const [i,rig]of arms.entries()){

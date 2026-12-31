@@ -37,7 +37,7 @@ export async function dress(names=['tarairon']){
   const B=await import('/obs/obs/exterior-craft-body.js'+stamp),D=await import('/obs/obs/exterior-craft-dress.js'+stamp);
   view.body?.dispose();view.probeBody?.dispose();const loader=new THREE.TextureLoader(),maps=[];
   for(const sheet of ['detail','normal']){const map=await loader.loadAsync(`${base}craft-${sheet}.webp${stamp}`);map.flipY=false;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=4;maps.push(map);}
-  const M=await import('/obs/obs/exterior-craft-marks.js'+stamp),material=B.createCraftMaterial({detail:maps[0],relief:maps[1]}),stock={material,ink:M.createCraftInk()};
+  const M=await import('/obs/obs/exterior-craft-marks.js'+stamp),material=B.createCraftMaterial({detail:maps[0],relief:maps[1],rooms:true}),stock={material,ink:M.createCraftInk()};
   for(const name of names)stock[name]=await B.unpackCraft(await (await fetch(base+name+'.bin'+stamp)).arrayBuffer());
   if(stock.tarairon){view.body=D.dressMothership(view.ship,stock);view.body.setEnabled(true);}
   if(stock.barramundi){view.probeBody=D.dressProbe(view.ship,stock);view.probeBody.setEnabled(true);}

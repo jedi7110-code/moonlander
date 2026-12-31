@@ -1,5 +1,7 @@
 # マイロのセリフ（AI Studio で作る音声の置き場所）
 
+**ラウンジの会話（2027-01-01）の録音は [lounge/](lounge/) にある。** 指示書は [lounge/lounge-lines.md](lounge/lounge-lines.md)、組み込みは `../lounge-talk.py`。6本（film・mugs・island・itch・aliens・thanks）を組み込み済み、残り2本（stairs・dream）は録音待ち。
+
 **8つは 2026-12-28、`wait` は 12-29、戦闘中の追加と倒した後の独白は 12-30 にユーザーが作った。`lucy`（ルーシー！）、`dead`、`hatch`、`sealed` 以外は船内に組み込み済み。** 「マイロのルーシー呼びかけはいらない」との指示で、`lucy` は声も字幕も使わない（録音は残してある）。
 
 **カーティスの叫び2つも同じ日にユーザーが作り、組み込み済み**（`curtis/arm.wav`「AAGH! My arm! It HURTS!」、`curtis/swelling.wav`「It's swelling! My pulse, it's POUNDING! It's BURNING!」）。動画は [preview/change.mp4](preview/change.mp4)。変身が始まってからは、録音の叫びのまま。

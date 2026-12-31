@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {cabinPlate,cabinPlateReady} from './cabin-plate.js';
 import {blockType,createSignInk,createSignMesh} from './painted-signs.js';
+import {paintMashimoto} from './mashimoto-logo.js';
 
 const INK='#30352f',CREAM='#d9d5c1',TEAL='#2c5a55',RED='#a43a28',GLOW='#9fd8bd';
 const SHEET={width:2048,height:1280,cells:{}};
@@ -37,13 +38,14 @@ let x=0,y=0,row=0;
 const place=(key,w,h)=>{if(SHEET.cells[key])throw Error(`Two letterings are called ${key}`);if(x+w>SHEET.width){x=0;y+=row+4;row=0;}SHEET.cells[key]=[x,y,w,h];x+=w+4;row=Math.max(row,h);};
 for(const [key,[,,,w,h]]of Object.entries(LINES))place(key,w,h);
 for(const key of Object.keys(CARDS))place(key,200,90);
-place('loop',330,215);place('call',120,120);place('list',110,150);
+place('loop',330,215);place('call',120,120);place('list',110,150);place('maker',620,110);
 
 function draw(cell,c,{wear}){
   for(const [key,[text,size,color,,,gone]]of Object.entries(LINES))cell(key,(w,h)=>{c.fillStyle=color;c.font=blockType(size,800);c.fillText(text,w/2,h/2+2,w-6);if(gone)wear(w,h,gone,3);});
   for(const [key,lines]of Object.entries(CARDS))cell(key,(w,h)=>{c.fillStyle='#23292b';lines.forEach((text,i)=>{c.font=`${lines.length>1?(i?600:700):700} ${lines.length>1?34:36}px "Courier New",Courier,monospace`;c.fillText(text,w/2,h/2+(i-(lines.length-1)/2)*38,w-10);});});
   cell('loop',(w,h)=>{c.textAlign='left';NOTES.loop.forEach((text,i)=>{c.fillStyle=i===0?RED:INK;c.font=blockType(i===0?62:i===1?40:26,i<2?900:700);c.fillText(text,12,[36,86,130,160,190][i],w-20);});wear(w,h,120,2);});
   for(const key of ['call','list'])cell(key,(w,h)=>{c.textAlign='left';c.fillStyle='#23406a';NOTES[key].forEach((text,i)=>{c.font='30px "Bradley Hand","Marker Felt","Comic Sans MS",cursive';c.fillText(text,8,26+i*36,w-12);});});
+  cell('maker',(w,h)=>{paintMashimoto(c,w-8,h-4,'plate',{ink:'#1b201e'});wear(w,h,30,2);});
 }
 let ink=null;
 export function furnitureInk(){return ink??=createSignInk({name:'Furniture / lettering',...SHEET,draw});}
@@ -55,7 +57,7 @@ const card=(key,px,py,pz,width=CARD)=>[key,at(px,py,pz+.0014),width];
 const LETTERS={
   lockerHab:[card('curtis',1.729,HAB+2.045,-.702),card('jarvis',2.471,HAB+2.045,-.702)],
   lockerLounge:[card('games',11.227,HAB+2.085,-.672),card('glass',11.873,HAB+2.085,-.672)],
-  waterStation:[['water',at(-3.875,1.905,-.6095),.200],['degrees',at(-3.665,1.905,-.6095),.115],['cold',at(-3.934,1.648,-.735),.060],['hot',at(-3.634,1.648,-.735),.060],card('cups',-4.069,.865,-.592)],
+  waterStation:[['water',at(-3.875,1.905,-.6095),.200],['degrees',at(-3.665,1.905,-.6095),.115],['cold',at(-3.934,1.648,-.735),.060],['hot',at(-3.634,1.648,-.735),.060],card('cups',-4.069,.865,-.592),['maker',at(-3.324,.150,-.5860),.190]],
   medCabinet:[['aid',at(1.838,OPS+1.475,-.3195),.300],card('splints',2.462,OPS+.835,-.320)],
   medWall:[['scan',at(6.14,OPS+1.760,-1.278),.230],['diagnostic',at(4.542,OPS+2.225,-.718),.215],...['o2','air','n2o','n2','vac'].map((key,i)=>[key,at(3.80+i*.22,OPS+1.092,-1.412),.050])],
   coolant:[['loop',at(5.65,.198,-.42,20*Math.PI/180).multiply(new THREE.Matrix4().makeTranslation(0,.905,.5205)),.325],['skid',at(5.62,.130,.4705),1.50]],

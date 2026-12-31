@@ -17,16 +17,16 @@ const lights=ShaderChunk.lights_physical_pars_fragment
 const shining=(dry,oil,tight,least)=>lights.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',`
     PhysicalMaterial oil=material;oil.roughness=max(${least.toFixed(2)},material.roughness*${tight.toFixed(2)});
     reflectedLight.directSpecular+=irradiance*(${dry.toFixed(2)}*BRDF_GGX(directLight.direction,geometryViewDir,geometryNormal,material)+${oil.toFixed(2)}*BRDF_GGX(directLight.direction,geometryViewDir,geometryNormal,oil));`);
-// `matt`: washed and dry, with only a trace of the glint.
-const oiled=shining(.85,.30,.66,.20),matt=sheen=>shining(.42*sheen,.08,.84,.42);
+// `matt`: washed and dry, with only a trace of the glint. (Both duller since 2027-01-01: the user found the skin too shiny.)
+const oiled=shining(.85,.30,.66,.20),matt=sheen=>shining(.30*sheen,.02,.90,.60);
 
 // A face close to: the sheen lies broad and faint over it, and the glint of oil, on nose and forehead, is broken up by
 // pores and fine lines (poreNormal), never one smooth patch of light: that is what makes a rubber mask.
 // (`sheen`: how much of the broad one. Dark skin shows its form by it: with Milo's share Curtis's face went flat and black.)
 const alive=sheen=>lights.replace('reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );',`
     PhysicalMaterial oil=material;oil.roughness=clamp(material.roughness*.72,.33,.60);
-    reflectedLight.directSpecular+=irradiance*${(.22*sheen).toFixed(3)}*BRDF_GGX(directLight.direction,geometryViewDir,geometryNormal,material);
-    reflectedLight.directSpecular+=saturate(dot(poreNormal,directLight.direction))*directLight.color*deck*smoothstep(.62,.40,material.roughness)*.28*BRDF_GGX(directLight.direction,geometryViewDir,poreNormal,oil);`);
+    reflectedLight.directSpecular+=irradiance*${(.17*sheen).toFixed(3)}*BRDF_GGX(directLight.direction,geometryViewDir,geometryNormal,material);
+    reflectedLight.directSpecular+=saturate(dot(poreNormal,directLight.direction))*directLight.color*deck*smoothstep(.62,.40,material.roughness)*.14*BRDF_GGX(directLight.direction,geometryViewDir,poreNormal,oil);`);
 // The finest relief, half a millimetre and less, in the measure of the head itself so that no picture is stretched over it;
 // it is only worked out where a pixel is small enough to show it. `at`: the place at rest, in millimetres.
 const PORES=at=>`

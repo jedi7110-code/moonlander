@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,statSync} from 'node:fs';
-import {Box3,DirectionalLight,DoubleSide,Matrix4,Mesh,MeshBasicMaterial,PerspectiveCamera,Raycaster,Vector3} from 'three';
+import {Box3,DirectionalLight,DoubleSide,Matrix4,Mesh,MeshBasicMaterial,PerspectiveCamera,Raycaster,ShaderLib,Vector3} from 'three';
 import {unpackCraft,useCraft,craft,craftReady,craftPart,createCraftMaterial} from '../src/obs/exterior-craft-body.js';
 import {CRAFT_SCALE} from '../src/obs/exterior-craft-dress.js';
 import {createProductionExterior} from '../src/obs/exterior-production.js';
@@ -85,6 +85,86 @@ test('every cabin window has its glass in the detailed gravity section, with no 
       }
     }
   }finally{ship.dispose();}
+});
+
+// Points of the glass with a lit room behind it, pane by pane.
+const litPanes=(data,name)=>{
+  const out=[];
+  for(const {geometry,centre,scale}of data.nodes[name]){
+    const {position,craftNormal,uv,normal}=geometry.attributes,index=geometry.index.array,lit=i=>craftNormal.array[i*4+3]<-20,home=new Map();
+    const root=i=>{while(home.has(i)&&home.get(i)!==i)i=home.get(i);return i;};
+    for(let t=0;t<index.length;t+=3){
+      const corners=[index[t],index[t+1],index[t+2]];assert.ok(corners.every(lit)||!corners.some(lit),'a pane shares no point with its frame');if(!lit(corners[0]))continue;
+      for(const i of corners)if(!home.has(i))home.set(i,i);home.set(root(corners[0]),root(corners[1]));home.set(root(corners[1]),root(corners[2]));
+    }
+    const panes=new Map();for(const i of home.keys())(panes.get(root(i))??panes.set(root(i),[]).get(root(i))).push(i);
+    for(const points of panes.values())out.push({light:-craftNormal.array[points[0]*4+3]/127,facing:new Vector3().fromBufferAttribute(normal,points[0]).normalize(),
+      points:points.map(i=>({at:new Vector3().fromBufferAttribute(position,i).multiplyScalar(scale).add(new Vector3(...centre)),across:uv.getX(i)*4,up:uv.getY(i)*4,light:-craftNormal.array[i*4+3]/127}))});
+  }
+  return out;
+};
+test('a lit room stands behind all 18 windows of the gravity section and all 12 of the bridge, and behind no other glass',()=>{
+  const ship=createProductionExterior();
+  try{
+    const cabin=litPanes(tarairon,'pod'),bridge=litPanes(tarairon,'hull'),windows=ship.pods[0].userData.windows;
+    assert.equal(cabin.length,windows.length);assert.equal(cabin.length,18);assert.equal(bridge.length,12);
+    for(const window of windows)assert.equal(cabin.filter(({points})=>{const middle=points.reduce((sum,p)=>sum.add(p.at),new Vector3()).divideScalar(points.length);return Math.hypot(middle.x-window.x,middle.y-window.y,middle.z-window.z)<.05;}).length,1,window.id);
+    // The browser takes .7 and above for the amber decks, the rest for the blue bridge.
+    assert.ok(cabin.every(pane=>pane.light>.72));assert.ok(bridge.every(pane=>pane.light>.25&&pane.light<.68));
+    assert.ok(bridge.every(pane=>pane.points.every(({at})=>at.x<42)),'the sensor in the bow stays dark');
+    for(const [panes,up]of [[cabin,new Vector3(0,-1,0)],[bridge,new Vector3(0,1,0)]])for(const {points,facing,light}of panes){
+      const middle=points.reduce((sum,p)=>sum.add(p.at),new Vector3()).divideScalar(points.length);
+      const head=up.clone().addScaledVector(facing,-up.dot(facing)).normalize(),side=new Vector3().crossVectors(head,facing);
+      for(const p of points){
+        const from=p.at.clone().sub(middle);assert.equal(p.light,light);
+        assert.ok(Math.abs(from.dot(side)-p.across)<.01&&Math.abs(from.dot(head)-p.up)<.01,'the pane carries its own measure in metres, heads up');
+      }
+    }
+    for(const name of Object.keys(tarairon.nodes))if(!['pod','hull'].includes(name))assert.equal(litPanes(tarairon,name).length,0,name);
+    for(const name of Object.keys(barramundi.nodes))assert.equal(litPanes(barramundi,name).length,0,name);
+  }finally{ship.dispose();}
+});
+
+test('the rooms are drawn by the ships’ own material, and the cabin’s plate is left as it was',()=>{
+  const compiled=material=>{const shader={uniforms:{},vertexShader:ShaderLib.standard.vertexShader,fragmentShader:ShaderLib.standard.fragmentShader};material.onBeforeCompile(shader);return shader.fragmentShader;};
+  const ships=createCraftMaterial({rooms:true}),plate=createCraftMaterial(),drawn=compiled(ships),plain=compiled(plate);
+  assert.match(drawn,/bool cabin=/);assert.match(drawn,/texture2D\(craftDetail,craftSpot\)/);assert.match(drawn,/texture2D\(craftRelief,craftSpot\)/);assert.match(drawn,/max\(vCraftUv\.z,0\.\)\*max/,'a lit pane is no hot metal');
+  assert.doesNotMatch(plain,/cabin|craftSpot/);assert.notEqual(ships.customProgramCacheKey(),plate.customProgramCacheKey());
+  ships.dispose();plate.dispose();
+});
+
+test('the white box beside the bridge stands clear inside its pocket, and no nozzle looks out of it',()=>{
+  const armour=solid(tarairon,'hull'),kit=solid(tarairon,'machinery');
+  for(const side of [1,-1]){
+    // The seat of the box: along the bow, up the slope, and out of the plate.
+    const x=new Vector3(.943,-.236,-.236*side),y=new Vector3(0,.707,-.707*side),out=new Vector3(.333,.667,.667*side).normalize();
+    const at=(a,b,c)=>new Vector3(37.652,3.475,5.459*side).addScaledVector(x,a).addScaledVector(y,b).addScaledVector(out,c);
+    const height=(group,a,b)=>{const hit=shot(group,at(a,b,3).toArray(),out.clone().negate().toArray(),4)[0];return hit?3-hit.distance:-9;};
+    for(const a of [-.45,0,.45])for(const way of [1,-1]){
+      let box=0,lip=0;for(let b=0;b<.9;b+=.01){if(height(kit,a,b*way)>.1)box=b;if(!lip&&height(armour,a,b*way)>.2)lip=b;}
+      assert.ok(box>.35,`the box is there (${box})`);assert.ok(height(armour,a,.49*way)<-.1,'the gap is open to the bottom: no window plate hangs into it');assert.ok(lip-box>.07&&lip-box<.18,`side ${side}, ${a} along: ${(lip-box).toFixed(2)} m between box and pocket`);
+    }
+    // The bells reached half a metre up the slope and over the window frame.
+    for(const b of [.62,.75,.9,-.62,-.75,-.9])for(const a of [-.3,0,.3])assert.ok(height(kit,a,b)<.35,`nothing stands beside the box at ${a}, ${b}`);
+    assert.ok(height(kit,1.5,.125)>.55&&height(kit,-2,-.125)>.55,'the main runs over the plate, forward and aft');
+  }
+});
+
+test('the box under the bow has pipes for its nozzles too, and stands clear of both plates of its groove',()=>{
+  const armour=solid(tarairon,'hull'),kit=solid(tarairon,'machinery');
+  for(const side of [1,-1]){
+    const x=new Vector3(.9475,.2261,-.2261*side),y=new Vector3(0,.7071,.7071*side),out=new Vector3(.3198,-.67,.67*side).normalize();
+    const at=(a,b,c)=>new Vector3(37.643,-3.922,5.413*side).addScaledVector(x,a).addScaledVector(y,b).addScaledVector(out,c);
+    const height=(group,a,b)=>{const hit=shot(group,at(a,b,3).toArray(),out.clone().negate().toArray(),4)[0];return hit?3-hit.distance:-9;};
+    for(const a of [-.3,0,.3])for(const way of [1,-1]){
+      let box=0,lip=0;for(let b=0;b<1.1;b+=.01){if(height(kit,a,b*way)>.1)box=b;if(!lip&&height(armour,a,b*way)>.2)lip=b;}
+      assert.ok(box>.5,`the box is there (${box})`);assert.ok(lip-box>.07&&lip-box<.24,`side ${side}, ${a} along: ${(lip-box).toFixed(2)} m between box and plate`);
+    }
+    // The bells opened over the plates on either side and stood out beyond the ends of the box.
+    for(const b of [.85,1,1.15,-.85,-1,-1.15])for(const a of [-.3,0,.3])assert.ok(height(kit,a,b)<.35,`nothing stands over the plates at ${a}, ${b}`);
+    // The ochre return runs level with the pipe it joins, forward and aft.
+    for(const a of [1.7,2.2,-1.7,-2.5]){let pipe=-9;for(let b=-.25;b<=.25;b+=.02)pipe=Math.max(pipe,height(kit,a,b));assert.ok(pipe>-.02&&pipe<.2,`the return at ${a}: ${pipe}`);}
+  }
 });
 
 const dressed=()=>{useCraft('tarairon',tarairon,createCraftMaterial());useCraft('barramundi',barramundi);return createProductionExterior();};

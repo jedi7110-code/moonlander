@@ -69,10 +69,10 @@ function skinMaterial(who,{colour=null,normal=null,orm=null,nape=null}){
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(${who==='milo'?'vec3(.33,.185,.148)':'vec3(.165,.075,.058)'},vec3(.255,.205,.165),smoothstep(.55,.95,vWet)),smoothstep(0.,.5,vWet)*.85);
       // Behind the lips: wet flesh, soon lost in the dark
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.20,.055,.045),vec3(.040,.012,.011),smoothstep(.35,1.,vInside)),smoothstep(0.,.45,vInside));`)
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(roughnessFactor,.22,vWet),.95,smoothstep(.3,.9,vInside));');
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(mix(mix(roughnessFactor,.82,.40),.22,vWet),.95,smoothstep(.3,.9,vInside));');
     fleshLight(shader,who==='milo'?'vec3(.23,.13,.10)':'vec3(.18,.10,.07)',{dry:true,pores:'vHeadPosition*55.',sheen:who==='milo'?1:SHEEN});
   };
-  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v23`;
+  material.customProgramCacheKey=()=>`crew-face-${who}-${orm?1:0}${nape?1:0}-v24`;
   return material;
 }
 

@@ -88,7 +88,7 @@ function ladder(startHeight,endHeight){
 }
 const timed=(seconds,pose,prepare)=>function*(root,dt){prepare?.(root);for(let t=0;t<=seconds;t+=dt){pose(root,t,dt);yield t;}};
 
-const talking=role=>timed(12,(root,t,dt)=>animateMilo(root,{...stand,action:'lounge',leisure:'conversation',time:t,actionTime:t,actionDuration:40,dt,conversation:{age:t,weight:Math.min(1,t),role}}));
+const talking=(role,talk=null)=>timed(talk?21:12,(root,t,dt)=>animateMilo(root,{...stand,action:'lounge',leisure:'conversation',time:t,actionTime:t,actionDuration:40,dt,conversation:{age:t,weight:Math.min(1,t),role,talk}}));
 // (one visit has one exit: the rise is prepared when it changes)
 const risen=(root,t)=>{const exit=t&&root.userData.risen||(root.userData.risen={conversation:{age:2,weight:1}});exit.age=t;return exit;};
 function stairs(from,to){
@@ -151,6 +151,7 @@ export const MILO_MOTIONS={
   'smoking, seated':lounge('smoking',{stow:false,seconds:40,visit:new SmokingVisit({seated:true})}),
   tablet:lounge('tablet'),music:lounge('music'),'cat teaser':lounge('cat',{catReady:true}),
   conversation:talking('milo'),'conversation, as Curtis':talking('curtis'),
+  'conversation about the island':talking('milo','island'),'conversation about his arm, as Curtis':talking('curtis','itch'),
   'conversation, getting up':timed(LOUNGE_EXIT_SECONDS,(root,t,dt)=>animateMilo(root,{...stand,action:'lounge',time:5,actionTime:5,actionDuration:32,leisure:'conversation',dt,loungeExit:risen(root,t)})),
   'stairs, up':stairs(2,1),'stairs, down':stairs(1,2), // (level 0 is the top deck)
   'disposal, pushing the trolley':timed(4,(root,t)=>holdTrolley(root,t,t*.5,0,1.1,null,.12,1)),

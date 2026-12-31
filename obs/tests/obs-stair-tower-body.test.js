@@ -53,6 +53,17 @@ test('the baked towers load, one material, and stay light enough',()=>{
   assert.equal(materials.size,1);
 });
 
+test('Lucy\'s blanket lies in her carton and comes out by the door alone',()=>{
+  // The carton in its own directions (dress.py: carton): turned by 14 degrees, its door towards the viewer.
+  const c=Math.cos(14*Math.PI/180),s=Math.sin(14*Math.PI/180),own=p=>{const x=p.x+16.62,z=p.z-1.72;return new Vector3(x*c-z*s,p.y,x*s+z*c);};
+  const near=[...grid(towers.left)(new Vector3(-17.1,0,1.2),new Vector3(-16.1,.6,2.2))].map(t=>({...t,p:t.p.map(own)}));
+  const inside=(min,max)=>near.filter(t=>reaches(t,new Vector3(...min),new Vector3(...max))).length;
+  assert.ok(inside([-.11,.001,.215],[.11,.10,.29])>20,'a corner of it hangs out of the door');
+  for(const way of [-1,1])assert.equal(inside(way<0?[-.245,.01,.2125]:[.125,.01,.2125],way<0?[-.125,.30,.265]:[.245,.30,.265]),0,`nothing sticks through the front beside the door, side ${way}`);
+  for(const way of [-1,1])assert.equal(inside(way<0?[-.30,.01,-.19]:[.2525,.01,-.19],way<0?[-.2525,.30,.19]:[.30,.30,.19]),0,`nothing sticks through side ${way}`);
+  assert.equal(inside([-.10,.385,-.15],[.08,.50,.15]),0,'and its floor lies flat: nothing stands up out of the open top');
+});
+
 test('treads, landings and decks lie where the walkers put their feet',()=>{
   const near=grid(towers.left),height=(x,z,y)=>{
     // highest surface within a hand's breadth of the expected one

@@ -80,6 +80,9 @@ if __name__ == '__main__':
     if '--shade' in args:
         import shade
         shades = {name: .26 + .74 * value ** .55 for name, value in shade.bake(bodies, sys.modules['__main__'], 64).items()}
+        for b in bodies:                                 # polished sheet: shade darkens it a little and brings no dirt
+            for start, end in getattr(b, 'bright', ()):
+                shades[b.name][start:end] = .82 + .18 * shades[b.name][start:end]
         np.savez(kept, **shades)
     else:
         old = np.load(kept) if os.path.exists(kept) else {}

@@ -54,7 +54,52 @@ function surroundings(){
   map.mapping=THREE.EquirectangularReflectionMapping;map.minFilter=map.magFilter=THREE.LinearFilter;map.needsUpdate=true;map.name='Surroundings / planet glow and sunlit hull';return map;
 }
 
-export function createCraftMaterial({detail=null,relief=null}={}){
+// The lit rooms of the ship, seen through panes that carry their own measure (`lit_pane` in the build): metres from the
+// middle, across and up. The line of sight is followed to the ceiling, the floor or the far wall, so a room shifts behind
+// its frame as the camera passes. No lamp, picture or further draw: a few sums for the pixels of the glass alone.
+// Amber decks for the crew, a dim blue bridge with its instruments; amber strong enough to read as light on sunlit plate.
+const PANE='vCraftUv.z<-.2',PLAIN_GLASS='vec2(.0488,.2969)';
+const ROOMS=`
+  float craftPixel=max(length(craftU),length(craftV));
+  if(${PANE}){
+    vec3 seen=-normalize(vViewPosition),room=vec3(dot(seen,normalize(craftT)),dot(seen,normalize(craftS)),max(-dot(seen,nonPerturbedNormal),.02));
+    bool cabin=vCraftUv.z<-.7;
+    float top=cabin?1.45:.85,low=cabin?-1.5:-.95,deep=cabin?2.6:1.9;
+    float wall=deep/room.z,level=(room.y>0.?top-vCraftUv.y:low-vCraftUv.y)/(abs(room.y)<1e-4?1e-4:room.y);
+    // A pane reaching above its room's ceiling, or below its floor, shows the far wall there.
+    bool over=level>0.&&level<wall&&room.y>0.,under=level>0.&&level<wall&&room.y<=0.;
+    vec3 at=vec3(vCraftUv.xy,0.)+room*(over||under?level:wall),light;float height=(at.y-low)/(top-low);
+    // What is finer than a pixel fades out before it can flicker.
+    float fine=1.-smoothstep(.03,.12,craftPixel);
+    if(cabin){
+      vec3 amber=vec3(1.,.47,.15);
+      if(over)light=mix(amber*.70,vec3(1.,.72,.42)*1.5,smoothstep(.12,0.,abs(at.z-.95)-.14));
+      else if(under)light=amber*.26;
+      else{
+        light=amber*mix(.10,.40,smoothstep(0.,1.,height));
+        light*=mix(1.,mix(.55,1.,smoothstep(.015,.05,abs(fract(at.x/1.3+.5)-.5)*1.3)),fine);
+        light*=1.-.45*smoothstep(.36,.30,height)*step(.12,fract(at.x*.55));
+      }
+      light*=-vCraftUv.z*2.6;
+    }else{
+      vec3 blue=vec3(.42,.66,.80);
+      if(over)light=blue*.22+vec3(.9,.95,1.)*.7*smoothstep(.08,0.,abs(at.z-.9)-.05);
+      else if(under)light=blue*.10+vec3(1.,.55,.2)*.22*smoothstep(.9,0.,at.z);
+      else{
+        light=blue*mix(.05,.26,height);
+        if(height<.55&&height>.12){
+          vec2 cell=at.xy*vec2(5.,6.),key=floor(cell),part=abs(fract(cell)-.5);
+          float on=step(.52,fract(sin(dot(key,vec2(12.9,78.2)))*43758.5))*step(part.x,.32)*step(part.y,.22);
+          light+=mix(vec3(.09,.09,.08),on*mix(vec3(1.,.55,.18),vec3(.35,.85,1.),step(.5,fract(sin(dot(key,vec2(3.1,17.7)))*9141.3)))*.55,fine);
+        }
+      }
+      light*=1.25;
+    }
+    totalEmissiveRadiance+=light;
+  }`;
+
+// `rooms`: the panes of this craft may have a lit room behind them. The cabin's own plate goes without.
+export function createCraftMaterial({detail=null,relief=null,rooms=false}={}){
   const wear={value:1},heat={value:1};
   const material=new THREE.MeshStandardMaterial({name:'Craft / plate, casting, foil and pipe',roughness:1,metalness:1,envMap:typeof document==='undefined'?null:surroundings()});
   material.envMapIntensity=.62;
@@ -88,21 +133,31 @@ export function createCraftMaterial({detail=null,relief=null}={}){
         reflectedLight.indirectSpecular*=clamp(pow(dot(normal,normalize(vViewPosition))+craftShade,exp2(-16.*roughnessFactor-1.))-1.+craftShade,0.,1.);
         reflectedLight.directSpecular*=mix(1.,craftShade,.6);`);
   };
-  material.customProgramCacheKey=()=>'craft-body-v1';
+  if(rooms){
+    const plain=material.onBeforeCompile;
+    material.onBeforeCompile=shader=>{
+      plain(shader);
+      // A pane's sheet place is its measure, so its surface is read from the one clean spot all glass uses.
+      shader.fragmentShader=shader.fragmentShader.replace('vec3 craftMarks=',`vec2 craftSpot=${PANE}?${PLAIN_GLASS}:vCraftUv.xy;\n        vec3 craftMarks=`)
+        .replace('texture2D(craftDetail,vCraftUv.xy)','texture2D(craftDetail,craftSpot)').replace('texture2D(craftRelief,vCraftUv.xy)','texture2D(craftRelief,craftSpot)')
+        .replace('vCraftUv.z*vCraftUv.z*craftHeat;','max(vCraftUv.z,0.)*max(vCraftUv.z,0.)*craftHeat;'+ROOMS);
+    };
+  }
+  material.customProgramCacheKey=()=>rooms?'craft-body-v2-rooms':'craft-body-v1';
   material.userData={craftWear:wear,craftHeat:heat,craftSheets:{detail,relief}};return material;
 }
 
 let stock=null;
 export const craftReady=name=>Boolean(stock?.[name]);
 // Tests hand over the shape alone; the page brings the painted sheets with it.
-export function useCraft(name,data,material=stock?.material??createCraftMaterial()){stock={...stock,material,ink:stock?.ink??createCraftInk(),[name]:data};return stock;}
+export function useCraft(name,data,material=stock?.material??createCraftMaterial({rooms:true})){stock={...stock,material,ink:stock?.ink??createCraftInk(),[name]:data};return stock;}
 let sheets=null;
 export async function loadCraft(name,{base=`${import.meta.env?.BASE_URL??'/obs/'}assets/obs/exterior/`,anisotropy=4}={}){
   if(stock?.[name])return stock;
   const loader=new THREE.TextureLoader();
   sheets??=Promise.all(['detail','normal'].map(sheet=>loader.loadAsync(`${base}craft-${sheet}.webp`))).then(([detail,relief])=>{
     for(const map of [detail,relief]){map.flipY=false;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=anisotropy;}
-    detail.name='Craft / paint, dirt and chips';relief.name='Craft / rivets, seams and creases';return createCraftMaterial({detail,relief});
+    detail.name='Craft / paint, dirt and chips';relief.name='Craft / rivets, seams and creases';return createCraftMaterial({detail,relief,rooms:true});
   });
   const [material,data]=await Promise.all([sheets,fetch(`${base}${name}.bin`).then(response=>{if(!response.ok)throw new Error(`${name} could not be loaded (${response.status})`);return response.arrayBuffer();}).then(unpackCraft)]);
   return useCraft(name,data,material);

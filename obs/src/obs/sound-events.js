@@ -24,7 +24,7 @@ const chaseMouseCues=[{age:.65,id:'mouseSqueak1'},{age:2.8,id:'mouseSqueak2'}];
 // Read only simulation state. This advances while muted, so turning sound on
 // never replays a backlog. Rendering, mirrors and multiple XR eyes cannot emit.
 export class CabinSoundEvents {
-  constructor(audio,{random=Math.random}={}){this.audio=audio;this.random=random;this.conversation=new LoungeConversationAudio(audio,{random});this.droidWork=new DroidWorkAudio(audio,{random});this.catVoiceTime=0;this.catVoice=null;this.doors=new Map();this.lids=new Map();this.steps=new Map();this.beats=new Map();this.previousBathroom=null;this.previousBathroomPhase=null;this.previousDroidStep=null;this.previousDelivery=null;this.deliveryAge=0;this.variant=0;}
+  constructor(audio,{random=Math.random}={}){this.audio=audio;this.random=random;this.conversation=new LoungeConversationAudio(audio);this.droidWork=new DroidWorkAudio(audio,{random});this.catVoiceTime=0;this.catVoice=null;this.doors=new Map();this.lids=new Map();this.steps=new Map();this.beats=new Map();this.previousBathroom=null;this.previousBathroomPhase=null;this.previousDroidStep=null;this.previousDelivery=null;this.deliveryAge=0;this.variant=0;}
   meal(dt,actor,brain){
     // (the meal's own clock: the visit also has the steps up to the counter and back)
     const {duration,time:age}=brain.workClock??{duration:brain.curDurSec,time:brain.curDurSec-brain.performT};

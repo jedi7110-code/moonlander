@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {PerspectiveCamera,Raycaster,Scene,Vector3} from 'three';
+import {Euler,PerspectiveCamera,Raycaster,Scene,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createCabinLucy,animateCabinLucy} from '../src/obs/lucy-cabin.js';
 import {createLucyRunRig} from '../src/obs/lucy-run-rig.js';
@@ -153,6 +153,52 @@ test('on level floor she takes long steps, and a planted paw stays where it is',
   assert.ok(slide<.6,`a planted paw slides ${slide.toFixed(2)} mm in one picture`);
   for(const n of paws)assert.ok(far[n][1]-far[n][0]>.24,`${n} goes only ${((far[n][1]-far[n][0])*1000).toFixed(0)} mm to and fro`);
   assert.ok(dress.cat.rig.rest.pelvis.y*SIZE-rump[0]<.024&&rump[1]-rump[0]<.010,'she must not crouch as she walks, nor bounce');
+});
+test('walking she sets left and right almost on one line, carries her head straight along it, and her back hangs a little',async()=>{
+  const all=await create(),{dress}=all,{cat}=dress,{bones,rest}=cat.rig,mid=rest.pelvis.x,mm=x=>x*SIZE*1000,paws=['paw3_L','paw3_R','feet_L','feet_R'],E=new Euler();
+  const beside=n=>Math.abs(mm(bones[n].position.x-mid));let head=0,look=0,off=0,near=99;play(all,{},1);
+  assert.ok(paws.every(n=>beside(n)>45),'standing from the first she has her paws under her shoulders and hips');
+  play(all,t=>({moving:true,walkDistance:.26*t}),6,t=>{
+    if(t<2)return;
+    for(const n of ['Bone.002','neck','Bone.004'])head=Math.max(head,beside(n));
+    E.setFromQuaternion(bones['Bone.004'].quaternion,'YXZ');look=Math.max(look,Math.abs(E.y),Math.abs(E.z));
+    for(const n of paws)if(bones[n].position.y*SIZE<.0125)off=Math.max(off,beside(n));
+    // Where one swings past the other that stands there, it goes round it.
+    for(const [a,b] of [paws.slice(0,2),paws.slice(2)])if(Math.abs(bones[a].position.z-bones[b].position.z)*SIZE<.02)near=Math.min(near,mm(bones[a].position.x-bones[b].position.x));
+  });
+  assert.ok(head<1,`breast, neck or head go ${head.toFixed(1)} mm to the side`);assert.ok(look<.01,`her head turns by ${(look*57.3).toFixed(1)} degrees`);
+  assert.ok(off<14,`a paw stands ${off.toFixed(0)} mm beside the line`);assert.ok(near>42,`two paws pass each other ${near.toFixed(0)} mm apart, from middle to middle`);
+  // The line of her back between the rump and the shoulder blades, and under the straight one that joins them.
+  const skin=cat.skins[1-cat.face],top=[];skin.skeleton.update();
+  for(let i=0;i<skin.geometry.attributes.position.count;i++){skin.getVertexPosition(i,point);if(Math.abs(point.x-mid)<.02&&point.z>-.15&&point.z<.045){const k=Math.round((point.z+.15)/.0075);top[k]=Math.max(top[k]??0,mm(point.y));}}
+  const [rump,blades]=[Math.max(...top.slice(0,8)),Math.max(...top.slice(18))],low=Math.min(...top.slice(8,18));
+  assert.ok(low<Math.min(rump,blades)-5&&low>Math.min(rump,blades)-25,`rump at ${rump.toFixed(0)}, loin at ${low.toFixed(0)}, blades at ${blades.toFixed(0)} mm`);
+  // She stops, and leaves her paws where they came down.
+  play(all,{walkDistance:.26*6},1.5);assert.ok(paws.every(n=>beside(n)<42),`stopped, her paws stand ${paws.map(n=>beside(n).toFixed(0)).join(', ')} mm beside the line`);
+});
+test('walking, her head goes down as a fore paw comes to stand and up as the other passes it, a centimetre in all',async()=>{
+  // Measured on a film of a cat walking towards the camera: 1 to 2 cm, lowest .07 s after the paw is down, once with every step.
+  const all=await create(),{dress}=all,{bones}=dress.cat.rig,mm=n=>bones[n].position.y*SIZE*1000,down={},rows=[];play(all,{},1);
+  play(all,t=>({moving:true,walkDistance:.26*t}),7,t=>{
+    if(t<2)return;let landed=false;for(const n of ['paw3_L','paw3_R']){const on=bones[n].position.y*SIZE<.0150;landed||=on&&down[n]===false;down[n]=on;}
+    rows.push({t,y:mm('Bone.004'),landed});
+  });
+  const high=Math.max(...rows.map(r=>r.y)),low=Math.min(...rows.map(r=>r.y));assert.ok(high-low>8&&high-low<12,`her head goes ${(high-low).toFixed(1)} mm up and down`);
+  const lows=rows.filter((r,i)=>i>5&&i<rows.length-6&&rows.slice(i-5,i+6).every(o=>o.y>=r.y)),steps=rows.filter(r=>r.landed);
+  assert.ok(lows.length>=5&&lows.length<=7,`${lows.length} dips in 5 s`);
+  for(const s of steps.slice(0,-1)){const after=lows.find(l=>l.t>=s.t-.05);assert.ok(after&&after.t-s.t<.2,`the paw is down at ${s.t.toFixed(2)} s, her head at ${after?.t.toFixed(2)}`);}
+  // Standing again she holds it still.
+  const held=[];play(all,{walkDistance:.26*7},4,t=>{if(t>3)held.push(mm('Bone.004'));});assert.ok(Math.max(...held)-Math.min(...held)<1,`standing, her head still goes ${(Math.max(...held)-Math.min(...held)).toFixed(1)} mm`);
+});
+test('on the floor before the stairs she walks as she does elsewhere: on one line, her head straight along it and dipping',async()=>{
+  const all=await create(),{root,dress}=all,{bones,rest}=dress.cat.rig,mid=rest.pelvis.x,trip=stairTrip(1,2,{fromZ:CAT_PORT.walkZ,toZ:CAT_PORT.walkZ}),dt=1/60,step=.4*dt;let off=0,head=0,time=0;const height=[];
+  for(let t=step;t<trip.flights[0].t0-1;t+=step){
+    dress.release();const {poseRoot}=root.userData.cabin;poseRoot.position.set(0,0,0);poseRoot.quaternion.identity();const {stairWeight}=poseCatPath(root,trip,t,time+=dt,dt);dress.update({dt,time,mode:'idle',moving:true,actionTime:time,onStairs:{trip,t}});
+    if(t<.8||stairWeight)continue;height.push(bones['Bone.004'].position.y*SIZE*1000);head=Math.max(head,Math.abs(bones['Bone.004'].position.x-mid)*SIZE*1000);
+    for(const n of ['paw3_L','paw3_R','feet_L','feet_R'])if(bones[n].position.y*SIZE<.0125)off=Math.max(off,Math.abs(bones[n].position.x-mid)*SIZE*1000);
+  }
+  const dip=Math.max(...height)-Math.min(...height);
+  assert.ok(height.length>100);assert.ok(off<20,`a paw stands ${off.toFixed(0)} mm beside the line`);assert.ok(head<1,`her head goes ${head.toFixed(1)} mm to the side`);assert.ok(dip>7&&dip<12,`her head goes ${dip.toFixed(1)} mm up and down`);
 });
 test('she keeps her pose while the ship\'s clock stands still, between two of its ticks, and in a pause',async()=>{
   for(const mode of ['idle','look','prone','sleep']){

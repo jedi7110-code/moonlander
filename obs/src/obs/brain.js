@@ -22,6 +22,7 @@ import {CONSOLE_PASSAGE,inConsolePassage} from './cabin-walkway.js';
 import {worldActor,worldCat} from './curtis-traffic.js';
 import {DROID_PACE} from './droid-routine.js';
 import {loungeActorX,loungeCompanionAvailable,LOUNGE_COMPANION_GAP} from './lounge-conversation.js';
+import {LoungeTalks,TALK_BEGINS,talkEnds} from './lounge-talk.js';
 
 const words=(ja,en)=>getLang()==='ja'?ja:en;
 // (from when the lamps are switched on: they take 1.6 s to come up, and nobody is awake the moment they do)
@@ -35,7 +36,7 @@ export class CabinBrain extends Brain {
   constructor(...args){
     super(...args);
     const random=args[2]?.random??Math.random;
-    this.random=random;this.loungeCompanion=null;this.leisure=null;this.lastLeisure=null;this.catRoutine=null;
+    this.random=random;this.loungeTalks=new LoungeTalks();this.loungeCompanion=null;this.leisure=null;this.lastLeisure=null;this.catRoutine=null;
     for(const need of Object.keys(this.needs))this.needs[need]=35+Math.floor(random()*56);
     this.exercise=35+Math.floor(random()*56);this.gamePending=false;this.medicalSample=null;this.lastMedicalReport=null;
     this.health=new CrewHealth({random,onEvent:event=>this.scene.obsUI?.healthEvent?.(event)});
@@ -106,7 +107,7 @@ export class CabinBrain extends Brain {
     if(companion){
       const talking=this.isSeatedInLounge()&&this.leisure==='conversation'&&loungeCompanionAvailable(companion.peer)&&companion.peer.step.kind==='relax';
       companion.weight+=((talking?1:0)-companion.weight)*(1-Math.exp(-3*dt));
-      if(talking)companion.age+=dt;
+      if(talking){if(companion.age<TALK_BEGINS&&companion.age+dt>=TALK_BEGINS)this.loungeTalks.told(companion.talk);companion.age+=dt;}
     }
     const harvest=this.harvestDelivery;
     const grooming=this.grooming;
@@ -370,7 +371,7 @@ export class CabinBrain extends Brain {
     if(enteringLounge){
       const peer=this.droidRoutine?.visitor;
       if(!this.gamePending&&loungeCompanionAvailable(peer)){
-        this.loungeCompanion??={peer,seatX:peer.position.x+LOUNGE_COMPANION_GAP,age:0,weight:0};
+        this.loungeCompanion??={peer,seatX:peer.position.x+LOUNGE_COMPANION_GAP,age:0,weight:0,talk:this.loungeTalks.next()};
       }else this.loungeCompanion=null;
       const x=this.loungeCompanion?loungeActorX(this.loungeCompanion.seatX):loungeApproachX();
       // Finish the normal avoidance route, then enter directly beside Curtis.
@@ -392,6 +393,7 @@ export class CabinBrain extends Brain {
       this.leisure=this.loungeCompanion?'conversation':this.nextLeisure??options[Math.floor(this.random()*options.length)];this.nextLeisure=null;this.lastLeisure=this.leisure;
       station={...station,dur:this.leisure==='smoking'?(LOUNGE_SMOKING_SECONDS+1)*1000:this.leisure==='cat'?40000:['tablet','conversation'].includes(this.leisure)?32000:36000};this.cur=station;
       if(Math.min(this.needs.hunger,this.needs.thirst,this.needs.energy,this.needs.hygiene,this.needs.bladder)<45)station.dur=8000;
+      if(this.loungeCompanion)station.dur=Math.max(station.dur,(talkEnds(this.loungeCompanion.talk)+2.5)*1000); // (what they have begun they finish)
     }
     if(['shower','toilet'].includes(station.id)&&!this.bathroom){
       this.state='enteringBathroom';this.actKey='perform';
@@ -516,7 +518,7 @@ export class CabinBrain extends Brain {
   beginLoungeExit(){
     if(this.loungeStow){this.loungeStow.next='exit';return;}
     if(this.leisure&&this.leisure!=='conversation'){this.beginLoungeStow('exit');return;}
-    if(!this.loungeExit)this.loungeExit={age:0,leisure:this.leisure,actionTime:Math.max(0,(this.curDurSec??0)-(this.performT??0)),duration:this.curDurSec??32,...(this.loungeCompanion?{companion:true,transitionSeconds:LOUNGE_COMPANION_SECONDS,conversation:{age:this.loungeCompanion.age,weight:this.loungeCompanion.weight},seatedYaw:.15+(-.32-.15)*this.loungeCompanion.weight}:{})};
+    if(!this.loungeExit)this.loungeExit={age:0,leisure:this.leisure,actionTime:Math.max(0,(this.curDurSec??0)-(this.performT??0)),duration:this.curDurSec??32,...(this.loungeCompanion?{companion:true,transitionSeconds:LOUNGE_COMPANION_SECONDS,conversation:{age:this.loungeCompanion.age,weight:this.loungeCompanion.weight,talk:this.loungeCompanion.talk},seatedYaw:.15+(-.32-.15)*this.loungeCompanion.weight}:{})};
     this.state='leavingLounge';this.actKey='perform';this.actStation='lounge';this.recoverNeed=null;
   }
   beginLoungeStow(next){

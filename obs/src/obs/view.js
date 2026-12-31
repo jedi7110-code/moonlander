@@ -37,6 +37,7 @@ import {loungeWorldPose} from './lounge-conversation.js';
 import {applyCabinLadder,updateCabinClimb} from './cabin-ladder.js';
 import {actorWalkway} from './cabin-walkway.js';
 import {updateTableLeisureProps} from './lounge-table-props.js';
+import {teaserSwing} from './cat-teaser-pose.js';
 import {createLucyToon} from './lucy-toon.js';
 import {lucyLook} from './lucy-look.js';
 import {loadLucyFur,dressLucy} from './lucy-fur.js';
@@ -187,8 +188,12 @@ export class ObservationView {
     this.shadowProxies=yield* createGroupShadowProxySteps(this.ship.animated);
     this.fixtureInstances=new FixtureInstances(this.ship.animated,this.scene);
   }
+  // Asked for twice at once (a preview, and the cabin's own preparation) he is still made only once: the other stayed on the sofa as he sat down.
   async prepareCurtis(){
     if(this.curtis||this.disposed)return;
+    return this.curtisComing??=this.makeCurtis().catch(error=>{this.curtisComing=null;throw error;});
+  }
+  async makeCurtis(){
     const {CurtisView}=await import('./curtis-view.js');
     if(this.disposed)return;
     const visitor=await CurtisView.create(this);
@@ -513,7 +518,7 @@ export class ObservationView {
       const pose=loungeWorldPose(brain);
       this.milo.position.x=pose.x;this.milo.position.z=pose.z;
     }
-    const miloPose={stationStep:step,gait:actor.planned?actor.walkPose:undefined,moving:actor.busy&&!actor.climbing,waiting:actor.waitingForVisitor||actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForStairs||Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:positionX(actor.walkDistance)-positionX(0),action,time,shipHour:brain.hour,dt:paused?0:dt,actionTime:step?step.time:actionTime,actionDuration:step?step.duration:brain.curDurSec,callingTime:brain.state==='knocking'?brain.knockT:null,health:brain.health,bathroom,diningDocks:this.ship.diningDocks[action],conversation:brain.isSeatedInLounge()&&brain.leisure==='conversation'?brain.loungeCompanion:null,leisure:brain.loungeStow?.leisure??brain.loungeExit?.leisure??(brain.state==='performing'||brain.loungeEntry?brain.leisure:null),catReady:catRoutine.mode==='play',loungeDocks:this.ship.loungeProps,loungeStow:brain.loungeStow,loungeExit:brain.loungeExit,gymVisit:brain.gymVisit,loungeEntry:brain.loungeEntry,reclineExit:brain.reclineExit,bunkVisit:brain.bunkVisit,consoleVisit:brain.consoleVisit,smokingVisit:brain.smokingVisit,hatchRepair:brain.hatchRepair,
+    const miloPose={stationStep:step,gait:actor.planned?actor.walkPose:undefined,moving:actor.busy&&!actor.climbing,waiting:actor.waitingForVisitor||actor.waitingForHatch||actor.waitingForCat||actor.waitingForDroid||actor.waitingForStairs||Boolean(actor.turn),climbing:false,facing:actor.facing,walkYaw:walkway.yaw,walkDistance:positionX(actor.walkDistance)-positionX(0),action,time,shipHour:brain.hour,dt:paused?0:dt,actionTime:step?step.time:actionTime,actionDuration:step?step.duration:brain.curDurSec,callingTime:brain.state==='knocking'?brain.knockT:null,health:brain.health,bathroom,diningDocks:this.ship.diningDocks[action],conversation:brain.isSeatedInLounge()&&brain.leisure==='conversation'?brain.loungeCompanion:null,leisure:brain.loungeStow?.leisure??brain.loungeExit?.leisure??(brain.state==='performing'||brain.loungeEntry?brain.leisure:null),catReady:teaserSwing(catRoutine),loungeDocks:this.ship.loungeProps,loungeStow:brain.loungeStow,loungeExit:brain.loungeExit,gymVisit:brain.gymVisit,loungeEntry:brain.loungeEntry,reclineExit:brain.reclineExit,bunkVisit:brain.bunkVisit,consoleVisit:brain.consoleVisit,smokingVisit:brain.smokingVisit,hatchRepair:brain.hatchRepair,
       standing:!action&&!step&&!stairTrip&&!this.cabinClimb&&!bathroom&&!['loungeStow','loungeExit','loungeEntry','gymVisit','reclineExit','bunkVisit','smokingVisit','consoleVisit','hatchRepair'].some(visit=>brain[visit])};
     if(this.incident?.gathering&&this.incident.walking&&!actor.busy){
       miloPose.gait=this.incident.retreatGait;
@@ -602,9 +607,10 @@ export class ObservationView {
     this.miloPoseBlend??=new MiloPoseBlend(this.milo);
     // (into the stairs from past their start, where the stair walk already carries him: it stands him a few centimetres on)
     if(actor.poseSeam){actor.poseSeam=false;this.miloPoseBlend.begin({walking:true});}
-    // (walking, he goes on with the cabin's clock, which a quick screen draws more than once between two of its steps)
+    // (his motions go on with the cabin's clock, which a quick screen draws more than once between two of its steps: by the screen's
+    // own he stood still in one picture and went twice as far in the next, and every reach was a jump)
     const walks=Boolean(stairTrip||actor.gait);
-    this.miloPoseBlend.apply(paused?0:walks?passed:dt,{detect:!this.cabinClimb&&!stairTrip});
+    this.miloPoseBlend.apply(paused?0:passed,{detect:!this.cabinClimb&&!stairTrip});
     this.miloStance??=new StanceHold(this.milo);
     if(this.incident?.active)this.miloStance.reset();
     this.miloStance.apply(paused?0:dt,{floor:deck,walking:walks,passed});

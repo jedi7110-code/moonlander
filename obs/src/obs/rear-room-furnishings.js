@@ -99,27 +99,30 @@ function workShirtTrim(shirt,cloth,leftPatch,rightPatch){
   }
 }
 
-function storedBoots(root,wearMaterials){
-  // Use Milo's actual left/right boots, at their worn size, without a separate prop model.
+function storedBoots(root,wearMaterials,ground=.11){
+  // Use Milo's actual left/right boots, at their worn size, without a separate prop model. They stand side by side on
+  // the shoe tray, turned so that laces, nylon and brass show from the front: at this angle the pair just fits the tray, clear of the bin.
+  const turn=-43*Math.PI/180,apart=.122,long=.041;          // long: how far the middle of a boot lies before its ankle
   for(const side of [-1,1]){
     const pair=new THREE.Group();pair.name='Wardrobe boot';pair.userData.side=side;
     const boot=createMiloBoot(pair,wearMaterials,side);boot.position.set(0,0,0);
     // (the hidden measure of the sole is for walking: merged into the room it would be drawn)
     boot.children.filter(part=>!part.visible).forEach(part=>part.removeFromParent());
     boot.position.y=-new THREE.Box3().setFromObject(boot).min.y;
-    pair.position.set(.43+side*.12,.11,-3.98);root.add(pair);
+    pair.position.set(side*apart/2,0,-long).applyAxisAngle(new THREE.Vector3(0,1,0),turn).add(new THREE.Vector3(.462,ground,-3.958));
+    pair.rotation.y=turn;root.add(pair);
   }
 }
 
 // What moves or is worn in the baked laundry: the washer's door on its hinge, the load behind it, the dryer's door, the boots.
 function bakedLaundry(root,m,wearMaterials){
-  const glass=new THREE.MeshBasicMaterial({name:'Laundry / door glass',color:0x0b1311,transparent:true,opacity:.46,depthWrite:false,toneMapped:false});glass.userData.castShadow=false;
+  const glass=new THREE.MeshBasicMaterial({name:'Laundry / door glass',color:0x0b1311,transparent:true,opacity:.26,depthWrite:false,toneMapped:false});glass.userData.castShadow=false;
   for(const [i,name]of ['Washer service door','Dryer door'].entries()){
     const door=rearPiece('washerDoor');door.name=name;door.position.set(-.46-.28,.14+i*.94+.36,-4.72+.425);root.add(door);
     const pane=new THREE.Mesh(new THREE.CircleGeometry(.216,40),glass);pane.name='Washer door glass';pane.position.set(.28,0,-.006);pane.castShadow=false;door.add(pane);
   }
   const clothes=new THREE.Group();clothes.name='Washer rotating clothes';clothes.position.set(-.46,.14+.36,-4.72+.300);clothes.visible=false;clothes.add(crumpledLaundry(m.cloth));root.add(clothes);
-  storedBoots(root,wearMaterials);
+  storedBoots(root,wearMaterials,.1146);                    // (the bottom of the tray)
 }
 
 function laundry(root,m,wearMaterials){

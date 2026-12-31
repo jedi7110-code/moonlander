@@ -34,7 +34,7 @@ def pieces(c, limit=60000, cuts=0):
     q = np.concatenate([np.clip(np.round(c['uv'] / [SHEET, HEIGHT] * 2048) * 4, -32767, 32767).astype(np.int16).view(np.uint16)], 1)
     assert np.abs(c['uv']).max() < SHEET * 4, 'sheet coordinates out of range'
     byte = lambda a: np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)
-    nor = np.round(np.concatenate([c['n'], np.clip(c['glow'], 0, 1)[:, None]], 1) * 127).astype(np.int8)
+    nor = np.round(np.concatenate([c['n'], np.clip(c['glow'], -1, 1)[:, None]], 1) * 127).astype(np.int8)
     tint = byte(np.column_stack([c['tint'], np.round(c['ao'] * 63) / 63]))
     surf = byte(np.column_stack([c['metal'], c['rough'], c['dirt'], c['wear']]))
     todo, out = [(np.arange(len(q) // 3), cuts)], []

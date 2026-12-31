@@ -88,7 +88,13 @@ test('02 has laundry and clothes; 03 has food and household supplies',()=>{
       }
       milo.traverse(o=>o.geometry?.dispose());
       const bootBounds=boots.map(b=>new Box3().setFromObject(b));
-      assert(!bootBounds[0].intersectsBox(bootBounds[1]),'boots stand separately');
+      // A pair put down side by side, turned so that its laces and its outer side show from the front.
+      const turn=boots[0].rotation.y,along=new Vector3(Math.sin(turn),0,Math.cos(turn)),across=new Vector3(Math.cos(turn),0,-Math.sin(turn));
+      assert.equal(boots[1].rotation.y,turn,'both boots point the same way');assert(Math.abs(turn)>.52&&Math.abs(turn)<1.05,'turned by 30 to 60 degrees');
+      const reach=(boot,way)=>{let lo=Infinity,hi=-Infinity;boot.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++){const d=new Vector3().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).dot(way);lo=Math.min(lo,d);hi=Math.max(hi,d);}});return[lo,hi];};
+      const [left,right]=[...boots].sort((a,b)=>b.userData.side-a.userData.side),gap=reach(left,across)[0]-reach(right,across)[1];
+      assert(gap>.004&&gap<.035,`boots stand close together without touching: ${(gap*1000).toFixed(1)} mm`);
+      assert(Math.abs(reach(left,along)[1]-reach(right,along)[1])<.002,'toes level');
       for(const b of bootBounds){
         assert(Math.abs(b.min.y-(g.floor+.11))<1e-6,'soles rest on the room floor');
         assert(b.min.z> -4.39&&b.max.z< -3.5,'boots sit in front of the closet, clear of the doorway');

@@ -25,7 +25,7 @@ from kit import A, along, box, circle, drum, frame, lathe, move, nut, plate, rec
 from shop import FINE, UP, Body, flange, gauge, loft, panel, rope, strip
 from tower import rivets, span
 shop.kit.FINISH.update(
-    casting=(0x8f8a78, .05, .58, .40, .14), seatpad=(0x552820, 0, .60, 0, .08), rackpaint=(0x84867a, .05, .56, .24, .08), rackdark=(0x4b504a, .05, .58, .22, .12), tray=(0x8c8d85, .35, .46, .08, .10), washer=(0x9f9d91, 0, .46, .10, .03), chrome=(0xb9b7ae, 1, .26, 0, .08),
+    casting=(0x8f8a78, .05, .58, .40, .14), seatpad=(0x552820, 0, .60, 0, .08), rackpaint=(0x84867a, .05, .56, .24, .08), rackdark=(0x4b504a, .05, .58, .22, .12), tray=(0x8c8d85, .35, .46, .08, .10), washer=(0x9f9d91, 0, .46, .10, .03), chrome=(0xb9b7ae, 1, .26, 0, .08), drumchrome=(0xdcdddb, .74, .16, 0, 0),
     kraft=(0x9c7c54, 0, .92, 0, .10), teabox=(0x6d7d62, 0, .84, 0, .08), whitecloth=(0xbdb9ac, 0, .95, 0, 0), browncloth=(0x6d5a3d, 0, .95, 0, 0), brownseam=(0x4a3c28, 0, .95, 0, 0), navycloth=(0x26304a, 0, .95, 0, 0), navyrib=(0x1d2539, 0, .95, 0, 0),
     denimcloth=(0x465a72, 0, .95, 0, 0), towelsage=(0x8a9478, 0, .96, 0, 0), towelsand=(0xb09f7e, 0, .96, 0, 0), towelrust=(0x8f5238, 0, .96, 0, 0), button=(0x3a2f22, 0, .50, 0, 0), threadpale=(0x9d957c, 0, .9, 0, 0), roll=(0xc7c4b8, 0, .97, 0, .02))
 shop.kit.NAMES[:] = list(shop.kit.FINISH)

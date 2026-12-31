@@ -18,6 +18,7 @@ import {bindStartupLightingInput,activateStartupLighting} from './startup-input.
 import {IdleCamera} from './idle-camera.js';
 import {CabinAudio} from './audio.js';
 import {LOUNGE_VOICE_IDS,DROID_POWER_SOUND_IDS,DROID_HUM_SOUND_IDS} from './sound-library.js';
+import {createLoungeCaptions} from './lounge-captions.js';
 import {CabinSoundEvents} from './sound-events.js';
 import {bindCabinAudioGestures} from './audio-unlock.js';
 import {StationFeedback,SIGNAL_COLORS} from './feedback.js';
@@ -413,6 +414,7 @@ async function start(){
     const startConversationPreview=()=>{
       if(!loungeConversationPreview||conversationPreviewStarted||!curtis.ready||!view.startupLighting.done)return;
       conversationPreviewStarted=true;
+      brain.loungeTalks.only=new URLSearchParams(location.search).get('talk'); // (?preview=lounge-conversation&talk=film)
       curtis.active=true;curtis.position={x:6.05,y:3.392,z:.06};curtis.hold('relax',60);
       brain.openingWake=null;brain.bunkVisit=null;cat.finishBunkWake();
       actor.floor=1;actor.x=700+3.4/.022;actor.y=FLOORS[1].y;actor.queue=[];actor.onArrive=null;
@@ -468,6 +470,7 @@ async function start(){
     unbindStartupLighting=bindStartupLightingInput($('ship-view'),()=>view.onSceneActivate());
     previous=performance.now();
     let firstVisibleFrame=true;
+    const loungeCaptions=createLoungeCaptions($('viewport'),getLang);
     function tick(now,xrFrame){
       const frameDt=Math.max(0,(now-previous)/1000),dt=Math.min(frameDt,.05)*(curtisCatPreview?.rate??1);previous=now;
       const visible=!exterior.open&&(immersive.active?immersive.visible:!document.hidden);
@@ -496,7 +499,7 @@ async function start(){
           actor.waitingForDroid=droid.blocksCrew(actor,step);advanceCabinTraffic(actor,cat,step,droid);if(!incident?.walking)brain.update(step);droid.update(step);soundEvents.update(step,{actor,brain,droid,airlock,care,cat,curtis});for(let i=timers.length-1;i>=0;i--)if(timers[i].at<=elapsed){const timer=timers.splice(i,1)[0];timer.callback();}accumulator-=step;}
         if(pendingHQ&&brain.state==='reading'){pendingHQ=false;showMessage(line('hq'),'HQ');}
       }
-      if(visible){view.startupLighting?.update(paused||games.open||firstVisibleFrame?0:frameDt);startConversationPreview();curtisCatPreview?.update();feedback.update(dt,brain,actor,paused||games.open);view.render(dt,elapsed,actor,brain,cat,care,paused||games.open,airlock,xrFrame);firstVisibleFrame=false;if(!immersive.active)updateLoungeGamePrompt($('lounge-game-prompt'),brain,games.open,view);}
+      if(visible){view.startupLighting?.update(paused||games.open||firstVisibleFrame?0:frameDt);startConversationPreview();curtisCatPreview?.update();feedback.update(dt,brain,actor,paused||games.open);view.render(dt,elapsed,actor,brain,cat,care,paused||games.open,airlock,xrFrame);loungeCaptions.update(brain,view);firstVisibleFrame=false;if(!immersive.active)updateLoungeGamePrompt($('lounge-game-prompt'),brain,games.open,view);}
       if(visible&&audio.enabled){
         const camera=immersive.active?view.renderer.xr.getCamera(view.camera):view.camera;
         audio.setViewListener(camera,view,immersive.active||Boolean(view.characterCamera?.active));

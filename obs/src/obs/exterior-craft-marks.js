@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import {EXTERIOR_MARKINGS,drawExteriorMarking} from './exterior-decals.js';
 import wordmark from './tarairon-wordmark.js';
+import {paintMashimoto} from './mashimoto-logo.js';
 
 const WIDTH=2048,HEIGHT=1024,LIFT=.004;
 // x, y, width, height on the sheet.
-const cells={wordmark:[0,0,1440,136],barramundi:[0,144,1130,140],number:[1150,144,480,140],'hab-1':[0,292,660,132],'hab-2':[680,292,660,132],'hab-3':[1360,292,660,132]};
+const cells={wordmark:[0,0,1440,136],maker:[1450,6,592,58],barramundi:[0,144,1130,140],number:[1150,144,480,140],'hab-1':[0,292,660,132],'hab-2':[680,292,660,132],'hab-3':[1360,292,660,132]};
 Object.keys(EXTERIOR_MARKINGS).forEach((key,i)=>{cells[key]=[i%4*512,436+Math.floor(i/4)*192,512,192];});
 
 function sheet(){
@@ -24,6 +25,9 @@ function sheet(){
   c.globalCompositeOperation='destination-out';
   for(let i=0;i<2600;i++){const r=.6+random()**5*7;c.globalAlpha=.35+random()*.65;c.beginPath();c.ellipse(random()*WIDTH,random()*430,r*(1+random()*2.4),r,random()*.5-.25,0,Math.PI*2);c.fill();}
   c.globalAlpha=1;c.globalCompositeOperation='source-over';
+  // The yard's name is finer: chips as large as those above would turn an O into a G.
+  const [mx,my,mw,mh]=cells.maker;c.clearRect(mx,my,mw,mh);c.save();c.beginPath();c.rect(mx,my,mw,mh);c.clip();c.translate(mx,my);paintMashimoto(c,mw,mh,'word',{ink:'#35372f'});
+  c.globalCompositeOperation='destination-out';for(let i=0;i<150;i++){const r=.5+random()**4*2.1;c.globalAlpha=.35+random()*.6;c.beginPath();c.ellipse(random()*mw,random()*mh,r*(1+random()*1.6),r,random()*.5-.25,0,Math.PI*2);c.fill();}c.restore();
   for(const key of Object.keys(EXTERIOR_MARKINGS))drawExteriorMarking(c,key,cells[key][0],cells[key][1]);
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;map.name='Craft / painted name, numbers and warnings';return map;
 }
@@ -31,13 +35,15 @@ export function createCraftInk(){
   const ink=new THREE.MeshStandardMaterial({name:'Craft / lettering',map:sheet(),transparent:true,roughness:.82,metalness:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   return ink;
 }
+// The yard that built her signs under her number: the same place, so much lower.
+export const MAKER={width:3.2,drop:.74};
 export function craftMarks(marks,on,ink,{section=1}={}){
-  const list=marks.filter(mark=>mark.on===on);if(!list.length)return null;
+  const list=marks.filter(mark=>mark.on===on).flatMap(mark=>mark.key==='number'?[mark,{...mark,key:'maker',...MAKER}]:[mark]);if(!list.length)return null;
   const position=[],normal=[],uv=[],index=[];
-  for(const {key,at,width}of list){
+  for(const {key,at,width,drop=0}of list){
     const [x,y,w,h]=cells[key==='hab'?`hab-${section}`:key],height=width*h/w,start=position.length/3;
     for(const [sx,sy]of [[-1,-1],[1,-1],[1,1],[-1,1]]){
-      const px=sx*width/2,py=sy*height/2;
+      const px=sx*width/2,py=sy*height/2-drop;
       for(let row=0;row<3;row++)position.push(at[row*4]*px+at[row*4+1]*py+at[row*4+2]*LIFT+at[row*4+3]);
       normal.push(at[2],at[6],at[10]);uv.push((x+(sx+1)/2*w)/WIDTH,1-(y+(1-sy)/2*h)/HEIGHT);
     }

@@ -204,7 +204,7 @@ export class CurtisView {
     this.poseBlend??=new MiloPoseBlend(root);
     if(routine.poseSeam){routine.poseSeam=false;this.poseBlend.begin({walking:true});}
     const walks=Boolean(s.kind==='stairs'||routine.gait);
-    this.poseBlend.apply(walks?passed:dt,{detect:s.kind!=='climb'&&s.kind!=='stairs'});
+    this.poseBlend.apply(passed,{detect:s.kind!=='climb'&&s.kind!=='stairs'});
     this.stance??=new StanceHold(root);
     this.stance.apply(dt,{floor:deck,walking:walks,passed});
     // His moon injury is already dressed on arrival, independent of Milo's

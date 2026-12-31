@@ -4,7 +4,7 @@ import {LOUNGE_SEAT,LOUNGE_ACCESS,CABIN_AISLE,getStation} from './layout.js';
 import {hingeAngles} from './gym.js';
 import {applyAuthoredMiloTurn} from './milo-turn.js';
 import {solveHingeArm} from './arm-ik.js';
-import {headingEase} from './heading.js';
+import {angleDelta,headingEase} from './heading.js';
 
 export const LOUNGE_EXIT_SECONDS=8;
 export const LOUNGE_ENTRY_SECONDS=8;
@@ -21,7 +21,7 @@ export function loungeExitPoseAge(exit){
 }
 export const loungeEntryPoseAge=entry=>loungeExitPoseAge({companion:entry.companion,age:(entry.companion?LOUNGE_COMPANION_SECONDS:LOUNGE_ENTRY_SECONDS)-entry.age});
 export function applyLoungeEntry(root,entry){
-  applyLoungeExit(root,{age:loungeEntryPoseAge(entry),entering:Boolean(entry.companion),access:entry.companion?LOUNGE_COMPANION_ACCESS:LOUNGE_ACCESS,turnYaw:entry.startYaw??Math.PI/2});
+  applyLoungeExit(root,{age:loungeEntryPoseAge(entry),entering:Boolean(entry.companion),access:entry.companion?LOUNGE_COMPANION_ACCESS:LOUNGE_ACCESS,turnYaw:angleDelta(0,entry.startYaw??Math.PI/2)});
   for(const prop of ['tablet','phones','toy'])root.userData.leisure[prop].visible=false;
 }
 const smooth=(t,a,b)=>THREE.MathUtils.smoothstep(t,a,b);

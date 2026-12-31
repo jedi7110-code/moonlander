@@ -8,7 +8,7 @@ import os
 import sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from atlas import BANDS, DESIGNS
+from atlas import BANDS, DESIGNS, HEIGHT
 
 PX, SHEET, CELL = 192., 2048, 256
 A = lambda *v: np.array(v, float)
@@ -330,6 +330,7 @@ class Body:
         return q + [self.rng.integers(0, SHEET), lo + 2 + self.rng.random() * (room - q[:, 1].max())]
 
     def add(self, shape, finish='steel', at=None, band=None, tint=1., dirt=0., wear=0., glow=0.):
+        # `glow` above zero is hot metal; below zero a lit room stands behind the glass (see `lit_pane`).
         p, faces, uvs = shape
         p = np.asarray(p, float)
         band = band or ('metal' if FINISH[finish][1] >= .5 else 'paint')
@@ -355,6 +356,16 @@ class Body:
 
     def triangles(self):
         return sum(len(f) - 2 for f in self.faces)
+
+
+def lit_pane(points, m, up):
+    """Sheet places for a pane with a lit room behind it: metres from its middle, across and up, for the browser to
+    work out what is seen through it (`ROOMS` in exterior-craft-body.js). `up` is where the heads are in that room."""
+    p = np.asarray(points, float) @ m[:3, :3].T + m[:3, 3]
+    n = unit(m[:3, 2])
+    v = unit(A(*up) - n * (A(*up) @ n))
+    p = p - p.mean(0)
+    return [np.column_stack([p @ np.cross(v, n) * SHEET, p @ v * HEIGHT])]
 
 
 def normals(points, faces, limit=50):

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {neckline} from './figure-size.js';
 import {crewBootsReady} from './crew-boots.js';
 import {createBends,creaseColour,creaseHead,creaseNormal,creasePicture,creaseUniforms,loadTrouserCreases,mirrored,poseCreases} from './trouser-creases.js';
+import {createHandShade,followHands,handShadeColour,handShadeHead,handShadePlace,handShadeVertex} from './hand-shade.js';
 
 // The clothes as shells of their own over the bare body (milo-body.js): a T-shirt
 // tucked into cargo trousers with a belt, and Curtis' open shirt. They were cut and
@@ -82,15 +83,15 @@ const shade=`
 // hanging sleeve is far off (it shone white there). Where the two differ by more than a fold can, the surface as it lies counts.
 const FACING=`{vec3 lies=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));if(dot(lies,vViewPosition)<0.)lies=-lies;
   normal=normalize(mix(lies,normal,smoothstep(.30,.72,dot(normal,lies))));}`;
-function clothMaterial(name,{color,map,key,body,uniforms={},under=null,head='',relief='',drawn=false}){
+function clothMaterial(name,{color,map,key,body,uniforms={},under=null,head='',relief='',drawn=false,vertex='',place=''}){
   const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96,metalness:0,side:THREE.DoubleSide});material.shadowSide=THREE.BackSide;material.name=name;
   material.userData.clothColor=new THREE.Color(color);
   material.clothPrint=uniforms.backPrint?.value??uniforms.print?.value??null; // found here by view.js, which uploads it ahead
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{clothColor:{value:material.userData.clothColor},clothMap:{value:map}},uniforms);
-    shader.vertexShader=clothVertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPattern=pattern;vRim=rim;vPart=part;vRegion=region;vCut=cut;vSeam=seam;')
+    shader.vertexShader=clothVertex+vertex+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPattern=pattern;vRim=rim;vPart=part;vRegion=region;vCut=cut;vSeam=seam;')
       .replace('#include <project_vertex>',under?`#include <project_vertex>
-      {vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-(${under}),1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`:'#include <project_vertex>');
+      {vec4 behind=projectionMatrix*vec4(mvPosition.xy,mvPosition.z-(${under}),1.);gl_Position.z=behind.z/behind.w*gl_Position.w;}`+place:'#include <project_vertex>'+place);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+clothFragment+head).replace('#include <color_fragment>',`#include <color_fragment>\n{${body}${shade}}`);
     if(drawn)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n'+FACING);
     if(relief)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+relief);
@@ -276,11 +277,11 @@ function underOpenShirt({pattern,part,region},name){
 export function dressMilo(root,{map,trousers,shirt=0xabaeac,backPrint=null,openShirt=null}){
   const skin=root.userData.bodySkin;if(!wardrobe||!skin)return;
   if(wardrobe.tee?.bones.some(name=>name.endsWith('_sleeve')))sleeveBones(root);
-  const {bones}=skin.skeleton,clothes=root.userData.clothes={},bends=createBends();
+  const {bones}=skin.skeleton,clothes=root.userData.clothes={},bends=createBends(),hands=createHandShade();
   const materials={
     // (the turned-in hem lies a finger's breadth further off than it is: in the folds of a raised arm it came through the sleeve)
     tee:()=>clothMaterial('T-shirt',{drawn:true,color:shirt,map,key:openShirt?'tee':'tee-alone',body:'\n#define FOLDS\n'+TEE,under:openShirt?'.022':'.009*step(.5,part)*step(part,1.5)',uniforms:{backPrint:{value:backPrint},backPrintStrength:{value:backPrint?1:0}}}),
-    trousers:()=>clothMaterial('Cargo trousers',{color:trousers,map,key:'trousers-creased',body:TROUSERS,head:creaseHead,relief:creaseNormal,uniforms:creaseUniforms(bends,openShirt?{rubbed:.8,swap:true}:{rubbed:.55}),
+    trousers:()=>clothMaterial('Cargo trousers',{color:trousers,map,key:'trousers-shaded',body:TROUSERS+handShadeColour,head:creaseHead+handShadeHead,vertex:handShadeVertex,place:handShadePlace,relief:creaseNormal,uniforms:{...creaseUniforms(bends,openShirt?{rubbed:.8,swap:true}:{rubbed:.55}),...hands},
       under:openShirt&&'.022*smoothstep(.80,.90,pattern.y)+.024*(1.-smoothstep(-.05,.0,pattern.z))*smoothstep(.84,.92,pattern.y)'}),
     jacket:openShirt&&(()=>clothMaterial('Open shirt',{drawn:true,color:0xffffff,map,key:'open-shirt',body:JACKET,under:'.009*step(.5,part)*step(part,1.5)',uniforms:{print:{value:openShirt}}}))};
   for(const [name,garment]of Object.entries(wardrobe)){
@@ -294,7 +295,7 @@ export function dressMilo(root,{map,trousers,shirt=0xabaeac,backPrint=null,openS
     const mesh=new THREE.SkinnedMesh(own,materials[name]());mesh.name={tee:'Worn T-shirt',trousers:'Worn cargo trousers',jacket:'Worn open shirt'}[name];
     mesh.bind(skin.skeleton,skin.bindMatrix);mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.userData.share=share;if(name==='trousers'){mesh.userData.bends=bends;mesh.material.clothPrint??=creasePicture();}mesh.raycast=()=>{};
     // The folds follow the joints whenever the figure's matrices are brought up to date.
-    mesh.updateMatrixWorld=function(force){if(name==='tee'&&root.userData.sleeves){poseSleeves(root.userData);openSleeves(root.userData);}poseCloth(this,root.userData);THREE.SkinnedMesh.prototype.updateMatrixWorld.call(this,force);};
+    mesh.updateMatrixWorld=function(force){if(name==='tee'&&root.userData.sleeves){poseSleeves(root.userData);openSleeves(root.userData);}poseCloth(this,root.userData);if(name==='trousers')followHands(hands,root.userData);THREE.SkinnedMesh.prototype.updateMatrixWorld.call(this,force);};
     skin.parent.add(mesh);clothes[name]=mesh;
   }
   // Where each sleeve ends, and how far it slides up the arm when he reaches forward.

@@ -1,6 +1,8 @@
 import {Vector3,Euler,MathUtils} from 'three';
 
 const wrappedFingers=[[.6625,.3375,.10],[.70,.75,.525],[.70,.5625,1.0375],[.7375,.3375,.025]];
+// How far he swings it: a little by himself, more once she plays, and less again as she lets go of it (0..1).
+export const teaserSwing=({mode,modeTime=0,playRelease=null})=>mode==='play'?MathUtils.smoothstep(modeTime,0,1)*(1-MathUtils.smoothstep(playRelease?.age??0,0,1.2)):0;
 const wrapAmount=lift=>MathUtils.smoothstep(lift,0,.18);
 
 export function teaserHandCenter(rig,lift){

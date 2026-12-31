@@ -73,7 +73,7 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
   yield;
   const geometry=bodyGeometry(data,lean);
   yield;
-  const material=m.skin.clone();material.roughness=.56;material.envMapIntensity=.3;
+  const material=m.skin.clone();material.roughness=.72;material.envMapIntensity=.2;
   material.userData.bruiseStrength={value:0};
   // The height on the arm where a sleeve begins (milo-clothes.js); a bare figure has none.
   material.userData.sleeveLine={value:9};
@@ -164,16 +164,16 @@ export function* attachMiloBodySteps(root,m,pants,legacy,{lean=false,palms=null}
       diffuseColor.rgb=miloBruisedSkin(diffuseColor.rgb,vBruiseUv,vBruiseMask,
         bruiseStrength);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      roughnessFactor=mix(roughnessFactor+.10*(middle-.5),.30,nail);roughnessFactor=mix(roughnessFactor,.95,sock);`)
+      roughnessFactor=mix(roughnessFactor+.10*(middle-.5),.42,nail);roughnessFactor=mix(roughnessFactor,.95,sock);`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       {
         vec3 sx=dFdx(vViewPosition),sy=dFdy(vViewPosition),rx=cross(sy,normal),ry=cross(normal,sx);
         float det=dot(sx,rx)*faceDirection;vec3 slope=sign(det)*(dFdx(skinRelief)*rx+dFdy(skinRelief)*ry);
         normal=normalize(abs(det)*normal+clamp(slope,-abs(det)*.6,abs(det)*.6));
       }`);
-    fleshLight(shader,undefined,{dry:true,sheen:lean?SHEEN*.45:1}); // (lean: Curtis)
+    fleshLight(shader,undefined,{dry:true,sheen:lean?SHEEN*.40:1}); // (lean: Curtis)
   };
-  material.customProgramCacheKey=()=>`crew-bare-body-v52${lean?'-lean':''}`;
+  material.customProgramCacheKey=()=>`crew-bare-body-v53${lean?'-lean':''}`;
   const mesh=new THREE.SkinnedMesh(geometry,material);mesh.name='Continuous sample-based human body';
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;body.add(mesh);
   // Only raycasts need pose-accurate bounds. Discarding them every frame made the

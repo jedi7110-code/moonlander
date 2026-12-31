@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import {cabinPlate,cabinPlateReady,createOwnPlateMaterial,loadCabinPlate,useCabinPlate} from './cabin-plate.js';
 import {blockType,createSignInk,createSignMesh} from './painted-signs.js';
+import {paintMashimoto} from './mashimoto-logo.js';
 
 export const useRearRooms=(data,maps)=>useCabinPlate('rear',data,maps);
 export const rearRoomsReady=()=>cabinPlateReady('rear');
@@ -72,7 +73,7 @@ const PAPER={width:2048,height:1024,cells:{
   laundry:[0,0,760,90],wash:[770,0,300,60],dry:[1080,0,300,60],crew:[0,100,620,90],drawer:[640,100,320,60],timer:[980,100,300,70],timer2:[1290,100,300,70],
   rations:[0,200,300,64],linen:[310,200,300,64],cleaning:[620,200,300,64],tins:[930,200,300,64],paperware:[1240,200,300,64],hygiene:[1550,200,300,64],
   recA:[0,270,300,50],recB:[310,270,300,50],recC:[620,270,300,50],charts:[930,270,300,56],spares:[1240,270,300,56],tools:[1550,270,300,56],box1:[0,340,220,56],box2:[230,340,220,56],box3:[460,340,220,56],box4:[690,340,220,56],
-  sky:[0,410,900,590],chart:[910,410,620,430],list:[1540,410,300,400],
+  sky:[0,410,900,590],chart:[910,410,620,430],maker:[910,850,620,110],list:[1540,410,300,400],
 }};
 function draw(cell,c,{wear,random}){
   const hand=size=>`${size}px "Bradley Hand","Marker Felt","Comic Sans MS",cursive`,typed=(size,weight=700)=>`${weight} ${size}px "Courier New",Courier,monospace`;
@@ -94,6 +95,8 @@ function draw(cell,c,{wear,random}){
   cell('list',(w,h)=>{c.fillStyle='#22282a';c.font=blockType(30,900);c.fillText('STORES / WEEK 41',w/2,34,w-20);c.fillRect(18,56,w-36,2);c.textAlign='left';
     ['Rations     3','Tins       11','Cleaner     3','Paper       5','Cat food   ??','Linen      ok'].forEach((text,i)=>{c.fillStyle='#22282a';c.font=typed(25,600);c.fillText(text,22,92+i*40);});
     c.fillStyle=BLUE;c.font=hand(26);c.fillText('who ate the peaches',20,h-46,w-36);c.fillText('(not me.  C.)',20,h-18,w-36);});
+  // (last: its chips take from the same row of chances as the stars of the chart)
+  cell('maker',(w,h)=>{paintMashimoto(c,w-8,h-4,'plate',{ink:'#1b201e'});wear(w,h,30,2);});
 }
 let ink=null;
 const at=(x,y,z,turn=0,lean=0,tilt=0)=>new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(lean,turn,tilt,'YXZ')).setPosition(x,y,z);
@@ -107,7 +110,9 @@ const WORDS={
     ...['box1','box2','box3','box4'].map((key,k)=>card(key,left(-3.79+.468-k*.312,1.440+FLOOR+.110,-.7375))),
     card('charts',left(-3.4825,.225+FLOOR,-.7285)),card('spares',left(-4.0925,.225+FLOOR,-.7285)),
     ...['tools','spares','charts'].map((key,k)=>card(key,right(-3.87-.87+.015+(k+.5)*.57,FLOOR+.627,.6297)))],
-  laundry:[['laundry',at(-.46,2.140,-4.2720),.560],['wash',at(-.715,.915,-4.3330),.090],['dry',at(-.715,1.872,-4.3330),.090],['timer',at(-.380,.904,-4.3300),.085],['timer2',at(-.380,1.844,-4.3300),.085],
+  laundry:[['laundry',at(-.46,2.140,-4.2720),.560],['wash',at(-.715,.915,-4.3330),.090],['dry',at(-.715,1.877,-4.3330),.090],['timer',at(-.380,.904,-4.3300),.085],['timer2',at(-.380,1.844,-4.3300),.085],
+    // (their maker's plate, low on the right, clear of the door and of the red catches)
+    ['maker',at(-.150,.215,-4.3280),.190],['maker',at(-.150,1.155,-4.3280),.190],
     ['crew',at(.51,2.104,-4.3870),.440],card('drawer',at(.51,.303,-4.3985))],
   stores:[...[['rations',0],['rations',1],['rations',2],['tins',3]].map(([key,k])=>card(key,at(-.48,[.1935,.7035,1.2135,1.7235][k]-.008,-4.2940))),
     ...[['cleaning',0],['linen',1],['paperware',2],['hygiene',3]].map(([key,k])=>card(key,at(.53,[.1935,.7035,1.2135,1.7235][k]-.008,-4.2940))),

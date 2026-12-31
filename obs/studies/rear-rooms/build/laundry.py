@@ -7,6 +7,31 @@ CLOSET = (.51, .14, -4.77)
 BASKET = (.84, .13, -3.45)
 
 
+def tumbler(b, c, z, turned):
+    """The drum: chromed sheet, a rolled lip, a perforated wall, three lifters, two rings pressed into its back round a hub.
+    It is drawn like all other plate, at no cost of its own: the slopes of the rings catch the lamps, and what a turned
+    chrome sheet throws back in fans round its middle is painted into its faces."""
+    hard, seg = b.hard, 40
+    first = hard.count
+    P, F, U = lathe([(z - .006, .234), (z - .050, .226), (z - .060, .238), (z - .340, .238), (z - .352, .222), (z - .352, .204), (z - .339, .184), (z - .339, .172), (z - .352, .152),
+                     (z - .352, .124), (z - .339, .104), (z - .339, .092), (z - .352, .072), (z - .352, .054), (z - .336, .040), (z - .330, 0)], seg)
+    rng, streak, tint = np.random.default_rng(12), [], []
+    for i in range(seg):
+        a = (i + .5) * 360 / seg + turned
+        fan = lambda at, wide: math.exp(-(((a - at + 180) % 360 - 180) / wide) ** 2)
+        streak.append(.54 + .60 * max(fan(20, 35), fan(200, 35)) + .26 * max(fan(110, 18), fan(290, 18)) + rng.uniform(-.025, .025))
+    for f in F:
+        x, y, w = P[list(f)].mean(0)
+        i = int(math.degrees(math.atan2(w, y)) % 360 / 360 * seg) % seg
+        wall = math.hypot(y, w) > .228                   # (seen along its length: brighter below, darker overhead)
+        tint.append(.92 - .20 * y / .238 if wall else streak[i])
+    b.add((P, F, U), 'drumchrome', c @ turn('y', -90), tint=tint)
+    for k in range(3):
+        q = c @ turn('z', 30 + k * 120) @ move(.236, 0, z - .200)
+        b.add(loft([[(x, y, zz) for x, y in ((.004, -.030), (.004, .030), (-.030, .012), (-.036, 0), (-.030, -.012))] for zz in (-.125, .125)], band='metal'), 'drumchrome', q)
+    hard.bright = [*getattr(hard, 'bright', []), (first, hard.count)]    # build.py: no grime in its corners
+
+
 def machine(b, m, dryer):
     """Front-loader: an enamelled front with the drum behind it, a fascia with programme knob and drawer. Its door is a part of its own."""
     z = .392
@@ -15,17 +40,15 @@ def machine(b, m, dryer):
         panel(b, m @ side(s * .438, .455, 0, s), rect(.740, .880), 0, -.006, 'washer', corner=.01, edge=.003, cell=.25, rim=.2)
     b.add(box(.86, .020, .74, .004, base=True), 'washer', m @ move(0, .890, 0))
     b.add(box(.86, .020, .74, .004, base=True), 'rackdark', m @ move(0, .020, 0))
-    c = m @ move(0, .36, 0)                              # drum: rolled lip, perforated wall, three lifters
-    P, F, _ = lathe([(z - .006, .234), (z - .050, .226), (z - .060, .238), (z - .340, .238), (z - .352, .225), (z - .352, 0)], 40)
-    b.add((P, F, None), 'tray', c @ turn('y', -90), dirt=.03)
+    c = m @ move(0, .36, 0)
+    tumbler(b, c, z, 0 if dryer else 25)
+    for _ in range(200):                                 # (the stains of all that follows stay where they were)
+        b.hard.lay(np.zeros((3, 3)), 'paint')
     for k in range(20):
         for j in range(6):
             a = (k + .5 * (j % 2)) * math.tau / 20
             q = c @ turn('z', math.degrees(a)) @ frame((.2372, 0, z - .095 - j * .043), (0, 0, 1), (-1, 0, 0))
             b.add((np.array([(x, y, 0) for x, y in circle(.0052, 6)]), [tuple(range(6))], None), 'black', q)
-    for k in range(3):
-        q = c @ turn('z', 30 + k * 120) @ move(.236, 0, z - .200)
-        b.add(loft([[(x, y, zz) for x, y in ((.004, -.030), (.004, .030), (-.030, .012), (-.036, 0), (-.030, -.012))] for zz in (-.125, .125)]), 'tray', q)
     b.add(torus(.232, .0125, 40, 9, 'paint'), 'rubber', c @ move(0, 0, z - .004) @ UP, tint=1.5)
     # Fascia.
     f = m @ move(0, .752, z - .022)
@@ -122,10 +145,10 @@ def closet(b, prints, work):
             folded(b, m @ move(x, y, z) @ turn('y', (k * 37 + 11) % 7 - 3), .350 - .008 * k, .330, t, finish, 3, seed=k + int(x * 100))
             y += t + .001
     clothes.rail(b, prints, work, m @ move(0, 1.760, .020))
-    # Shoe tray under Milo's boots.
-    q = frame((.430, FLOOR - .001, -3.960), (1, 0, 0), (0, 1, 0))
-    b.add(plate(rounded(.520, .330, .020, 3), .0030, .001, closed=True), 'rubber', q, tint=1.7)
-    b.add(plate(rounded(.520, .330, .020, 3), .012, .003, [rounded(.500, .310, .014, 3)], closed=True), 'rubber', q, tint=1.9)
+    # Shoe tray under Milo's boots (storedBoots in rear-room-furnishings.js), clear of the drain's frame.
+    q = frame((.480, FLOOR - .001, -3.960), (1, 0, 0), (0, 1, 0))
+    b.add(plate(rounded(.400, .330, .020, 3), .0030, .001, closed=True), 'rubber', q, tint=1.7)
+    b.add(plate(rounded(.400, .330, .020, 3), .012, .003, [rounded(.380, .310, .014, 3)], closed=True), 'rubber', q, tint=1.9)
 
 
 def basket(b, work):

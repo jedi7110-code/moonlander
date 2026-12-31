@@ -35,6 +35,7 @@
 | `build/tower.py` | 壁・階段・踊り場・配管の溝・天井 |
 | `build/dress.py` | 置いてある物、掛けてある物 |
 | `build/towels.py` | 船内のタオル7枚を布の計算で掛けて `towels.npz` に残す。`dress.py` の `hung()` が縫い付ける |
+| `build/blanket.py` | ルーシーの箱の毛布を、布の計算で箱に押し込んで `blanket.npz` に残す。`dress.py` の `carton()` が使う |
 | `build/build.py` | 形を `public/assets/obs/stairs/tower.bin` へ書き出す |
 | `build/check.py` | 浮いた部品と裏返しの形の検査。0件になるまで直す |
 | `look.js` | 決まった角度の撮影、描画時間の測定、新旧の並べ比べ |
@@ -59,6 +60,8 @@ node --test tests/obs-stair-tower-body.test.js tests/obs-stair-tower-fit.test.js
 気をつけること：
 
 - 取っ手・フック・輪を動かしたら、`towels.py` の寸法も直して掛け直す（`$B -b --factory-startup --python studies/stair-tower/build/towels.py -- 名前`。名前なしで全部、約1分）。計算に入れていない物が近くにないかは `node --test tests/obs-towels.test.js` で確かめる。立てかけたほうきと給水機の棚受けが、これで見つかった。
+- ルーシーの箱の寸法や入口を変えたら、`blanket.py` の寸法も直して押し込み直す（引数なし、約10秒）。毛布は箱の内側に収まり、入口から角が1つ垂れるだけ。以前は幅いっぱいの布が前板を突き抜けて宙に浮き、底板も縦に立っていた（2026-12-31 の指摘、[新旧の比較](review/before-after-carton.jpg)）。
+- `box()` は `base=True` を付けないと奥行きが手前へ伸びる。寝かせる板は回さずに `base=True` で置く。
 - 掲示板の紙の位置は `dress.py` の `NOTICES` と `stair-tower-signs.js` の `NOTES` の両方にある。
 - 標準の材質（MeshStandardMaterial）のままだと、壁が画面を占めたとき描画時間が倍になる。`cabin-plate.js` の軽い照明計算を外さない。
 - 灯りの色を壁にそのまま掛けない。船内の漫画風の塗りは光の強さだけを使うので、階段だけ黄色く染まって見える（ユーザー指摘「明かりが着色っぽすぎる」）。色味は2割だけ残し、直管の管は白に近くしてある。

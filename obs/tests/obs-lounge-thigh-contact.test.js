@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Vector3,MeshStandardMaterial,Raycaster} from 'three';
 import {createMilo,animateMilo} from '../src/obs/characters.js';
 import {loadMiloBody} from '../src/obs/milo-body.js';
+import {HAND_JOINTS} from '../src/obs/held-hand.js';
 import {wearClothes,posedPoints,trianglesOf,solid} from './support/clothes.js';
 
 wearClothes();
@@ -62,5 +63,29 @@ test('the hands leave the thighs without cutting through the fabric during the r
       exit.age=age;animateMilo(root,{action:'lounge',moving:false,climbing:false,time:3+age,leisure:'conversation',loungeExit:exit});
       for(const gap of handGaps(root))assert.ok(gap.minimum>-.004,`rise ${age}, hand ${gap.side}: finger penetrates fabric by ${-gap.minimum}`);
     }
+  }
+});
+
+// (one point of the hand on the cloth is not a hand that rests: its heel touched while the fingers stood 5 to 7 cm in the air. The user, 2027-01-01)
+test('every finger lies along the cloth from the knuckle to its end, not only the heel of the hand',()=>{
+  const root=createMilo(new Proxy({},{get:(o,k)=>o[k]??=new MeshStandardMaterial()}));
+  for(const [role,age]of [['milo',4.85],['curtis',0]]){
+    animateMilo(root,{action:'lounge',moving:false,climbing:false,time:age,leisure:'conversation',conversation:{age,weight:1,role}});
+    root.updateMatrixWorld(true);const skin=root.userData.bodySkin,{position,armRegion}=skin.geometry.attributes,points=posedPoints(skin);
+    const {trousers}=root.userData.clothes,{pattern}=trousers.geometry.attributes,mesh=solid(posedPoints(trousers),trianglesOf(trousers,i=>pattern.getY(i)>.53&&pattern.getY(i)<1.02)),ray=new Raycaster();
+    for(const {side}of root.userData.arms){
+      const thigh=root.userData.legs.find(l=>l.side===side).leg,up=new Vector3(0,0,1).transformDirection(thigh.matrixWorld),down=up.clone().negate();
+      HAND_JOINTS.fingers.forEach((line,finger)=>[0,1,2].forEach(bone=>{
+        // the underside of this bone, by where it is in the hand as it was made
+        const [a,b]=[line[bone],line[bone+1]].map(([x,y,z])=>new Vector3(side*.207-side*x,.934+y,z)),middle=a.lerp(b,.5),p=new Vector3();let least=Infinity;
+        for(let i=0;i<position.count;i++){
+          if(armRegion.getX(i)<=.95||p.fromBufferAttribute(position,i).distanceTo(middle)>.014)continue;
+          ray.set(points[i].clone().addScaledVector(up,.3),down);const hit=ray.intersectObject(mesh)[0];if(hit)least=Math.min(least,hit.distance-.3);
+        }
+        assert.ok(least<(bone===2?.005:.016),`${role}, hand ${side}, finger ${finger}, bone ${bone}: ${(least*1000).toFixed(0)} mm above the cloth`);
+        assert.ok(least>-.003,`${role}, hand ${side}, finger ${finger}, bone ${bone}: ${(-least*1000).toFixed(0)} mm inside it`);
+      }));
+    }
+    mesh.geometry.dispose();
   }
 });

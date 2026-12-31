@@ -7,6 +7,7 @@ import {useCabinPlate} from '../src/obs/cabin-plate.js';
 import {rearPiece,useRearRooms} from '../src/obs/rear-rooms-body.js';
 import {useFittings} from '../src/obs/fittings.js';
 import {FLOOR_Y,REAR_ROOM_GATES} from '../src/obs/ship.js';
+import {mashimotoSvg} from '../src/obs/mashimoto-logo.js';
 import {pullOnBoots} from './support/boots.js';
 import {buildSurfaceFixture,disposeSurfaceFixture} from './helpers/cabin-surface-fixture.js';
 import {doubledFaces} from './helpers/doubled-faces.js';
@@ -91,6 +92,29 @@ test('clothes hang free: under the rail, off the closet\'s floor, each print on 
 test('boots under the clothes are Milo\'s own, soles on the tray',()=>{
   const boots=[];ship.staticMesh.traverse(o=>{if(o.name==='Wardrobe boot')boots.push(o);});assert.equal(boots.length,2);
   for(const boot of boots){const box=new Box3().setFromObject(boot),under=cast(plates(),[(box.min.x+box.max.x)/2,box.min.y+.02,(box.min.z+box.max.z)/2],[0,-1,0],.1);assert.ok(under&&Math.abs(under.point.y-box.min.y)<.012,`sole ${(box.min.y-(under?.point.y??0)).toFixed(3)} over the tray`);}
+  // Not on its raised rim, and the tray lies beside the drain, not over it.
+  for(const boot of boots){
+    const sole=[];boot.traverse(o=>{if(!o.isMesh)return;const {position}=o.geometry.attributes;for(let i=0;i<position.count;i++)sole.push(new Vector3().fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld));});
+    const low=Math.min(...sole.map(p=>p.y)),touching=sole.filter(p=>p.y<low+.004);
+    for(const axis of ['x','z'])for(const way of [-1,1]){const p=touching.reduce((a,b)=>b[axis]*way>a[axis]*way?b:a),under=cast(plates(),[p.x,low+.02,p.z],[0,-1,0],.1);assert.ok(under&&Math.abs(under.point.y-low)<.004,`${axis} ${way}: ${(low-(under?.point.y??0)).toFixed(4)}`);}
+  }
+});
+
+test('washer and dryer carry their maker\'s plate, low on the right of the front, clear of door, frame and catches',()=>{
+  const sheets=[];ship.staticMesh.traverse(o=>{if(o.isMesh&&o.name==='Rear room lettering')sheets.push(o);});assert.equal(sheets.length,3,'one sheet of words to a room');
+  const g=REAR_ROOM_GATES[1],fixed=plates('rearRoom2Fit'),doors=plates('washerDoor');
+  for(const foot of [.14,1.08]){
+    const corners=[...function*(){for(const p of points(sheets))if(p.x>g.x-.26&&p.x<g.x-.04&&p.y>g.floor+foot+.03&&p.y<g.floor+foot+.12&&p.z>-4.34&&p.z<-4.31)yield p.clone();}()];
+    assert.equal(corners.length,4,`a plate on the machine that stands ${foot} m up`);
+    for(const p of corners){
+      const hit=cast([...fixed,...doors],[p.x,p.y,p.z+.12],[0,0,-1],.2);
+      assert.ok(hit.object.name.endsWith('rearRoom2Fit')&&p.z-hit.point.z>.001&&p.z-hit.point.z<.008,`${((p.z-hit.point.z)*1000).toFixed(1)} mm over ${hit.object.name}`);
+    }
+  }
+});
+
+test('the maker\'s name is kept as pictures too, the same as on the machines',async()=>{
+  for(const kind of ['mark','word','plate'])assert.equal((await readFile(new URL(`../studies/rear-rooms/logo/mashimoto-${kind}.svg`,import.meta.url),'utf8')).trim(),mashimotoSvg(kind),kind);
 });
 
 test('the washbasin leaves the mirror free',()=>{

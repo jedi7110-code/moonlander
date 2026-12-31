@@ -1,4 +1,4 @@
-import {Quaternion} from 'three';
+import {MathUtils,Quaternion,Vector3} from 'three';
 import {updateMiloSpine} from './milo-spine.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {headingEase} from './heading.js';
@@ -35,15 +35,22 @@ export const quickness=speed=>Math.max(1,Math.abs(speed)/MILO_POSE_BLEND.walk);
 const within=({side},elbow,hand)=>Object.values(armExcess({side,elbow:{quaternion:elbow},hand:{quaternion:hand}})).every(past=>past<1);
 
 const NONE=new Quaternion();
+// Where the ribs begin. The chest's own origin lies on the floor between his feet: as he bends over a table it swings back by a
+// metre while his waist hardly moves, and measured there alone the reach was a jump. It has jumped where both of them have.
+const WAIST=new Vector3(0,1,0);
+const put=({q,p},at)=>at.clone().applyQuaternion(q).add(p);
+// The spine is bent along its length (applyLoungeSpine) or straight, as the chest leans.
+const bend=pose=>pose.curve??{lean:2*Math.atan2(pose[1].q.x,pose[1].q.w),curl:0};
 export class MiloPoseBlend{
   constructor(root){
     const {body,chest,head,arms,legs}=root.userData,T=MILO_POSE_BLEND.turn;
     this.root=root;
-    this.joints=[[body,T.trunk],[chest,T.trunk],[head,T.trunk],...arms.flatMap(a=>[[a.arm,T.arm],[a.elbow,T.arm],[a.hand,T.arm]]),...legs.flatMap(l=>[[l.leg,T.leg],[l.knee,T.leg],[l.boot,T.leg]])];
+    this.joints=[[body,T.trunk],[chest,T.trunk,WAIST],[head,T.trunk],...arms.flatMap(a=>[[a.arm,T.arm],[a.elbow,T.arm],[a.hand,T.arm]]),...legs.flatMap(l=>[[l.leg,T.leg],[l.knee,T.leg],[l.boot,T.leg]])];
     this.hands=arms.map(a=>this.joints.findIndex(([joint])=>joint===a.hand));
     this.earlier=null;this.raw=null;this.shown=null;this.from=null;this.age=0;this.elbows=new ElbowSteady(root);
   }
-  snapshot(){return this.joints.map(([joint])=>({q:joint.quaternion.clone(),p:joint.position.clone()}));}
+  snapshot(){return Object.assign(this.joints.map(([joint])=>({q:joint.quaternion.clone(),p:joint.position.clone()})),{curve:this.root.userData.spineCurve});}
+  apartBy(i,a,b){const at=this.joints[i][2],d=a.p.distanceTo(b.p);return at?Math.min(d,put(a,at).distanceTo(put(b,at))):d;}
   reset(){this.earlier=this.raw=this.shown=this.from=this.pace=this.reach=this.place=this.before=this.facing=null;this.span=0;this.elbows.reset();}
   // Take up whatever the next frame's pose differs by from the one shown now (for a hand-over
   // known not to be exact: a short walk running on into a stair trip).
@@ -82,10 +89,10 @@ export class MiloPoseBlend{
     let started=false;
     if(this.raw){
       const jolted=Boolean(this.pace&&pace)&&pace.some((v,i)=>v.distanceTo(this.pace[i])>MILO_POSE_BLEND.jolt*quick*quick*step);
-      const jumped=this.joints.some(([,limit],i)=>raw[i].q.angleTo(this.raw[i].q)>limit*quick*step||raw[i].p.distanceTo(this.raw[i].p)>MILO_POSE_BLEND.shift*quick*step);
+      const jumped=this.joints.some(([,limit],i)=>raw[i].q.angleTo(this.raw[i].q)>limit*quick*step||this.apartBy(i,raw[i],this.raw[i])>MILO_POSE_BLEND.shift*quick*step);
       if((detect&&(jumped||jolted))||this.pending){
         this.from=this.shown;this.age=0;started=true;
-        const B=MILO_POSE_BLEND,shift=Math.max(...raw.map((joint,i)=>joint.p.distanceTo(this.shown[i].p))),turn=Math.max(...raw.map((joint,i)=>joint.q.angleTo(this.shown[i].q)));
+        const B=MILO_POSE_BLEND,shift=Math.max(...raw.map((joint,i)=>this.apartBy(i,joint,this.shown[i]))),turn=Math.max(...raw.map((joint,i)=>joint.q.angleTo(this.shown[i].q)));
         this.seconds=Math.min(B.longest,B.seconds+B.perMetre*shift+B.perRadian*turn);
         // (not the arms: they touch nothing, and keep to what an arm can do on the way)
         // (from where the joint would be by now, going on as it was: not a moment behind)
@@ -115,8 +122,16 @@ export class MiloPoseBlend{
     this.joints.forEach(([joint],i)=>{
       const apart=this.apart?.[i];
       if(apart){joint.quaternion.copy(NONE).slerp(apart.q,1-w).multiply(raw[i].q);joint.position.copy(raw[i].p).addScaledVector(apart.p,1-w);}
-      else{joint.quaternion.copy(this.from[i].q.clone().slerp(raw[i].q,w));joint.position.lerpVectors(this.from[i].p,raw[i].p,w);}
+      else{
+        const at=this.joints[i][2],from=this.from[i],to=raw[i];
+        joint.quaternion.copy(from.q.clone().slerp(to.q,w));
+        // (the ribs go from waist to waist: straight from origin to origin, turning, they would leave the pelvis on the way)
+        if(at)joint.position.copy(put(from,at).lerp(put(to,at),w)).sub(at.clone().applyQuaternion(joint.quaternion));
+        else joint.position.lerpVectors(from.p,to.p,w);
+      }
     });
+    // (the skin of his trunk goes by the bend of the spine: with the bend of the new pose under the chest of the old one it folds up)
+    if(this.from.curve||raw.curve){const a=bend(this.from),b=bend(raw);this.root.userData.spineCurve={lean:MathUtils.lerp(a.lean,b.lean,w),curl:MathUtils.lerp(a.curl,b.curl,w)};}
     // Both ends are poses an arm can hold, and so are the ones between if forearm and wrist
     // go each by its own angle; settling them would add a second movement.
     this.root.userData.arms.forEach((rig,k)=>{

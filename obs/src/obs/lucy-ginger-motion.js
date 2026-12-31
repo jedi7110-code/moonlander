@@ -8,9 +8,10 @@ import {Matrix4,Quaternion,Vector3} from 'three';
 import {smooth,breastLine,napeLine,shapeRest,shutEyes,layEars} from './lucy-ginger-shapes.js';
 import {createStairs,tipped} from './lucy-ginger-stairs.js';
 import {createSill} from './lucy-ginger-sill.js';
-import {STRIDE,swayOf,turnBy} from './lucy-ginger-stride.js';
+import {STRIDE,swayOf,turnBy,faceTo,dipOf} from './lucy-ginger-stride.js';
 import {curl} from './lucy-curl.js';
 import {descend} from './lucy-descent.js';
+import {LUCY} from './lucy.js';
 
 const V=(x,y,z)=>new Vector3(x,y,z),UP=V(0,1,0),LEFT=V(1,0,0);
 // The driver's breast and neck turn as one bone; here the breast is a bone of its own (Bone.002) and the neck another.
@@ -96,7 +97,7 @@ export function createDriver(today,{skin,shapes,worn=name=>skin.morphTargetInflu
     inverse.compose(out.at,turn.setFromAxisAngle(UP,out.yaw),one).premultiply(today.parent.matrixWorld).invert();
     for(const name in bones){const o=out[name]={p:new Vector3(),q:new Quaternion()};m.multiplyMatrices(inverse,bones[name].matrixWorld).decompose(o.p,o.q,size);}
     out.nose={p:nose(new Vector3()).applyMatrix4(inverse)};
-    return Object.assign(out,{sit:Math.min(1,(w.Sit??0)+(w.Groom??0)+(w.Play??0)),busy:(w.Groom??0)+(w.Play??0),eat:w.Eat??0,walk:today.userData.walkAmount??0,
+    return Object.assign(out,{sit:Math.min(1,(w.Sit??0)+(w.Groom??0)+(w.Play??0)),busy:(w.Groom??0)+(w.Play??0),eat:w.Eat??0,walk:today.userData.walkAmount??0,beat:(today.userData.actions?.Walk?.time??0)/LUCY.cycle,
       lie:worn('Lying'),side:worn('Sleeping'),blink:Math.min(1,worn('Blink')/.94)});
   };
 }
@@ -161,8 +162,10 @@ export function createGingerMotion(cat,driver,size){
   // left: what is left of the driver's own moves while she rests; free: how far she is back on her feet.
   // palm, elbow: which way they pointed last: at rest and on the stairs they turn no faster than a cat's do.
   // blade: how far her shoulders keep the height of the driver's, the blades sliding on the chest, whichever way that leans.
+  // aside: how far from where the leader has it each paw stands, since she walks on one line; kept in the ship's directions, so that a paw
+  // on the floor stays where it is whichever way she turns. It changes only while the paw is in the air. hollow: how far her back hangs.
   // on: how far each paw goes by the stairs' own gait. It changes hands only while it is in the air, over the first part of the step; stood: as it left the floor.
-  const fresh=()=>({low:0,rise:[0,0],afraid:0,flinch:0,recoil:0,cower:0,duck:0,scare:null,ears:0,wide:0,seat:0,lie:0,left:{},free:1,swing:[],tall:0,lean:[],led:[],on:{},stood:{},bow:0,blade:0,palm:{},elbow:{}});
+  const fresh=()=>({low:0,rise:[0,0],afraid:0,flinch:0,recoil:0,cower:0,duck:0,scare:null,ears:0,wide:0,seat:0,lie:0,left:{},free:1,swing:[],tall:0,lean:[],led:[],on:{},stood:{},aside:{},haste:0,hollow:0,bow:0,blade:0,palm:{},elbow:{}});
   const steps=createStairs(rest,size),sills=createSill();
   let stood=null,seatedDriver=null,state=fresh(),last=null,sunk=0,dipped=.06;
   const pitch=deg=>new Quaternion().setFromAxisAngle(LEFT,-deg*Math.PI/180);
@@ -185,7 +188,7 @@ export function createGingerMotion(cat,driver,size){
   // fright: how frightened she stands there; alarm: how frightened she is, whatever she is doing.
   // stride: how far she is in her own long walk (lucy-ginger-stride.js).
   // low: how low the opening before her makes her go. sill: {way,stride} while she steps over one (lucy-ginger-sill.js).
-  function update(dt=1/60,{turn:turning=null,stairs=null,fright=0,alarm=fright,low=0,sill=null,stride=0,tailUp=false,walls=null}={},sample=null){
+  function update(dt=1/60,{turn:turning=null,stairs=null,fright=0,alarm=fright,low=0,sill=null,stride=0,tailUp=false,walls=null,run=false,hop=null}={},sample=null){
     const s=sample??driver();
     if(!stood)stood=s;                                        // the first call must find her standing
     // She sits and lies down as the driver does, but never faster than a cat can.
@@ -207,6 +210,25 @@ export function createGingerMotion(cat,driver,size){
     // Her own walk: every paw goes farther than the leader's, about a middle that is moved forward.
     const longer=stride*walk*(stairs?1-stairs.plan.weight:1),reaching=(n,p)=>{if(longer)p.z+=(p.z-at(n).z)*(STRIDE.long-1)*stride+(n[0]==='p'?STRIDE.fore:STRIDE.hind)*longer;return p;};
     const pawAt=n=>reaching(n,stand(s,n,turning));
+    // On the move left and right come down almost on one line, also on the floor before the stairs and after them.
+    // lined: how far she is in this walk. Handed back: how far aside of the leader's way paw n goes, p being that; raised: how high it is besides.
+    if(!sample&&dt>0&&last){const v=last.at.distanceTo(s.at)/dt;state.haste+=((dt>1||v*dt>.25?0:smooth(...STRIDE.haste,v))-state.haste)*(1-Math.exp(-dt/.15));}
+    const striding=!turning&&!sill&&!run&&!hop,lined=sample||!striding?0:walk*(stairs?1-stairs.plan.weight:1)*(1-state.haste),lines=lined>.5&&!resting,settled=dt>1;
+    const asideOf=(n,p,raised=0)=>{
+      const own=state.aside[n]??=new Vector3(),out=n.endsWith('L')?1:-1,pair=n[0]==='p'?'fore':'hind',up=Math.max(0,Math.min(1,(p.y-at(n).y)/.022)),air=Math.max(up,raised);
+      const go=(x,k)=>own.lerp(V(x,0,0).applyAxisAngle(UP,s.yaw),k);
+      if(!sample){
+        if(down>=1)own.set(0,0,0);
+        // It lands on the line; turning, running, jumping, stretching and climbing she takes it back under her as she lifts it.
+        else if(settled||air>.06&&(lines||raised||!striding||stairs))go(lines?mid+out*STRIDE.line[pair]-p.x:0,settled?1:1-Math.exp(-dt*(air-.06)/(lines?.042:.08)));
+        // Coming to a stand her paws slip a little as the walk dies away: far enough apart by then, they stay as they are.
+        else if(striding&&!stairs&&s.walk<.5&&s.walk>.02&&own.lengthSq()>1e-8&&(at(n).x-mid)*out+own.clone().applyAxisAngle(UP,-s.yaw).x*out<STRIDE.rest)go(mid+out*STRIDE.rest-at(n).x,1-Math.exp(-dt/.08));
+      }
+      const by=own.clone().applyAxisAngle(UP,-s.yaw);
+      // Round a sharp bend it must not come to lie far before her or behind.
+      if(striding&&Math.abs(by.z)>.008){by.z=Math.sign(by.z)*.008;own.copy(by).applyAxisAngle(UP,s.yaw);}
+      by.x+=out*STRIDE.pass[pair]*smooth(0,.6,up)*lined;return by;
+    };
     // Fear: the flinch, then down. Turning away she keeps low, but her weight comes back over all four paws.
     if(!sample){
       const ease=(now,want,t)=>now+(want-now)*(1-Math.exp(-dt/t));
@@ -240,13 +262,17 @@ export function createGingerMotion(cat,driver,size){
     if(cower){for(const n of TRUNK)turn[n].slerp(pitch(FEAR.pitch[n]),cower);hip.lerp(V(hip.x,at('pelvis').y+FEAR.hip[0],at('pelvis').z+FEAR.hip[1]),cower);}
     const hid=sample?0:state.lie*state.ears;if(hid)turn.neck.slerp(pitch(FEAR.hide.neck),hid);
     const carried=(n,by)=>at(n).clone().sub(at(by)).applyQuaternion(turn[by]).add(place[by]);
+    let sway=null;
     const spine=()=>{
       // To lower or lift her head she bends the neck; the breast hardly tips with it, or it would hang out in front and hollow the belly behind.
       const back=turn['Bone.001'],over=back.clone().invert().multiply(turn.neck),nod=Math.abs(Math.asin(Math.max(-1,Math.min(1,V(0,0,1).applyQuaternion(over).y)))*180/Math.PI);
-      turn['Bone.002']=back.clone().slerp(turn.neck,1-(1-BREAST.keep)*smooth(...BREAST.from,nod)*up*(1-side)).slerp(pitch(-REACH.breast),span);
+      turn['Bone.002']=back.clone().slerp(turn.neck,1-(1-BREAST.keep)*smooth(...BREAST.from,nod)*up*(1-side)).slerp(pitch(-REACH.breast),span);if(sway)faceTo(turn['Bone.002'],sway.breast,0,longer);
       place.pelvis=hip;place['Bone.001']=carried('Bone.001','pelvis');place['Bone.002']=carried('Bone.002','Bone.001');place.neck=carried('neck','Bone.002');place['Bone.004']=carried('Bone.004','neck');
+      if(sway)for(const n of ['Bone.002','neck','Bone.004'])place[n].x+=(mid-place[n].x)*longer;
     };
-    turn['Bone.004']=turned(s,'Bone.004');if(cower)turn['Bone.004'].slerp(pitch(FEAR.skull),.7*cower);if(hid)turn['Bone.004'].slerp(pitch(FEAR.hide.skull),.7*hid);
+    // Walking she looks where she goes: neither neck nor head turns or leans with her steps.
+    turn['Bone.004']=turned(s,'Bone.004');if(walk&&!turning)for(const n of ['neck','Bone.004'])faceTo(turn[n],0,0,walk);
+    if(cower)turn['Bone.004'].slerp(pitch(FEAR.skull),.7*cower);if(hid)turn['Bone.004'].slerp(pitch(FEAR.hide.skull),.7*hid);
     if(span){for(const [i,n] of ['pelvis','Bone.001'].entries())turn[n].premultiply(pitch(-REACH.arch[i]*bows));turn['Bone.001'].premultiply(pitch(-REACH.chest*bows*(1-.75*smooth(REACH.rest[0],REACH.rest[1],lower))));hip.z+=REACH.shift*bows;turn.neck.slerp(pitch(-REACH.neck),bows);turn['Bone.004'].slerp(pitch(-REACH.skull),sinks);}
     spine();
     if(flight){                                               // hips and shoulders ride over the line of the stairs, her back between them
@@ -257,11 +283,11 @@ export function createGingerMotion(cat,driver,size){
       const to=V(0,flight.hip.y,flight.hip.z).sub(low.sub(at('pelvis')).applyQuaternion(turn.pelvis));
       hip.y=hip.y+(to.y-hip.y)*climb;hip.z=hip.z+(to.z-hip.z)*climb;spine();
     }
-    let sway=null;
-    if(longer){                                                 // hips and breast go with their paws, against each other; the head keeps to its line
+    if(longer){                                                 // hips and breast go with their paws, against each other
       const ahead={},lift={};for(const n of PAWS){const p=pawAt(n).sub(at(n));ahead[n]=p.z;lift[n]=Math.max(0,p.y);}
-      sway=swayOf({ahead,lift});hip.x+=sway.x*longer;turnBy(turn.pelvis,sway.hips*longer,sway.roll*longer);turnBy(turn['Bone.001'],(sway.hips+sway.breast)*.5*longer,sway.roll*.4*longer);spine();
-      turnBy(turn['Bone.002'],sway.breast*longer,0);place.neck=carried('neck','Bone.002');place['Bone.004']=carried('Bone.004','neck');
+      sway=swayOf({ahead,lift});hip.x+=sway.x*longer;turnBy(turn.pelvis,sway.hips*longer,sway.roll*longer);
+      // The loin bends back against the hips, so that breast, neck and head stay over the line she walks on.
+      const loin=hip.x-mid+Math.sin(sway.hips*longer)*long('pelvis','Bone.001');faceTo(turn['Bone.001'],-Math.asin(loin/long('Bone.001','Bone.002')),sway.roll*.4*longer,longer);spine();
     }
     const [front,rear]=state.rise;
     if(front||rear){const lean=pitch(Math.asin((front-rear)/.17)*180/Math.PI);for(const n of TRUNK)turn[n].premultiply(lean);hip.y+=rear;spine();}
@@ -300,7 +326,15 @@ export function createGingerMotion(cat,driver,size){
     }
     // Her head is shorter than the driver's: she stretches her neck as far as the food.
     if(s.eat)place['Bone.004'].z+=Math.max(0,s.nose.p.z/size-mouth().z)*s.eat;
+    // With every step of a fore paw her neck gives and her head dips; to the side it does not go, and she keeps looking ahead.
+    if(lined){const up=dipOf(s.beat)*lined;turn.neck.premultiply(pitch(Math.asin(.65*up/long('neck','Bone.004'))*180/Math.PI));place.neck.y+=.35*up;place['Bone.004'].y+=up;}
     for(const n of [...TRUNK,'Bone.002','Bone.004'])put(n,place[n],turn[n]);
+    // Her back hangs between the hips and the blades: the hips tip into it, the loin sinks and leads up again to the breast, which stays.
+    if(!sample)state.hollow+=(lined-state.hollow)*(1-Math.exp(-dt/STRIDE.hollow.seconds));
+    if(state.hollow>.001){
+      const {deep,tip}=STRIDE.hollow,k=state.hollow,rise=Math.asin(deep*k/long('Bone.001','Bone.002'))*180/Math.PI;
+      put('pelvis',place.pelvis,pitch(-tip*k).multiply(turn.pelvis));put('Bone.001',place['Bone.001'].clone().add(V(0,-deep*k,0)),pitch(rise).multiply(turn['Bone.001']));
+    }
     const chest=s.eat?turn['Bone.002']:breast.q,loin=turn.pelvis,nose=mouth();
 
     let over=0;const folded=smooth(0,.3,side),rolled=smooth(0,.35,side);
@@ -314,6 +348,8 @@ export function createGingerMotion(cat,driver,size){
         slide.y+=FEAR.blade*cower-REACH.blade*bows;
         if(flight)slide.lerp(V(at(a).x,flight.shoulder.y,flight.shoulder.z).sub(from),climb);      // on the stairs they ride where the gait has them
         const shoulder=from.clone().add(own(a,slide,still)),paw=at(c).clone().add(own(c,pawAt(c).sub(at(c)),still));paw.z+=WALK.forward*walk;
+        const all=paces?Math.max(0,Math.min(1,moved(s,c).z/REACH.far)):0,gone=smooth(...REACH.step[name],all);      // stretching: how far both have gone out, and this one
+        paw.add(asideOf(c,paw,REACH.lift/.022*Math.sin(Math.PI*gone)*paces));
         if(longer){const out=paw.z-shoulder.z,up=Math.min(1,Math.max(0,paw.y-at(c).y)/.022);shoulder.z+=STRIDE.glide*out*longer;shoulder.y-=(STRIDE.vault*Math.min(1,(out/.078)**2)*(1-up)+STRIDE.bob*up)*longer;}
         let hop=0,pole=null,tuck=0;
         for(const [r,w] of rests){
@@ -322,8 +358,7 @@ export function createGingerMotion(cat,driver,size){
         }
         paw.y+=.6*hop;
         if(paces){                                          // stretching, one paw goes out after the other, and comes back the other way about
-          const all=Math.max(0,Math.min(1,moved(s,c).z/REACH.far)),own=smooth(...REACH.step[name],all);
-          paw.z+=((own-all)*REACH.far+own*REACH.out)*paces;paw.y+=REACH.lift*Math.sin(Math.PI*own)*paces;
+          paw.z+=((gone-all)*REACH.far+gone*REACH.out)*paces;paw.y+=REACH.lift*Math.sin(Math.PI*gone)*paces;
         }
         const tip=own('q'+c,turned(s,c),none),rung=stepped(c,paw);
         // Seated, a paw may come up: to play, or to be licked. Then it goes where the driver's is from the driver's mouth.
@@ -368,10 +403,11 @@ export function createGingerMotion(cat,driver,size){
       // Hind leg: the cannon turns as the driver's does, the rest follows.
       {
         const [a,b,c,d]=['leg1_','leg2_','leg3_','feet_'].map(n=>n+name),out=LEFT.clone().applyQuaternion(loin),l=long(c,d),reach=(long(a,b)+long(b,c))*.985;
-        const hipJoint=carried(a,'pelvis').add(own(a,slid(s,a,'pelvis'),still).multiplyScalar(up)),foot=at(d).clone().add(own(d,pawAt(d).sub(at(d)),still)),tip=own('q'+d,turned(s,d),none),rung=stepped(d,foot);
+        const hipJoint=carried(a,'pelvis').add(own(a,slid(s,a,'pelvis'),still).multiplyScalar(up)),foot=at(d).clone().add(own(d,pawAt(d).sub(at(d)),still)),aside=asideOf(d,foot),tip=own('q'+d,turned(s,d),none),rung=stepped(d,foot);
         const was=stood[d].p.clone().sub(stood[c].p).normalize(),is=s[d].p.clone().sub(s[c].p).normalize();
         const shin=way(c,d).applyQuaternion(own('t'+c,lay(was,is,out),none));
         if(longer){const c=STRIDE.cannon,a=Math.max(c.most[0],Math.min(c.most[1],c.under+c.ahead*(foot.z-hipJoint.z)))*Math.PI/180;shin.lerp(V(0,-Math.cos(a),Math.sin(a)),longer).normalize();}
+        foot.add(aside);if(aside.x)shin.x-=aside.x/Math.max(.06,hipJoint.y-foot.y)*shin.y;shin.normalize();      // the whole leg leans in to the line, not only its thigh
         for(const [r,w] of rests){
           const u=smooth(...r.steps[name],w);foot.lerp(beside(r.foot),u);foot.y+=r.lift*Math.sin(Math.PI*u);
           tip.slerp(new Quaternion().setFromAxisAngle(UP,x*.14),u);shin.lerp(beside(r.foot).sub(beside(r.hock)).normalize(),u).normalize();

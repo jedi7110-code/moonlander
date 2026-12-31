@@ -1,7 +1,7 @@
-import {Bone,BufferAttribute,Group,Matrix4,Quaternion,Vector3,MathUtils} from 'three';
+import {Bone,BufferAttribute,Group,Matrix4,Quaternion,Vector3,Vector4,MathUtils} from 'three';
 import {digitLabels} from './repair-hand-fit.js';
 import {cloneMiloSkinGeometry} from './milo-elbow.js';
-import {relaxMiloHand} from './milo-hands.js';
+import {relaxMiloHand,layMiloHand} from './milo-hands.js';
 
 // The joints of the hand one sees, where its knuckles really are. The finger controllers (characters.js) were made
 // for an older, shorter hand: bent about those, the new fingers fold in the middle of a bone, and the hand had to be
@@ -50,6 +50,20 @@ export function mixHand(a,b,t){
 // The hand of a man standing about: nothing in it is straight. The index finger is bent least and each one after it
 // more, the little finger most; the thumb hangs before the palm. (After a sample the user chose, 2026-12-27.)
 export const RESTING_HAND=Object.freeze({fingers:[[.56,-.04,.80,.38],[.46,-.02,.70,.32],[.36,0,.56,.25],[.24,.02,.42,.18]],thumb:[[.10,.10,.10],[.16],[.24]]});
+// The hand of a man who sits with it on his thigh: laid along the cloth, a little open, every finger's end resting on it.
+// Worked out against the trousers by studies/lap-hands-fit.mjs, with the lie of the palm that goes with it (THIGH_HAND, seated-pose.js).
+export const LAP_HAND=Object.freeze({fingers:[[-.04,-.05,.08,.08],[-.10,-.02,.08,.06],[-.08,0,.08,.10],[.10,.01,.08,.10]],thumb:[[.08,0,0],[.04],[.08]]});
+// The same hand as eight thick lines (from, to; the thickness in the fourth number), right hand, in its own frame: what shades the
+// cloth under it (hand-shade.js). Filled in once the hand has been laid.
+export const LAP_LINES=Array.from({length:16},()=>new Vector4(0,9,0,.01));
+// (to the pad of the finger, not to the end of its nail: the line is as thick as the finger there too)
+const padOf=k=>chainOf(k,-1)[3].sub(chainOf(k,-1)[2]).multiplyScalar(k===4?.85:.55);
+function drawLapLines({hand,held}){
+  const at=joint=>hand.worldToLocal(joint.getWorldPosition(new Vector3())),lines=held.fingers.flatMap((joints,k)=>{const tip=padOf(k);return[[at(joints[0]),hand.worldToLocal(joints[2].localToWorld(tip)),.0085]];});
+  const end=padOf(4),[root,knuckle,last]=held.thumb;
+  lines.push([at(root),at(knuckle),.014],[at(knuckle),hand.worldToLocal(last.localToWorld(end)),.010],[new Vector3(-.022,-.030,-.006),at(held.fingers[0][0]),.017],[new Vector3(.010,-.030,-.008),at(held.fingers[2][0]),.018]);
+  lines.forEach(([a,b,r],i)=>{LAP_LINES[i*2].set(a.x,a.y,a.z,r);LAP_LINES[i*2+1].set(b.x,b.y,b.z,r);});
+}
 const turn=new Quaternion();
 function setJoint(joint,bend,spread=0,roll=0){
   const {bend:X,spread:Z,along:Y}=joint.userData;
@@ -120,26 +134,28 @@ export function createHeldHandGeometry(skin,side=0){
 
 // The resting hand for the skin on its usual joints (milo-hands.js): what is missing from it when those hang relaxed is
 // kept as a shape for each hand and added while they do. As soon as an action bends the old joints its own way the
-// shape goes, within the first few degrees.
+// shape goes, within the first few degrees. The hand on the thigh is kept the same way, for when they lie as layMiloHand has them.
 const STILL=.02,GONE=.13,shapes=new Map(); // (one set for each body: Milo's and Curtis')
 const oldJoints=({fingers,thumb})=>[...fingers.flatMap(finger=>[finger,...finger.userData.links]),thumb,thumb.userData.ip];
 function restingShapes(root){
   const skin=root.userData.bodySkin,{arms}=root.userData,held=createHeldHandGeometry(skin),was=skin.geometry,now=held.attributes,old=was.attributes,count=old.position.count;
   const place=new Vector3(),normal=new Vector3(),out=[],kept=arms.map(rig=>oldJoints(rig).map(j=>j.quaternion.clone()));
-  for(const rig of arms){relaxMiloHand(rig);poseHeldHand(rig,RESTING_HAND);}
-  root.updateMatrixWorld(true);skin.skeleton.update();
-  const bones=skin.skeleton.bones.map((bone,i)=>new Matrix4().multiplyMatrices(bone.matrixWorld,skin.skeleton.boneInverses[i]).elements),blend=(index,weight,i,m)=>{
-    const e=m.elements.fill(0);for(let k=0;k<4;k++){const w=weight.array[i*4+k],b=bones[index.array[i*4+k]];if(w)for(let n=0;n<16;n++)e[n]+=w*b[n];}return m;};
-  const from=new Matrix4(),to=new Matrix4();
-  for(const {side}of arms){
-    const position=new Float32Array(count*3),normals=new Float32Array(count*3);
-    for(let i=0;i<count;i++){
-      if(old.armRegion.getX(i)<.95||old.position.getX(i)*side<0||old.position.getY(i)>WRIST.y-.008)continue;
-      blend(old.skinIndex,old.skinWeight,i,from).invert();from.multiply(blend(now.skinIndex,now.skinWeight,i,to));
-      place.fromBufferAttribute(old.position,i).applyMatrix4(from);normal.fromBufferAttribute(old.normal,i).transformDirection(from);
-      for(let k=0;k<3;k++){position[i*3+k]=place.getComponent(k)-old.position.array[i*3+k];normals[i*3+k]=normal.getComponent(k)-old.normal.array[i*3+k];}
+  for(const [lay,hand]of [[relaxMiloHand,RESTING_HAND],[layMiloHand,LAP_HAND]]){
+    for(const rig of arms){lay(rig);poseHeldHand(rig,hand);}
+    root.updateMatrixWorld(true);skin.skeleton.update();if(hand===LAP_HAND)drawLapLines(arms.find(rig=>rig.side<0));
+    const bones=skin.skeleton.bones.map((bone,i)=>new Matrix4().multiplyMatrices(bone.matrixWorld,skin.skeleton.boneInverses[i]).elements),blend=(index,weight,i,m)=>{
+      const e=m.elements.fill(0);for(let k=0;k<4;k++){const w=weight.array[i*4+k],b=bones[index.array[i*4+k]];if(w)for(let n=0;n<16;n++)e[n]+=w*b[n];}return m;};
+    const from=new Matrix4(),to=new Matrix4();
+    for(const {side}of arms){
+      const position=new Float32Array(count*3),normals=new Float32Array(count*3);
+      for(let i=0;i<count;i++){
+        if(old.armRegion.getX(i)<.95||old.position.getX(i)*side<0||old.position.getY(i)>WRIST.y-.008)continue;
+        blend(old.skinIndex,old.skinWeight,i,from).invert();from.multiply(blend(now.skinIndex,now.skinWeight,i,to));
+        place.fromBufferAttribute(old.position,i).applyMatrix4(from);normal.fromBufferAttribute(old.normal,i).transformDirection(from);
+        for(let k=0;k<3;k++){position[i*3+k]=place.getComponent(k)-old.position.array[i*3+k];normals[i*3+k]=normal.getComponent(k)-old.normal.array[i*3+k];}
+      }
+      out.push({position:new BufferAttribute(position,3),normal:new BufferAttribute(normals,3)});
     }
-    out.push({position:new BufferAttribute(position,3),normal:new BufferAttribute(normals,3)});
   }
   arms.forEach((rig,i)=>{oldJoints(rig).forEach((j,k)=>j.quaternion.copy(kept[i][k]));poseHeldHand(rig,RESTING_HAND);});held.dispose();
   return out;
@@ -148,14 +164,17 @@ export function attachRestingHands(root){
   const skin=root.userData.bodySkin;if(!skin)return;
   const {arms}=root.userData,key=skin.geometry.attributes.position.array.reduce((sum,n)=>sum+n,0);let made=shapes.get(key);if(!made)shapes.set(key,made=restingShapes(root));
   skin.geometry.morphAttributes={position:made.map(s=>s.position),normal:made.map(s=>s.normal)};skin.geometry.morphTargetsRelative=true;skin.updateMorphTargets();
-  const relaxed=arms.map(rig=>{const kept=oldJoints(rig).map(j=>j.quaternion.clone());relaxMiloHand(rig);const all=oldJoints(rig).map((j,k)=>{const q=j.quaternion.clone();j.quaternion.copy(kept[k]);return q;});return all;});
+  const laid=lay=>arms.map(rig=>{const kept=oldJoints(rig).map(j=>j.quaternion.clone());lay(rig);const all=oldJoints(rig).map((j,k)=>{const q=j.quaternion.clone();j.quaternion.copy(kept[k]);return q;});return all;});
+  const ways=[laid(relaxMiloHand),laid(layMiloHand)]; // (the shapes: at rest, right and left; on the thighs, right and left)
   const before=root.userData.updateWristTwists;
   root.userData.updateWristTwists=()=>{
     before?.();
     arms.forEach((rig,i)=>{
-      let off=0;oldJoints(rig).forEach((j,k)=>off=Math.max(off,j.quaternion.angleTo(relaxed[i][k])));
       const held=root.userData.heldHands;                      // (a hand already hung on the joints above has the bend in them)
-      skin.morphTargetInfluences[i]=held!==undefined&&(held===0||held===rig.side)?0:1-MathUtils.smoothstep(off,STILL,GONE);
+      ways.forEach((way,n)=>{
+        let off=0;oldJoints(rig).forEach((j,k)=>off=Math.max(off,j.quaternion.angleTo(way[i][k])));
+        skin.morphTargetInfluences[n*arms.length+i]=held!==undefined&&(held===0||held===rig.side)?0:1-MathUtils.smoothstep(off,STILL,GONE);
+      });
     });
   };
 }

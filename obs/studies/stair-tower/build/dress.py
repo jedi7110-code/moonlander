@@ -9,6 +9,7 @@ from kit import A, along, box, circle, drum, frame, inset, lathe, move, nut, pla
 from shop import FINE, UP, Body, cloth, ellipse, gauge, loft, panel, strip
 
 HUNG = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'towels.npz'))
+WOOL = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blanket.npz'))['blanket']
 
 HOOK = turn('z', 90)                                    # carries the lathe's +x axis onto +y
 at = lambda x, y, z, yaw=0: move(x, y, z) @ turn('y', yaw)
@@ -57,7 +58,7 @@ def barrel(b, m, r=.20, h=.58, finish='teal', band='paint'):
 
 
 def carton(b, m, w=.50, h=.36, d=.42):
-    """Lucy's: a supply carton with a door cut in it and a blanket inside."""
+    """Lucy's: a supply carton with a door cut in it, and the blanket of blanket.py pushed in, one corner out of the door."""
     t = .006
     arch = [(-.12, .001), (.12, .001), (.12, .15)] + [(.12 * math.cos(a), .15 + .11 * math.sin(a)) for a in np.linspace(.25, math.pi - .25, 7)] + [(-.12, .15)]
     front = [(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)]
@@ -67,12 +68,13 @@ def carton(b, m, w=.50, h=.36, d=.42):
     side = [(-d / 2, 0), (d / 2, 0), (d / 2, h), (-d / 2, h)]
     for s in (-1, 1):
         b.add(plate(side, t, .001, closed=True), 'card', m @ move(s * (w / 2 - t / 2) - t / 2, 0, 0) @ turn('y', 90), tint=.92)
-    b.add(box(w, t, d, .001), 'card', m @ turn('x', -90), tint=.7)
+    b.add(box(w - .002, t, d - .002, .001, base=True), 'card', m @ move(0, t / 2, 0), tint=.7)
     for s, a in ((-1, 24), (1, 38)):                    # two flaps left standing, two folded shut
         b.add(plate([(0, 0), (d, 0), (d - .01, w * .42), (.01, w * .42)], t, .001, closed=True), 'card', m @ move(s * w / 2, h, d / 2) @ turn('y', 90) @ turn('x', -s * a - 0), tint=1.04)
     b.add(box(w - .01, t, d * .50, .001, base=True), 'card', m @ move(0, h - .004, -d * .23) @ turn('x', 3))
-    fold = lambda u, v: ((u - .5) * (w - .05), .045 + .035 * math.sin(u * 7 + v * 3) * math.sin(v * 5 + 1) + .05 * (abs(u - .5) * 2) ** 3 + .04 * max(0, .25 - v), (v - .5) * (d - .04) + .05 * (v > .9))
-    cloth(b, lambda u, v: (m @ np.r_[fold(u, v), 1])[:3], 10, 8, 'wool', .012)
+    g = WOOL[::-1].astype(float)                        # (this way round its squares are cut along the folds)
+    nu, nv = g.shape[0] - 1, g.shape[1] - 1
+    cloth(b, lambda u, v: (m @ np.r_[g[round(u * nu), round(v * nv)], 1])[:3], nu, nv, 'wool', .008)
     b.add(lathe([(-.032, 0), (-.022, .023), (0, .032), (.022, .023), (.032, 0)], 12, 'paint'), 'rail', m @ move(.17, .034, d / 2 + .10))
 
 

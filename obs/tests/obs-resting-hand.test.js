@@ -41,8 +41,8 @@ test('hanging, every finger is bent, each more than the one before it and the li
 });
 
 test('an action that bends the fingers its own way gets the hand it was made for',()=>{
-  const root=model(),{bodySkin:skin,arms}=root.userData;stand(root);assert.deepEqual([...skin.morphTargetInfluences],[1,1]);
-  arms[0].fingers[0].rotation.x+=.3;root.userData.updateWristTwists();assert.deepEqual([...skin.morphTargetInfluences],[0,1]);
+  const root=model(),{bodySkin:skin,arms}=root.userData;stand(root);assert.deepEqual(skin.morphTargetInfluences.slice(0,2),[1,1]);
+  arms[0].fingers[0].rotation.x+=.3;root.userData.updateWristTwists();assert.deepEqual(skin.morphTargetInfluences.slice(0,2),[0,1]);
 });
 
 test('the fingers do not jump where a hand changes over to what it holds',()=>{

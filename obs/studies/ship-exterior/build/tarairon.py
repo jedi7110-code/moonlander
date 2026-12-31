@@ -5,7 +5,7 @@ import os
 import numpy as np
 from atlas import BANDS
 from fittings import UP, around, bolts, dish, lamp, strut, wheel
-from kit import A, Body, PX, along, bend, box, circle, drum, frame, inset, lathe, move, nut, plate, rect, torus, tube, turn, unit
+from kit import A, Body, PX, along, bend, box, circle, drum, frame, inset, lathe, lit_pane, move, nut, plate, rect, torus, tube, turn, unit
 from armour import Shell, mirror, plate as armour, sheet
 from skin import hoop, ring_offset, tile
 
@@ -276,8 +276,11 @@ def _ccw(p):
     return (p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]).sum() > 0
 
 
-def pane(b, m, opening, rim=.13, deep=.11, proud=.06, step=.42):
-    """Pressure window: bolted rim, sloped reveal, dark seal, glass set back from the light."""
+BRIDGE_LIGHT = -.5                                      # the browser takes -.7 and below for the cabin, the rest for the bridge
+
+
+def pane(b, m, opening, rim=.13, deep=.11, proud=.06, step=.42, light=0.):
+    """Pressure window: bolted rim, sloped reveal, dark seal, glass set back from the light. `light`: the room behind it."""
     o = np.asarray(opening, float)
     o = o if _ccw(o) else o[::-1]
     outer = inset(o, -rim)
@@ -285,8 +288,8 @@ def pane(b, m, opening, rim=.13, deep=.11, proud=.06, step=.42):
     seal = inset(o, .035)
     b.add(plate(inset(o, -.01), .035, .012, holes=[seal]), 'rubber', m @ move(0, 0, -deep))
     P = np.column_stack([seal, np.full(len(seal), -deep + .012)])
-    spot = np.full((len(seal), 2), [100., 380.])
-    b.add((P, [tuple(range(len(seal)))], [spot]), 'glass', m)
+    spot = lit_pane(P, m, (0, 1, 0))[0] if light else np.full((len(seal), 2), [100., 380.])
+    b.add((P, [tuple(range(len(seal)))], [spot]), 'glass', m, glow=light)
     mid = inset(o, -rim * .52)
     for a, c in zip(mid, np.roll(mid, -1, 0)):
         n = max(1, round(np.linalg.norm(c - a) / step))
@@ -336,7 +339,7 @@ def windows(b):
         b.add(plate(inset(line, .0), .195, .02, holes=grown), 'hull', m @ move(0, 0, -.14), wear=.12)
         b.add((np.column_stack([line, np.full(len(line), -.13)]), [tuple(range(len(line)))], None), 'black', m)
         for h in holes:
-            pane(b, m, h, rim=.12)
+            pane(b, m, h, rim=.12, light=BRIDGE_LIGHT)
     for w in L['commandWindows']:
         m = np.eye(4)
         m[:3] = np.array(w['matrix']).reshape(3, 4)
@@ -345,12 +348,16 @@ def windows(b):
         side = w['side']
         j = {('side', -1): 5, ('chamfer', -1): 6, ('chamfer', 1): 0, ('side', 1): 1}[w['face'], side]
         ring = [(x0, *command(x0)[j]), (x1, *command(x1)[j]), (x1, *command(x1)[(j + 1) % 8]), (x0, *command(x0)[(j + 1) % 8])]
+        if w['face'] == 'side':
+            # The plate ends inside the thickness of the bow's armour: any lower and it hangs into the pocket below the window.
+            sill = {x0: 4.33, x1: 3.50}
+            ring = [(x, max(y, sill[x]), z) for x, y, z in ring]
         q = (np.array(ring) - m[:3, 3]) @ m[:3, :3]
         line = q[:, :2] if _ccw(q[:, :2]) else q[::-1, :2]
         o = opening if _ccw(opening) else opening[::-1]
         b.add(plate(inset(line, .0), .195, .02, holes=[inset(o, -.09)]), 'hull', m @ move(0, 0, -.14), wear=.12)
         b.add((np.column_stack([line, np.full(len(line), -.13)]), [tuple(range(len(line)))], None), 'black', m)
-        pane(b, m, o, rim=.12)
+        pane(b, m, o, rim=.12, light=BRIDGE_LIGHT)
 
 
 
@@ -360,12 +367,70 @@ def panel(b, m, outline, top, base, finish, holes=(), cell=.7, edge=.03, corner=
     sheet(b, lambda p, q, h: m[:3, 3] + m[:3, :3] @ A(p, q, h), outline, top, base, finish, holes, corner=corner, edge=edge, cell=cell, **more)
 
 
-def quad(b, m, blast=True):
+def casing(b, m, wide=1.25, cut=.30, lid=.50):
+    """The white box: a cast housing with one lid."""
+    b.add(plate(rect(1.45, wide, cut), .50, .14 if wide > 1 else .10), 'patch', m @ move(0, 0, .03), dirt=.12)
+    b.add(plate(rect(.62, lid, .1), .04, .012), 'patch', m @ move(0, 0, .52))
+
+
+def fitting(b, at, r):
+    """A flange with its union nut."""
+    b.add(drum(.06, r * 1.55, .012, 16), 'iron', at)
+    b.add(drum(.05, r * 1.28, .010, 6, start=.055), 'steel', at)
+
+
+def junction(b, m, side):
+    """Where the bow's lines meet, in its pocket beside the bridge: the white box with a white main and an ochre return.
+    Aft they come along the plate on two clips, from the frame in the open joint where the hull's service lines run;
+    forward they go in through the armour. A thin feed dives to the hull at either end. Turned parts and pipe only: they
+    take no turn at the dice, so every other plate keeps its own scratches."""
+    # The pocket is 1.08 m wide and follows the taper of the bow: turned with it, the box stands clear by 12 cm on both sides.
+    casing(b, m @ turn('z', side * 1.9), .86, .14, .38)
+    plate_, frame_ = SKIN + .30, .165                   # the faces of the armour and of the frame, seen from this seat
+    for aft in (False, True):
+        q = m @ turn('z', 180 if aft else 0)
+        for y, z, r, far, finish in ((.125, .25, .09, 1.80, 'patch'), (-.085, .21, .05, 1.55, 'ochre')):
+            y *= side
+            over, end, face = plate_ + r + .06, 3.10 if aft else far, frame_ if aft else plate_
+            b.add(tube([(.60, y, z), (.88, y, z), (1.20, y, over), (end, y, over), (end, y, face - .08)], r, 14 if r > .07 else 10, 'paint', r * 1.9, 4, False),
+                  finish, q, dirt=.16, wear=.12, tint=.86 if finish == 'patch' else .92)
+            for at in (q @ move(.715, y, z), q @ move(end, y, face - .03) @ UP):
+                fitting(b, at, r)
+            for x in (1.62, 2.42) if aft else ():
+                b.add(drum(.08, r + .022, .008, 14, start=x), 'iron', q @ move(0, y, over))
+                b.add(drum(.10, .045, .008, 10, start=-.03), 'iron', q @ move(x + .04, y, plate_) @ UP)
+        b.add(tube([(.60, -.225 * side, .27), (.93, -.225 * side, .27), (.93, -.225 * side, -.40)], .036, 8, 'metal', .08, 4, False), 'copper', q)
+        b.add(drum(.05, .054, .010, 12, start=.715), 'iron', q @ move(0, -.225 * side, .27))
+
+
+def low_junction(b, m, side, line):
+    """The second box, under the bow in the open groove between the plates: at either end a steel elbow and a copper feed
+    dive to the hull, and an ochre return runs on along the groove, forward to `line` (the end of the groove's own ochre
+    pipe), aft into the frame. Turned parts and pipe only, for the same reason as above."""
+    # The groove runs 2.8 degrees off the box's seat: turned with it, the box stands clear by 13 cm on both sides.
+    casing(b, m @ move(0, side * .035, 0) @ turn('z', side * -2.8))
+    floor = -.25                                        # the bare hull, seen from this seat
+    for aft in (False, True):
+        q = m @ turn('z', 180 if aft else 0)
+        for y, z, r, x, finish in ((.15, .30, .105, 1.0, 'steel'), (-.265, .29, .045, .93, 'copper')):
+            b.add(tube([(.60, y * side, z), (x, y * side, z), (x, y * side, floor - .12)], r, 12 if r > .1 else 8, 'metal', r * 1.9, 5, False), finish, q, dirt=.05)
+            fitting(b, q @ move(.715, y * side, z), r)
+            b.add(drum(.06, r * 1.5, .010, 14, start=-.03), 'iron', q @ move(x, y * side, floor) @ UP)
+        y, r = -.10 * side, .065
+        x1, y1, z1 = (2.98, y, .02) if aft else line
+        b.add(tube([(.60, y, .22), (1.05, y, .22), (1.42, y1, z1), (x1, y1, z1)], r, 10, 'paint', .16, 4, False), 'ochre', q, dirt=.05, wear=.1)
+        fitting(b, q @ move(.715, y, .22), r)
+        # The collar on the first straight, the clip on the long one, and the bush where the pipe leaves the groove.
+        b.add(drum(.09, r * 1.45, .012, 14, start=.90), 'rubber', q @ move(0, y, .22))
+        b.add(drum(.08, r + .022, .008, 14, start=1.96), 'iron', q @ move(0, y1, z1))
+        b.add(drum(z1 - floor, .04, .008, 10, start=-.02), 'iron', q @ move(2.0, y1, floor) @ UP)
+        b.add(drum(.12, r * 1.6, .012, 14, start=2.78 if aft else x1 - .10), 'rubber' if aft else 'iron', q @ move(0, y1, z1))
+
+
+def quad(b, m):
     """Attitude thrusters: four bells on one pod, each pointing clear of the hull."""
-    if blast:
-        b.add(plate(rect(2.5, 2.1, .5), .05, .02), 'iron', m, dirt=.35)
-    b.add(plate(rect(1.45, 1.25, .30), .50, .14), 'patch', m @ move(0, 0, .03), dirt=.12)
-    b.add(plate(rect(.62, .50, .1), .04, .012), 'patch', m @ move(0, 0, .52))
+    b.add(plate(rect(2.5, 2.1, .5), .05, .02), 'iron', m, dirt=.35)
+    casing(b, m)
     bell = [(0, .08), (.08, .08), (.13, .10), (.24, .165), (.36, .20), (.36, .175), (.24, .14), (.14, .08), (.10, .05), (.10, 0)]
     for a, tip in ((0, 0), (180, 0), (90, 18), (-90, 18)):
         q = m @ move(0, 0, .32) @ turn('z', a) @ move(.66 if a % 180 == 0 else .56, 0, 0) @ turn('y', -tip)
@@ -498,8 +563,10 @@ def machinery():
             for e in (-.17, .17):
                 b.add(lathe([(h * e - .05, .43), (h * e - .05, .465), (h * e + .05, .465), (h * e + .05, .43)], 16), 'iron', c)
             b.add(tube([(h * .38, 0, 0), (h * .47, 0, 0), (h * .47, 0, -.3)], .05, 6, caps=False), 'steel', c)
-        for x, u in ((14.52, .51), (14.52, 2.5)):
-            quad(b, BOW.seat(x * s, k(u), -.30 if u < 1 else -.34), False)
+        junction(b, BOW.seat(14.52 * s, k(.51), -.30), side)
+        low, end = BOW.seat(14.52 * s, k(2.5), -.34), 15.4 * s
+        line = np.linalg.inv(low) @ np.append(BOW.point(end, k(2.5) - side * .05 / float(BOW.widths(end)[2]), -.34), 1)
+        low_junction(b, low, side, tuple(line[:3]))
         for u in (.80, 2.20):
             quad(b, PRESS.seat(-13.9 * s, k(u), SKIN))
     tanks(b)
@@ -878,7 +945,10 @@ def pod():
         o = rect(q['width'], q['height'], q['cut'])
         depth = abs(skin - q['z'])
         b.add(plate(rect(q['width'] + .40, q['height'] + .40, .20), depth + .06, .03, holes=[o]), 'iron', m @ move(0, 0, -depth), dirt=.05)
-        b.add((np.column_stack([np.array(o), np.full(8, -depth + .02)]), [tuple(range(8))], [np.full((8, 2), [100., 380.])]), 'glass', m)
+        glass = np.column_stack([np.array(o), np.full(8, -depth + .02)])
+        # Every deck is lit, no two rooms quite alike. Heads point at the hub: the spin is their gravity.
+        light = -1 + (q['x'] * 7.3 + q['level'] * 3.1) % 1 * .236
+        b.add((glass, [tuple(range(8))], lit_pane(glass, m, (0, -1, 0))), 'glass', m, glow=light)
         for p in around(q['width'] + .40, q['height'] + .40, .45, .10, .20):
             b.add(lug(.028, 6), 'steel', m @ move(*p, .058) @ UP)
     P = np.concatenate(c.points) + [0, 0, MID_Z]
