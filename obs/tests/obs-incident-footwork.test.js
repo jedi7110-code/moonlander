@@ -5,15 +5,16 @@ import {character} from './support/arm-motions.js';
 import {animateMilo} from '../src/obs/characters.js';
 import {updateMiloSpine} from '../src/obs/milo-spine.js';
 import {Footwork,Heading} from '../src/obs/incident-footwork.js';
-import {incidentFrame,FETCH_AT,CONTROL_AT} from '../src/obs/curtis-incident.js';
+import {incidentFrame,ease,filmTime,screenTime,CONTROL_AT} from '../src/obs/curtis-incident.js';
+import {CONCERN,concernAt} from '../src/obs/incident-concern.js';
 
 const at=o=>o.getWorldPosition(new Vector3()),UP=new Vector3(0,1,0),degrees=180/Math.PI,dt=1/60;
 // Milo on his own feet, put somewhere, facing some way; what his legs do there.
 const milo=character(),{legs}=milo.userData;
 function figure(ready){
   const feet=new Footwork(milo);
-  return (x,z,yaw)=>{
-    milo.position.set(x,0,z);milo.rotation.set(0,yaw,0);animateMilo(milo,{time:18,dt:0});feet.body(dt,{ready});updateMiloSpine(milo);feet.legs();milo.updateMatrixWorld(true);
+  return (x,z,yaw,wary=0)=>{
+    milo.position.set(x,0,z);milo.rotation.set(0,yaw,0);animateMilo(milo,{time:18,dt:0});feet.body(dt,{ready,wary});updateMiloSpine(milo);feet.legs();milo.updateMatrixWorld(true);
     const hips=at(legs[0].leg).add(at(legs[1].leg)).multiplyScalar(.5),own=p=>p.clone().sub(milo.position).setY(0).applyAxisAngle(UP,-yaw);
     return {hips:hips.y,legs:feet.feet.map(foot=>{
       const {leg,knee,boot}=legs.find(l=>l.side===foot.home.side),h=at(leg),k=at(knee),a=at(boot);
@@ -52,18 +53,21 @@ test('turned about at any moment he neither hangs in the air nor sinks down, nor
   }
 });
 
-test('to the wall for the extinguisher and back he steps the way he goes: a foot that stands stays, one that is lifted goes there, and they never cross',()=>{
-  const pose=figure(0);let last=null,before=null,backward=0;const lifted=[null,null];
-  for(let t=FETCH_AT;t<=CONTROL_AT+.3;t+=dt){
-    const f=incidentFrame(t),now=pose(f.miloX,f.miloZ,f.yaw),way=before?new Vector3(f.miloX-before.miloX,0,f.miloZ-before.miloZ).divideScalar(dt):new Vector3();
+test('away from Curtis, to the wall for the extinguisher and back he steps the way he goes: a foot that stands stays, one that is lifted goes there, and they never cross',()=>{
+  const pose=figure(0);let last=null,before=null,backward=0,steps=0,away=0;const lifted=[null,null];
+  // (by the clock of the screen: the film all but stands still while he speaks)
+  for(let clock=CONCERN.back;clock<=screenTime(CONTROL_AT)+.3;clock+=dt){
+    const t=filmTime(clock),act=concernAt(clock),f=incidentFrame(t);f.miloX+=act?.x??0;f.miloZ+=act?.z??0;f.yaw+=act?.turn??0;const now=pose(f.miloX,f.miloZ,f.yaw,1-ease(12.7,13,t)),way=before?new Vector3(f.miloX-before.miloX,0,f.miloZ-before.miloZ).divideScalar(dt):new Vector3();
     if(way.length()>.4&&way.dot(new Vector3(Math.sin(f.yaw),0,Math.cos(f.yaw)))<-.3)backward++;
     now.legs.forEach((leg,k)=>{
       if(last&&!leg.up&&!last.legs[k].up)assert(leg.at.distanceTo(last.legs[k].at)<.012,`a foot he stands on slides ${(1000*leg.at.distanceTo(last.legs[k].at)).toFixed(0)} mm at ${t.toFixed(2)} s`);
-      if(last&&leg.up&&!last.legs[k].up)lifted[k]=last.legs[k].at.clone();
+      if(last&&leg.up&&!last.legs[k].up){lifted[k]=last.legs[k].at.clone();if(t<12.8)steps++;}
       if(last&&!leg.up&&last.legs[k].up&&lifted[k]&&way.length()>.8)assert(leg.at.clone().sub(lifted[k]).dot(way)>0,`he steps against the way he goes at ${t.toFixed(2)} s`);
     });
     const [left,right]=now.legs;if(!left.up&&!right.up)assert(left.own.x-right.own.x>.05,`he stands with his legs crossed at ${t.toFixed(2)} s`);
-    last=now;before=f;
+    if(before&&t<12.8)away+=Math.hypot(f.miloX-before.miloX,f.miloZ-before.miloZ);last=now;before=f;
   }
+  // (he used to stand on both feet and glide)
+  assert(away>1.9&&steps>=8&&steps<=16,`${away.toFixed(2)} m away from him in ${steps} steps`);
   assert(backward>45,'he backs away from the wall, his face to it and then to the creature');
 });

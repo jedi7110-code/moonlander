@@ -12,7 +12,7 @@ import {createSpray} from './incident-spray.js';
 import {holdExtinguisher,blowAt} from './incident-extinguisher.js';
 import {Footwork,Heading,twistChest,bendOver,CARRYING} from './incident-footwork.js';
 import {updateMiloBandage} from './milo-bandage.js';
-import {CONTROL_AT,FETCH_AT,DECK_Y,ease,CREATURE,GUARD,WAKING} from './curtis-incident.js';
+import {CONTROL_AT,DECK_Y,ease,CREATURE,GUARD,WAKING} from './curtis-incident.js';
 import {hope} from './incident-waking.js';
 import {loadCreature} from './creature-model.js';
 import {CreatureActor} from './creature-motion.js';
@@ -192,26 +192,25 @@ export async function createIncidentCast(view){
     const clock=frame.clock+(fight?t-CONTROL_AT:0),act=fight?null:concernAt(clock),panic=fight?null:panicAt(clock),mourn=frame.mourn??null;
     const stairs=fight?.stairs,level=fight?.y??DECK_Y;
     const speed=fight?.velocity??0;
-    const stepping=fight?Math.abs(speed)>.01:t>9.5&&t<12.7;
     const distance=frame.walk+(fight?.travel??0);
     const fallen=fight?.life===0;
     const dodge=fight?.dodge??0;
     const since=clock-(shownAt??clock),film=fight?.waking!=null,cut=since<0||since>.25||film!==filmed;shownAt=clock;filmed=film; // (he stands elsewhere in the film)
     if(cut)blend.reset();
-    // On his own feet from the moment he makes for the extinguisher: he turns about, steps, backs off and stops as a man
-    // does (incident-footwork.js).
-    const afoot=fight?!stairs&&!fallen:t>=FETCH_AT&&t<=CONTROL_AT;if(!afoot||cut){footwork.reset();heading.reset();}if(!afoot&&!stairs||cut)footwork.hug=stairs?1:0;
+    // On his own feet from the moment he backs away from him, to the extinguisher and into the fight: he turns about, steps,
+    // backs off and stops as a man does (incident-footwork.js).
+    const afoot=fight?!stairs&&!fallen:clock>=CONCERN.back&&t<=CONTROL_AT;if(!afoot||cut){footwork.reset();heading.reset();}if(!afoot&&!stairs||cut)footwork.hug=stairs?1:0;
     const yaw=fight?(afoot?heading.step(fight.facing*Math.PI/2,since):fight.facing*Math.PI/2)+fight.dodgeYaw*(1-fight.aim):frame.yaw+(act?.turn??0);
     milo.rotation.set(0,fallen?THREE.MathUtils.lerp(yaw,fight.side*Math.PI/2,ease(0,.34,fight.fall)):yaw,0);
     milo.position.set(fight?.miloX??frame.miloX+(act?.x??0),level,fight?.miloZ??frame.miloZ+(act?.z??0));
     if(stairs){
-      posePursuitStairs(milo,stairs,t,stepping,view.incident.brain.health);
+      posePursuitStairs(milo,stairs,t,Math.abs(speed)>.01,view.incident.brain.health);
       const lane=stairs.trip.frame(stairs.at);
       const distance=(fight.guard.x-lane.x)*lane.dz-(fight.guard.z-lane.z)*lane.dx;
       const avoid=(distance>0?-1:1)*Math.min(.30,Math.max(0,.88-Math.abs(distance)))*dodge;
       milo.position.x+=lane.dz*avoid;milo.position.z-=lane.dx*avoid;
     }
-    else animateMilo(milo,{moving:!afoot&&stepping||Boolean(act?.gait),gait:fight?undefined:act?.gait,climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
+    else animateMilo(milo,{moving:Boolean(act?.gait),gait:fight?undefined:act?.gait,climbing:false,walkYaw:milo.rotation.y,walkDistance:distance,
       facing:fight?.facing??1,time:clock,dt:0,health:view.incident.brain.health});
     // Setting off, stopping and turning about are taken up over a moment, as in the cabin (the film may be cut, or
     // shown again from an earlier moment). What his arms do besides comes on top of that.
@@ -226,7 +225,7 @@ export async function createIncidentCast(view){
     const hurt=ease(.16,.52,fight?.hurt??0)*(1-ease(.54,.61,fight?.hurt??0));
     const blow=afoot&&fight?blowAt(fight.swing):null,calm=ease(.2,2.2,mourn?.since??0);
     const heard=fight?.waking!=null?hope(fight.waking):0;
-    const steps=afoot?footwork.body(cut?0:since,{ready:fight?ease(0,.5,fight.time)*(1-calm)*(1-.5*fight.aim)*(1-.7*heard):0,step:blow?.step??0,lunge:blow?.lunge??0,bend:mourn?.bend??0}):null;
+    const steps=afoot?footwork.body(cut?0:since,{ready:fight?ease(0,.5,fight.time)*(1-calm)*(1-.5*fight.aim)*(1-.7*heard):0,step:blow?.step??0,lunge:blow?.lunge??0,bend:mourn?.bend??0,wary:fight?0:1-ease(12.7,13,t)}):null;
     const brace=ease(15.2,16.54,t)*(1-(mourn?.low??0));
     if(!stairs)applyLoungeSpine(milo,.10*alarm+(blow?.lean??0)+CARRYING.lean*brace+(steps?steps.lean-CARRYING.lean:0)-.20*hurt+(act?.17*act.lean-.10*act.start:0)+(panic?.lean??0)+(mourn?.lean??0),CARRYING.curl*brace+(act?.10*act.lean:0),.16*alarm+.13*dodge+(act?.06*act.lean:0));
     else if(frame.held&&!fallen)bendOver(milo);

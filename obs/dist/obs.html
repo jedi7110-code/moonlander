@@ -14,83 +14,84 @@
   <title>TARAIRON</title>
   <style>#space-boot{position:fixed;inset:0;z-index:1100;background:#030609;pointer-events:none}#space-boot-sky{display:block;width:100%;height:100%}#space-boot[hidden]{display:none}</style>
   <meta name="description" content="母艦タライロンの遠心重力生活区画。マイロと船内猫ルーシーの暮らしを、三層の局所断面から見守る。バラマンディは母艦に所属する着陸船。">
-  <link rel="icon" href="/obs/assets/favi.ico">
+  <link rel="icon" href="/obs/assets/favi.ico?v=117893a6">
   <!-- Activated only once the opening has presented its first moving frames. -->
   <template id="cabin-preloads">
   <link rel="preload" href="/obs/assets/obs/lucy/lucy-cabin.glb?v=20260915-approved-2" as="fetch" crossorigin>
   <link rel="preload" href="/obs/assets/obs/lucy/lucy-approved.json?v=20260915-approved-2" as="fetch" crossorigin>
   <link rel="preload" href="/obs/assets/obs/lucy/lucy-body.bin?v=20261227-25" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/crew/milo.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/milo/body.json" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/milo/clothes.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/eva/gear-light.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/eva/gear-light-colour.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/eva/gear-light-red.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/eva/gear-light-normal.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/eva/gear-light-orm.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/droid/droid.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/droid/droid-light-colour.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/droid/droid-light-normal.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/droid/droid-light-orm.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/stairs/tower.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/deck/frame.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/rooms/rooms.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/shell/shell.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/ready/ready.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/fittings/fittings.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/rear/rear.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/fixtures/fixtures.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/fixtures/leaf.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/fixtures/leaf-relief.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/exterior/craft-detail.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/exterior/craft-normal.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/crew/boots-light.bin" as="fetch" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/crew/boots-light-brown.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/crew/boots-light-black.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/crew/boots-light-normal.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/crew/boots-light-orm.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/crew/milo-light-colour.webp" as="image" crossorigin fetchpriority="high">
-  <link rel="preload" href="/obs/assets/obs/crew/milo-light-normal.webp" as="image" crossorigin fetchpriority="high">
-  <link rel="preload" href="/obs/assets/obs/crew/milo-light-orm.webp" as="image" crossorigin fetchpriority="high">
-  <link rel="preload" href="/obs/assets/obs/milo/tattoo-cat-red.webp" as="image" crossorigin fetchpriority="high">
-  <link rel="preload" href="/obs/assets/obs/head/tattoo-naval-barcode.webp" as="image" crossorigin fetchpriority="high">
-  <link rel="preload" href="/obs/assets/obs/milo/tshirt-back-print.webp" as="image" crossorigin fetchpriority="high">
-  <link rel="preload" href="/obs/assets/obs/industrial-paint.webp" as="image" crossorigin fetchpriority="high">
-  <link rel="preload" href="/obs/assets/obs/crew/hair-straight.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/milo/tattoo-cosmo-atomic-bold.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/milo/tattoo-right-upper.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/milo/trouser-creases.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/hoist-safety-paint.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/workshirt-patch-right.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/workshirt-patch-left.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/ai-rack-wiring.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/twill.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/fur.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/cat-food-luna.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/paxcreation-sports-print.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/steel.webp" as="image" crossorigin>
-  <link rel="preload" href="/obs/assets/obs/enamel.webp" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/crew/milo.bin?v=dcda1202" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/milo/body.json?v=ad5ed436" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/milo/clothes.bin?v=5925f82c" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/eva/gear-light.bin?v=49adab2e" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/eva/gear-light-colour.webp?v=75ad6ae2" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/eva/gear-light-red.webp?v=49ec643a" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/eva/gear-light-normal.webp?v=f35d2a92" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/eva/gear-light-orm.webp?v=7e8f2ce3" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/droid/droid.bin?v=c06da0af" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/droid/droid-light-colour.webp?v=ac6d2948" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/droid/droid-light-normal.webp?v=fd210631" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/droid/droid-light-orm.webp?v=fad378f4" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/stairs/tower.bin?v=cb2f0734" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/deck/frame.bin?v=9bc11e53" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/rooms/rooms.bin?v=b0a0352a" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/shell/shell.bin?v=e9eba3c3" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/ready/ready.bin?v=a3945749" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/fittings/fittings.bin?v=bf92a7cf" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/rear/rear.bin?v=aed437e4" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/fixtures/fixtures.bin?v=a93952e7" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/fixtures/leaf.webp?v=1f6f7ce6" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/fixtures/leaf-relief.webp?v=15070812" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/exterior/craft-detail.webp?v=ed28ec12" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/exterior/craft-normal.webp?v=7fbafa1d" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/crew/boots-light.bin?v=4ec94e17" as="fetch" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/crew/boots-light-brown.webp?v=a30af601" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/crew/boots-light-black.webp?v=600d993c" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/crew/boots-light-normal.webp?v=2c729198" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/crew/boots-light-orm.webp?v=64cd9c34" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/crew/milo-light-colour.webp?v=f52d7841" as="image" crossorigin fetchpriority="high">
+  <link rel="preload" href="/obs/assets/obs/crew/milo-light-normal.webp?v=f897e70c" as="image" crossorigin fetchpriority="high">
+  <link rel="preload" href="/obs/assets/obs/crew/milo-light-orm.webp?v=2fcc4b6a" as="image" crossorigin fetchpriority="high">
+  <link rel="preload" href="/obs/assets/obs/milo/tattoo-cat-red.webp?v=b82a50c4" as="image" crossorigin fetchpriority="high">
+  <link rel="preload" href="/obs/assets/obs/head/tattoo-naval-barcode.webp?v=c4f5375b" as="image" crossorigin fetchpriority="high">
+  <link rel="preload" href="/obs/assets/obs/milo/tshirt-back-print.webp?v=5de90d84" as="image" crossorigin fetchpriority="high">
+  <link rel="preload" href="/obs/assets/obs/industrial-paint.webp?v=927aab0b" as="image" crossorigin fetchpriority="high">
+  <link rel="preload" href="/obs/assets/obs/crew/hair-straight.webp?v=58280f74" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/milo/tattoo-cosmo-atomic-bold.webp?v=1d412453" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/milo/tattoo-right-upper.webp?v=866ebe2e" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/milo/trouser-creases.webp?v=1d02f44c" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/hoist-safety-paint.webp?v=61f21354" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/workshirt-patch-right.webp?v=c0c303ba" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/workshirt-patch-left.webp?v=9973421a" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/ai-rack-wiring.webp?v=a71a895b" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/twill.webp?v=9d0b68d3" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/fur.webp?v=90ec6ef9" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/cat-food-luna.webp?v=5ddbb23c" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/paxcreation-sports-print.webp?v=2b6edb67" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/steel.webp?v=db86beb6" as="image" crossorigin>
+  <link rel="preload" href="/obs/assets/obs/enamel.webp?v=1d1f2ca0" as="image" crossorigin>
   </template>
   <!-- Read only by the opening-film prefetch worker after the list above; never appended to the document. -->
   <template id="cabin-prefetch">
-  <link rel="prefetch" href="/obs/assets/obs/bunk-calendar-1987.webp">
-  <link rel="prefetch" href="/obs/assets/obs/bunk-beach-poster.webp">
-  <link rel="prefetch" href="/obs/assets/obs/lounge-paradise-poster.jpg">
-  <link rel="prefetch" href="/obs/assets/obs/time-mag.jpg">
-  <link rel="prefetch" href="/obs/assets/obs/time2.jpg">
-  <link rel="prefetch" href="/obs/assets/obs/newsweek.jpg">
-  <link rel="prefetch" href="/obs/assets/obs/newyorker.jpg">
-  <link rel="prefetch" href="/obs/assets/obs/milo-family-01.webp">
-  <link rel="prefetch" href="/obs/assets/obs/milo-family-02.webp">
-  <link rel="prefetch" href="/obs/assets/obs/milo-family-03.webp">
+  <link rel="prefetch" href="/obs/assets/obs/bunk-calendar-1987.webp?v=819a8419">
+  <link rel="prefetch" href="/obs/assets/obs/bunk-beach-poster.webp?v=08c26234">
+  <link rel="prefetch" href="/obs/assets/obs/lounge-paradise-poster.jpg?v=558abf89">
+  <link rel="prefetch" href="/obs/assets/obs/time-mag.jpg?v=dafbdd2d">
+  <link rel="prefetch" href="/obs/assets/obs/time2.jpg?v=c503ee6d">
+  <link rel="prefetch" href="/obs/assets/obs/newsweek.jpg?v=9b9a72fb">
+  <link rel="prefetch" href="/obs/assets/obs/newyorker.jpg?v=d4141cc5">
+  <link rel="prefetch" href="/obs/assets/obs/milo-family-01.webp?v=f98db133">
+  <link rel="prefetch" href="/obs/assets/obs/milo-family-02.webp?v=11d769d1">
+  <link rel="prefetch" href="/obs/assets/obs/milo-family-03.webp?v=0bb8ac47">
   </template>
-  <script type="module" crossorigin src="/obs/assets/obs-HRSu70NG.js"></script>
+  <script type="module" crossorigin src="/obs/assets/obs-DA4QUHSF.js"></script>
   <link rel="modulepreload" crossorigin href="/obs/assets/modulepreload-polyfill-B5Qt9EMX.js">
   <link rel="modulepreload" crossorigin href="/obs/assets/preload-helper-QFMnwACP.js">
+  <link rel="modulepreload" crossorigin href="/obs/assets/fresh-assets-Cas-f2BC.js">
   <link rel="modulepreload" crossorigin href="/obs/assets/exterior-cinema-ui-DzmO1no1.js">
   <link rel="modulepreload" crossorigin href="/obs/assets/sound-library-CYZMEM97.js">
   <link rel="stylesheet" crossorigin href="/obs/assets/exterior-cinema-ui-BSHmC-4d.css">
-  <link rel="stylesheet" crossorigin href="/obs/assets/obs-Cawj_NKx.css">
+  <link rel="stylesheet" crossorigin href="/obs/assets/obs-DiQIIP8B.css">
 </head>
 <body data-space-scene="cabin">
   <!-- Google Tag Manager (noscript) -->
@@ -98,7 +99,7 @@
   height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
   <div id="space-boot" aria-hidden="true"><canvas id="space-boot-sky"></canvas></div>
-  <script type="module" src="/obs/assets/obs/exterior-loading.js"></script>
+  <script type="module" src="/obs/assets/obs/exterior-loading.js?v=1cb5a244"></script>
   <main id="observation">
     <h1 class="unseen">TARAIRON</h1>
     <section id="viewport" aria-label="母艦タライロンの遠心重力生活区画の断面">

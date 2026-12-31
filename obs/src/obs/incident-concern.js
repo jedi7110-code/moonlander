@@ -15,12 +15,11 @@ export function concernAt(clock){
   const coming=clock<CONCERN.arrives,leaving=clock>=CONCERN.back;
   const walked=coming?(clock-CONCERN.sets)*HURRY:leaving?plan.duration-(clock-CONCERN.back)*HURRY:plan.duration;
   const state=miloWalkState(plan,Math.max(0,Math.min(plan.duration,walked))),share=Math.max(0,Math.min(1,state.x/WAY));
-  const under=(coming&&clock>CONCERN.sets)||(leaving&&clock<CONCERN.gone);
   const start=ease(CONCERN.flinch,CONCERN.flinch+.75,clock),again=ease(7.4,10.2,clock),off=ease(13.85,14.30,clock);
   // How near the hand has come: slowly out, a little back as he hesitates, slowly out again. 1 is as near as it gets.
   const close=ease(4.9,6.9,clock)*(1-.26*start*(1-again))*(1-.35*ease(11.4,12.4,clock)); // (Curtis straightens up at the end)
   return {
-    x:FROM.x+(SIDE.x-FROM.x)*share-FROM.x,z:(SIDE.z-FROM.z)*share,gait:under?state:null,
+    x:FROM.x+(SIDE.x-FROM.x)*share-FROM.x,z:(SIDE.z-FROM.z)*share,gait:coming&&clock>CONCERN.sets?state:null, // (away from him he goes on his own feet: incident-cast.js)
     turn:.16*ease(4.3,4.8,clock)*(1-ease(5.2,6.1,clock))-.17*ease(5.2,6.1,clock)*(1-ease(14.25,15.35,clock)),
     reach:ease(4.7,6.2,clock)*(1-off),close,
     // his wrist, from the place where Curtis stands (m): a place in the air, clear of his back even as he rears up

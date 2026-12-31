@@ -1,3 +1,4 @@
+import './fresh-loaders.js';
 import {createIcons,X,Pause,RotateCw,Undo2,ArrowDownUp,Flag,RotateCcw,ArrowLeft,Rotate3d,Radio,ArrowUpRight,Swords} from 'lucide';
 import {CabinBrain,isChessRequest,isGameAcceptance} from './brain.js';
 import {CabinLoungeGames} from './lounge-games.js';

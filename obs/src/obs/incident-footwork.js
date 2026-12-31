@@ -50,11 +50,12 @@ export class Footwork{
   // Running, he hugs what he carries: nobody runs with eleven kilos held out before him. By a point of his arms' own.
   hugging(dt,to){this.hug+=(to-this.hug)*(1-Math.exp(-9*Math.max(0,dt)));return vec(0,0,-.10*this.hug);}
   // ready: how far he is on his guard; step: his left foot belongs a step further on, for a blow; lunge: his weight on it; bend: how far he is down on bent knees, the
-  // hips back over the feet, as deep as the deck is for a hand with something in it. The body first: spine and arms go on it.
-  body(dt,{ready=1,step=0,lunge=0,bend=0}={}){
+  // hips back over the feet, as deep as the deck is for a hand with something in it; wary: he feels his way back, in fewer
+  // and longer steps. The body first: spine and arms go on it.
+  body(dt,{ready=1,step=0,lunge=0,bend=0,wary=0}={}){
     const {milo}=this,yaw=milo.rotation.y,ahead=vec(Math.sin(yaw),0,Math.cos(yaw));
     this.root=vec(milo.position.x,0,milo.position.z);this.floor=milo.position.y;this.lunge=lunge;
-    const pose={ready,step};
+    const pose={ready,step,wary};
     if(!this.feet||this.last.distanceTo(this.root)>.5){
       this.feet=HOME.map(home=>{const {at,yaw:turn}=this.home(home,{ready:0,step:0},yaw);return {home,at,yaw:turn,pitch:0,lift:0,swing:null,stood:9};});
       this.last=this.root.clone();this.vel=vec();this.speed=this.push=0;this.going=false;this.height=null;
@@ -91,7 +92,7 @@ export class Footwork{
     this.facing=yaw;const level=1-ease(3.5,6,spin),aside=pace>.05?level*Math.abs(this.vel.dot(left))/pace:0;
     const v=Math.abs(this.speed),back=this.speed<0||aside>.75,{stride:full,share}=(back?GAIT.back:GAIT.run)(back?pace:v);
     // Setting off, his first steps are short and quick; he never dawdles.
-    const cycle=mix(mix(clamp(full/Math.max(pace,.1),.56,.92),.54,ease(1.5,6,Math.abs(this.push))),.48,ease(.45,.85,aside)),stride=Math.min(full,pace*cycle);
+    const cycle=mix(mix(clamp(full/Math.max(pace,.1),.56,mix(.92,1.45,pose.wary)),.54,ease(1.5,6,Math.abs(this.push))),.48,ease(.45,.85,aside)),stride=Math.min(full,pace*cycle);
     const going=pace>(this.going?GAIT.slowest*.7:GAIT.slowest)&&!pose.step,way=this.vel.clone().normalize();
     if(going&&!this.going){
       // The foot that is behind goes first, or to the side the one on that side, unless one is under way already.

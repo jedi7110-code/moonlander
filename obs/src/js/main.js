@@ -1,3 +1,4 @@
+import '../obs/fresh-loaders.js';
 import {MoonScene,terrainHeight} from './scene.js';
 import {MoonGame} from './game.js';
 import {HUD} from './hud.js';

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
-import { renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {storyPreview} from './story-preview.js';
@@ -31,8 +32,31 @@ const paxAssets={
   },
 };
 
+// What is in each public file, in eight letters, by its path: src/obs/fresh-assets.js asks for it by both.
+const publicDir=fileURLToPath(new URL('./public/',import.meta.url));
+const versions=()=>Object.fromEntries(readdirSync(join(publicDir,'assets'),{recursive:true,withFileTypes:true})
+  .filter(entry=>entry.isFile()&&!/^\.|\.(md|txt)$/.test(entry.name)).map(entry=>join(entry.parentPath,entry.name)).sort()
+  .map(file=>[file.slice(publicDir.length),createHash('sha256').update(readFileSync(file)).digest('hex').slice(0,8)]));
+const freshAssets={
+  name:'cabin-fresh-assets',
+  apply:'build',
+  config:()=>({
+    define:{__ASSET_VERSIONS__:JSON.stringify(freshAssets.versions=versions())},
+    // In the stylesheets before they get their names from what is in them: a browser keeps those for a week.
+    css:{postcss:{plugins:[{postcssPlugin:'cabin-fresh-assets',Once:root=>root.walkDecls(line=>{
+      line.value=line.value.replace(/(url\(["']?\/)(assets\/[^"')?]+)(?=["']?\))/g,(all,before,path)=>freshAssets.versions[path]?`${before}${path}?v=${freshAssets.versions[path]}`:all);
+    })}]}},
+  }),
+  configResolved(config){freshAssets.base=config.base;},
+  // The same names in the pages themselves, or a file fetched ahead would be fetched twice.
+  transformIndexHtml:{order:'post',handler:html=>html.replace(/((?:href|src)=")([^"?]+)(?=")/g,(all,before,url)=>{
+    const path=url.startsWith(freshAssets.base)?url.slice(freshAssets.base.length):'',version=freshAssets.versions[path]??(paxData.some(file=>paxName(file)===path)?freshAssets.versions[path.replace(/\.bin$/,'.json')]:null); // (renamed already: paxAssets)
+    return version?`${before}${url}?v=${version}`:all;
+  })},
+};
+
 export default defineConfig({
-  plugins:[storyPreview(),paxAssets],
+  plugins:[storyPreview(),freshAssets,paxAssets],
   root: 'src',
   // The shared Curtis rig lives beside the study, outside this package.
   resolve: {dedupe:['three']},

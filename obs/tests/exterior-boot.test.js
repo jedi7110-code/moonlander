@@ -19,6 +19,7 @@ async function bootFixture(t,{search='',historyState=null}={}){
   t.after(()=>{for(const [key,value]of Object.entries(previous)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}});
   const source=bootSource
     .replace("import {exteriorCinema} from './exterior-session.js';",'const {exteriorCinema,loadCabin}=globalThis.testOpeningBoot;')
+    .replace("'./fresh-assets.js'",JSON.stringify(new URL('../src/obs/fresh-assets.js',import.meta.url).href))
     .replace("'./exterior-cinema-policy.js'",JSON.stringify(policy.href))
     .replace("import {CABIN_SOUNDS,CABIN_AUDIO_BASE} from './sound-library.js';",'const CABIN_SOUNDS={},CABIN_AUDIO_BASE="/obs/assets/obs/audio/";')
     .replace("await import('./main.js');",'await loadCabin();');

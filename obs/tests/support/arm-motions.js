@@ -19,7 +19,7 @@ import {createDiningStudy,applyDiningStudy,diningStudyDuration} from '../../stud
 import {createHarvestDelivery} from '../../src/obs/harvest-delivery.js';
 import {applyCabinLadder} from '../../src/obs/cabin-ladder.js';
 import {LADDER_ENTRY,LADDER_LANDING,LADDER_PACE} from '../../src/obs/pace.js';
-import {incidentFrame,ease,DECK_Y,FETCH_AT} from '../../src/obs/curtis-incident.js';
+import {incidentFrame,ease,DECK_Y} from '../../src/obs/curtis-incident.js';
 import {holdExtinguisher,blowAt} from '../../src/obs/incident-extinguisher.js';
 import {applyLoungeSpine,updateMiloSpine} from '../../src/obs/milo-spine.js';
 import {CurtisView} from '../../src/obs/curtis-view.js';
@@ -125,7 +125,7 @@ function extinguisher(mode){
     const bottle=new THREE.Object3D(),home=new THREE.Vector3(.99,DECK_Y+1.02,-1.405),{arms}=root.userData,feet=new Footwork(root);bottle.position.copy(home);
     const [from,to]=mode==='pickup'?[11,18]:[18,21];
     for(let t=from;t<=to;t+=dt){
-      const age=t-from,frame=mode==='pickup'?incidentFrame(t):{yaw:Math.PI/2,miloX:0,miloZ:1.52,walk:age,grab:1,held:true},afoot=mode==='swing'||mode==='pickup'&&t>=FETCH_AT;
+      const age=t-from,frame=mode==='pickup'?incidentFrame(t):{yaw:Math.PI/2,miloX:0,miloZ:1.52,walk:age,grab:1,held:true},afoot=mode==='swing'||mode==='pickup';
       root.rotation.set(0,frame.yaw,0);root.position.set(frame.miloX,DECK_Y,frame.miloZ);
       animateMilo(root,{moving:mode==='carry',climbing:false,walkDistance:frame.walk,walkYaw:frame.yaw,time:t,dt:0,facing:1});
       const alarm=1-ease(12.5,14.6,t),brace=ease(15.2,16.54,t),swing=mode==='swing'?age%1.2:Infinity,blow=blowAt(swing);

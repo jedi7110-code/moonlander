@@ -1,3 +1,4 @@
+import {fresh} from './fresh-assets.js';
 import {exteriorCinema} from './exterior-session.js';
 import {shouldPlayExteriorOpening} from './exterior-cinema-policy.js';
 import {CABIN_SOUNDS,CABIN_AUDIO_BASE} from './sound-library.js';
@@ -16,7 +17,7 @@ function prefetchDuringOpening(){
   // (wall prints, sound clips) and finally the deferred grooming cache, which
   // #cabin-prefetch keeps as its last entry.
   const urls=[...hrefs('cabin-preloads'),...hrefs('cabin-prefetch').slice(0,-1),
-    ...Object.values(CABIN_SOUNDS).map(sound=>new URL(CABIN_AUDIO_BASE+sound.file,location.href).href),...hrefs('cabin-prefetch').slice(-1)];
+    ...Object.values(CABIN_SOUNDS).map(sound=>fresh(new URL(CABIN_AUDIO_BASE+sound.file,location.href).href)),...hrefs('cabin-prefetch').slice(-1)];
   let worker=null,stopped=false;
   const start=()=>{
     if(stopped||!urls.length)return;

@@ -8,8 +8,7 @@ import {STAIRS} from './stair-route.js';
 import {CABIN_FLOOR_Y,LOUNGE_TABLE,DECK} from './layout.js';
 
 export const DECK_Y=CABIN_FLOOR_Y[CURTIS_CAT.floor];
-// FETCH_AT: from here he is on his own feet (incident-footwork.js), to the wall for the extinguisher and back from it.
-export const MEET_X=2.83, FETCH_AT=12.78, CONTROL_AT=17.8;
+export const MEET_X=2.83, CONTROL_AT=17.8;
 // When nothing of Curtis is left (creature-change.js).
 export const CHANGED_AT=12.9;
 export const WATCH_X=MEET_X+.70;

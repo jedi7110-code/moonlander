@@ -196,8 +196,8 @@
       "_lucy-run-motion-CrIXn2vk.js"
     ]
   },
-  "_curtis-incident-CvsYxiQP.js": {
-    "file": "assets/curtis-incident-CvsYxiQP.js",
+  "_curtis-incident-Dph81UR_.js": {
+    "file": "assets/curtis-incident-Dph81UR_.js",
     "name": "curtis-incident",
     "imports": [
       "_station-step-BC7CtdyI.js",
@@ -424,6 +424,18 @@
       "_rear-rooms-body-DRPiLyl3.js",
       "_bathroom-window-layout-5n_Ve5mS.js",
       "_BufferGeometryUtils-CMC2IW-g.js"
+    ]
+  },
+  "_fresh-assets-Cas-f2BC.js": {
+    "file": "assets/fresh-assets-Cas-f2BC.js",
+    "name": "fresh-assets"
+  },
+  "_fresh-loaders-aLgOPSVK.js": {
+    "file": "assets/fresh-loaders-aLgOPSVK.js",
+    "name": "fresh-loaders",
+    "imports": [
+      "_three-CXbxQraB.js",
+      "_fresh-assets-Cas-f2BC.js"
     ]
   },
   "_furniture-CAwLPcuC.js": {
@@ -655,20 +667,20 @@
     "file": "assets/modulepreload-polyfill-B5Qt9EMX.js",
     "name": "modulepreload-polyfill"
   },
-  "_obs-Cawj_NKx.css": {
-    "file": "assets/obs-Cawj_NKx.css",
-    "src": "_obs-Cawj_NKx.css"
+  "_obs-DiQIIP8B.css": {
+    "file": "assets/obs-DiQIIP8B.css",
+    "src": "_obs-DiQIIP8B.css"
   },
-  "_observation-nav-BdSxJxV9.js": {
-    "file": "assets/observation-nav-BdSxJxV9.js",
+  "_observation-nav-Bhv6F2m9.js": {
+    "file": "assets/observation-nav-Bhv6F2m9.js",
     "name": "observation-nav",
     "css": [
-      "assets/observation-nav-CSXG8BJu.css"
+      "assets/observation-nav-duxPswsG.css"
     ]
   },
-  "_observation-nav-CSXG8BJu.css": {
-    "file": "assets/observation-nav-CSXG8BJu.css",
-    "src": "_observation-nav-CSXG8BJu.css"
+  "_observation-nav-duxPswsG.css": {
+    "file": "assets/observation-nav-duxPswsG.css",
+    "src": "_observation-nav-duxPswsG.css"
   },
   "_pace-sRO-oZg6.js": {
     "file": "assets/pace-sRO-oZg6.js",
@@ -917,13 +929,14 @@
     ]
   },
   "character-viewer.html": {
-    "file": "assets/characterViewer--qIxvXLb.js",
+    "file": "assets/characterViewer-CPIgOjqv.js",
     "name": "characterViewer",
     "src": "character-viewer.html",
     "isEntry": true,
     "imports": [
       "_modulepreload-polyfill-B5Qt9EMX.js",
-      "_observation-nav-BdSxJxV9.js",
+      "_observation-nav-Bhv6F2m9.js",
+      "_fresh-loaders-aLgOPSVK.js",
       "_three-CXbxQraB.js",
       "_OrbitControls-BemKeRJ6.js",
       "_RoomEnvironment-D5L78cA9.js",
@@ -932,6 +945,7 @@
       "_change-seen-veLmT9Xd.js",
       "_habitat-rotation-BWj_zoZO.js",
       "_layout-BOjrNWx3.js",
+      "_fresh-assets-Cas-f2BC.js",
       "_exterior-craft-body-c6i3ZYCs.js",
       "_tarairon-wordmark-fGGbG5WB.js",
       "_BufferGeometryUtils-CMC2IW-g.js"
@@ -1445,14 +1459,16 @@
     ]
   },
   "index.html": {
-    "file": "assets/main-DCBzdlUM.js",
+    "file": "assets/main-Cw9scadU.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
     "imports": [
       "_modulepreload-polyfill-B5Qt9EMX.js",
+      "_fresh-loaders-aLgOPSVK.js",
       "_three-CXbxQraB.js",
       "_models-gmtXpVwI.js",
+      "_fresh-assets-Cas-f2BC.js",
       "_BufferGeometryUtils-CMC2IW-g.js"
     ],
     "css": [
@@ -1510,7 +1526,7 @@
     ]
   },
   "lounge-games-study.html": {
-    "file": "assets/loungeGamesStudy-DBUgE7jk.js",
+    "file": "assets/loungeGamesStudy-BwwMcnWk.js",
     "name": "loungeGamesStudy",
     "src": "lounge-games-study.html",
     "isEntry": true,
@@ -1526,7 +1542,7 @@
       "_three-CXbxQraB.js"
     ],
     "css": [
-      "assets/obs-Cawj_NKx.css"
+      "assets/obs-DiQIIP8B.css"
     ]
   },
   "lounge-smoking-study.html": {
@@ -1582,13 +1598,14 @@
     ]
   },
   "obs.html": {
-    "file": "assets/obs-HRSu70NG.js",
+    "file": "assets/obs-DA4QUHSF.js",
     "name": "obs",
     "src": "obs.html",
     "isEntry": true,
     "imports": [
       "_modulepreload-polyfill-B5Qt9EMX.js",
       "_preload-helper-QFMnwACP.js",
+      "_fresh-assets-Cas-f2BC.js",
       "_exterior-cinema-ui-DzmO1no1.js",
       "_sound-library-CYZMEM97.js"
     ],
@@ -1596,7 +1613,7 @@
       "obs/main.js"
     ],
     "css": [
-      "assets/obs-Cawj_NKx.css"
+      "assets/obs-DiQIIP8B.css"
     ]
   },
   "obs/chess-3d.js": {
@@ -1615,14 +1632,14 @@
     ]
   },
   "obs/creature-change.js": {
-    "file": "assets/creature-change-XvH7jizv.js",
+    "file": "assets/creature-change-BMGzJKnQ.js",
     "name": "creature-change",
     "src": "obs/creature-change.js",
     "isDynamicEntry": true,
     "imports": [
       "obs/figure-size.js",
       "_three-CXbxQraB.js",
-      "_curtis-incident-CvsYxiQP.js",
+      "_curtis-incident-Dph81UR_.js",
       "_creature-model-BKvc7p6_.js",
       "obs/creature-motion.js",
       "_curtis-pain-BFEGA45g.js",
@@ -1651,14 +1668,14 @@
     ]
   },
   "obs/creature-motion.js": {
-    "file": "assets/creature-motion-BbzwD0i1.js",
+    "file": "assets/creature-motion-Bg4r6ZUa.js",
     "name": "creature-motion",
     "src": "obs/creature-motion.js",
     "isDynamicEntry": true,
     "imports": [
       "_three-CXbxQraB.js",
       "_creature-model-BKvc7p6_.js",
-      "_curtis-incident-CvsYxiQP.js",
+      "_curtis-incident-Dph81UR_.js",
       "obs/incident-gait.js",
       "_GLTFLoader-CyG8GzXL.js",
       "_BufferGeometryUtils-CMC2IW-g.js",
@@ -1723,12 +1740,12 @@
     ]
   },
   "obs/curtis-form.js": {
-    "file": "assets/curtis-form-Bat1qwOE.js",
+    "file": "assets/curtis-form-BNt8vART.js",
     "name": "curtis-form",
     "src": "obs/curtis-form.js",
     "isDynamicEntry": true,
     "imports": [
-      "_curtis-incident-CvsYxiQP.js",
+      "_curtis-incident-Dph81UR_.js",
       "_lounge-conversation-CD-7rdso.js",
       "_milo-bandage-CFXgenYp.js",
       "_station-step-BC7CtdyI.js",
@@ -1864,12 +1881,12 @@
     ]
   },
   "obs/incident-gait.js": {
-    "file": "assets/incident-gait-BvsbwFuS.js",
+    "file": "assets/incident-gait-BZXJDGfQ.js",
     "name": "incident-gait",
     "src": "obs/incident-gait.js",
     "isDynamicEntry": true,
     "imports": [
-      "_curtis-incident-CvsYxiQP.js",
+      "_curtis-incident-Dph81UR_.js",
       "_stair-route-CGVXKqvf.js",
       "_station-step-BC7CtdyI.js",
       "_lounge-conversation-CD-7rdso.js",
@@ -1891,13 +1908,13 @@
     ]
   },
   "obs/incident-scene.js": {
-    "file": "assets/incident-scene-Cew4fBlX.js",
+    "file": "assets/incident-scene-C4QiUDx8.js",
     "name": "incident-scene",
     "src": "obs/incident-scene.js",
     "isDynamicEntry": true,
     "imports": [
       "_three-CXbxQraB.js",
-      "_curtis-incident-CvsYxiQP.js",
+      "_curtis-incident-Dph81UR_.js",
       "obs/creature-motion.js",
       "_curtis-model-BP3XsI33.js",
       "_characters-D2nvYFxD.js",
@@ -1978,12 +1995,13 @@
     ]
   },
   "obs/main.js": {
-    "file": "assets/main-CcEFsXvD.js",
+    "file": "assets/main-VfX9dZ0a.js",
     "name": "main",
     "src": "obs/main.js",
     "isDynamicEntry": true,
     "imports": [
       "_preload-helper-QFMnwACP.js",
+      "_fresh-loaders-aLgOPSVK.js",
       "_lounge-games-CllK9JGd.js",
       "_layout-BOjrNWx3.js",
       "_droid-turn-kfiWHKyO.js",
@@ -2005,12 +2023,13 @@
       "_audio-1bsznK-3.js",
       "_sound-library-CYZMEM97.js",
       "_sound-events-BLKU2esV.js",
-      "_curtis-incident-CvsYxiQP.js",
+      "_curtis-incident-Dph81UR_.js",
       "_change-seen-veLmT9Xd.js",
       "_curtis-pain-BFEGA45g.js",
       "_curtis-routine-KWawDwWt.js",
       "_painted-signs-CjfoUxyL.js",
       "obs.html",
+      "_fresh-assets-Cas-f2BC.js",
       "_pad-screen-2TrnPFYj.js",
       "_grooming-DMnU2iCq.js",
       "_materials-BMwnTQtX.js",
@@ -2062,7 +2081,7 @@
       "obs/incident-scene.js"
     ],
     "css": [
-      "assets/obs-Cawj_NKx.css"
+      "assets/obs-DiQIIP8B.css"
     ]
   },
   "obs/mouse-body.js": {
@@ -2122,12 +2141,13 @@
     ]
   },
   "ship-exterior-cinema.html": {
-    "file": "assets/shipExteriorCinema-BJTZRBaN.js",
+    "file": "assets/shipExteriorCinema-DNSM0g-Y.js",
     "name": "shipExteriorCinema",
     "src": "ship-exterior-cinema.html",
     "isEntry": true,
     "imports": [
       "_modulepreload-polyfill-B5Qt9EMX.js",
+      "_fresh-loaders-aLgOPSVK.js",
       "_three-CXbxQraB.js",
       "_exterior-shadow-6Bd7Py4H.js",
       "_exterior-production-CUrQkA0C.js",
@@ -2138,6 +2158,7 @@
       "_exterior-dissolve-DqH-g61R.js",
       "_exterior-probe-flight-yIlstHN2.js",
       "_exterior-gas-pass-CUUVZB6G.js",
+      "_fresh-assets-Cas-f2BC.js",
       "_preload-helper-QFMnwACP.js",
       "_BufferGeometryUtils-CMC2IW-g.js",
       "_tarairon-wordmark-fGGbG5WB.js",
@@ -2148,17 +2169,18 @@
       "_exterior-craft-body-c6i3ZYCs.js"
     ],
     "css": [
-      "assets/shipExteriorCinema-EkH-dCGY.css"
+      "assets/shipExteriorCinema-BkFtOfKR.css"
     ]
   },
   "ship-exterior-study.html": {
-    "file": "assets/shipExteriorStudy-DwERglY1.js",
+    "file": "assets/shipExteriorStudy-ClGRVFUo.js",
     "name": "shipExteriorStudy",
     "src": "ship-exterior-study.html",
     "isEntry": true,
     "imports": [
       "_modulepreload-polyfill-B5Qt9EMX.js",
-      "_observation-nav-BdSxJxV9.js",
+      "_observation-nav-Bhv6F2m9.js",
+      "_fresh-loaders-aLgOPSVK.js",
       "_three-CXbxQraB.js",
       "_OrbitControls-BemKeRJ6.js",
       "_exterior-shadow-6Bd7Py4H.js",
@@ -2169,6 +2191,7 @@
       "_exterior-dissolve-DqH-g61R.js",
       "_exterior-depth-CjZabxrl.js",
       "_exterior-cinema-ui-DzmO1no1.js",
+      "_fresh-assets-Cas-f2BC.js",
       "_preload-helper-QFMnwACP.js",
       "_BufferGeometryUtils-CMC2IW-g.js",
       "_tarairon-wordmark-fGGbG5WB.js",

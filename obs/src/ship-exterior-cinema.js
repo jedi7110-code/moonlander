@@ -1,3 +1,4 @@
+import './obs/fresh-loaders.js';
 import * as THREE from 'three';
 import {EXTERIOR} from './obs/exterior-mothership.js';
 import {createProductionExterior,prepareExteriorCraft,EXTERIOR_SOFT_PANEL_LINES} from './obs/exterior-production.js';

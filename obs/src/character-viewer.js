@@ -1,6 +1,7 @@
 // The observation mode's page for those on board: one at a time, at its best and from any side, on the turntable of the
 // spoke lobby (spoke-lobby.js). Reached from the ship's exterior, which the cabin opens, or as a page of its own.
 // ?who=lucy opens on her, ?lang=en turns the lettering.
+import './obs/fresh-loaders.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';

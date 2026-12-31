@@ -1,3 +1,4 @@
+import './obs/fresh-loaders.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {EXTERIOR,rotationGravity,exteriorAngle} from './obs/exterior-mothership.js';
