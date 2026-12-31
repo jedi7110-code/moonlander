@@ -3,6 +3,10 @@
 """saga.md を小説HTMLへ変換する。
 単一ソース（.md）から全文版と章別版を生成するので、本文を直すときは .md を編集して再実行する。
   $ python3 build_html.py
+
+未公開の範囲は .md の中で <!-- hidden:start --> と <!-- hidden:end --> で囲む。
+囲んだ本文はどのHTMLにも出力されず、丸ごと囲まれた章は目次で非リンクになる。
+公開範囲を変えるときは、この2行を動かして再実行する。
 """
 import re, html, json, pathlib, urllib.parse
 
@@ -73,6 +77,11 @@ for raw in lines:
         flush_all()
         revision_id, edge = revision_m.groups()
         blocks.append((f"revision_{edge}", revision_id))
+        continue
+    hidden_m = re.match(r'^<!-- hidden:(start|end) -->$', s)
+    if hidden_m:
+        flush_all()
+        blocks.append((f"hidden_{hidden_m.group(1)}", None))
         continue
     if s.startswith("# "):
         flush_all(); blocks.append(("h1", s[2:].strip())); continue
@@ -190,7 +199,6 @@ def render_text(pay: str) -> str:
 
 # ---- HTML 生成 ----
 CHAPTER_DIR = pathlib.Path(__file__).with_name("fall-line")
-HIDDEN_TOC_PREFIXES = ()
 
 def is_absolute_url(src: str) -> bool:
     return bool(re.match(r"^(?:[a-z]+:)?//|^/|^data:", src))
@@ -290,8 +298,15 @@ title_block = None
 front_blocks = []
 chapters = []
 current = None
+hidden = False
 
 for typ, pay in blocks:
+    if typ == "hidden_start":
+        hidden = True
+        continue
+    if typ == "hidden_end":
+        hidden = False
+        continue
     if typ == "h1":
         title, title_block = title_html(pay)
         continue
@@ -303,8 +318,15 @@ for typ, pay in blocks:
             "label": pay,
             "file": slug_for(idx, pay),
             "blocks": [(typ, pay)],
+            "locked": hidden,   # 章ごと未公開（目次に章題だけ残す）
+            "cut": False,       # 章の途中から未公開
         }
         chapters.append(current)
+        continue
+    if hidden:
+        # 章題が公開側にあり、本文だけ隠れるときは「途中まで」と扱う
+        if current is not None and not current["locked"] and typ != "hr":
+            current["cut"] = True
         continue
     if current is None:
         front_blocks.append((typ, pay))
@@ -342,18 +364,37 @@ def build_reading_pages():
             "label": ch["label"],
             "file": ch["file"],
             "blocks": without_trailing_scene(ch["blocks"]),
+            "locked": ch["locked"],
+            "cut": ch["cut"],
         })
     return pages
 
 reading_pages = build_reading_pages()
 
 def is_visible_in_toc(ch):
-    return not ch["label"].startswith(HIDDEN_TOC_PREFIXES)
+    return not ch["locked"]
+
+def release_label():
+    """公開範囲の見出し。最初に隠れる所から決める。"""
+    for i, ch in enumerate(chapters):
+        if ch["cut"]:
+            return ch["label"].split("　")[0] + "の途中まで公開中"
+        if ch["locked"]:
+            return chapters[i - 1]["label"].split("　")[0] + "まで公開中"
+    return "全章公開中"
+
+CUT_NOTE = (
+    '<div class="release-note cut-note">'
+    '<p>公開中の本文はここまでです。<br>この先は改稿しながら更新しています。</p>'
+    '</div>'
+)
 
 def full_nav_items():
     items = []
     for ch in chapters:
-        items.append({"href": f"#{ch['cid']}", "label": ch["label"]})
+        items.append({
+            "href": f"#{ch['cid']}", "label": ch["label"], "locked": ch["locked"],
+        })
     return items
 
 def chapter_nav_html(root_prefix="", full=False):
@@ -370,7 +411,9 @@ def chapter_nav_html(root_prefix="", full=False):
     return "".join(links)
 
 def render_full_chapter(ch):
-    return render_blocks_for_page(ch["blocks"], include_ids=True)
+    if ch["locked"]:
+        return ""
+    return render_blocks_for_page(ch["blocks"], include_ids=True) + (CUT_NOTE if ch["cut"] else "")
 
 def glossary_json_for(prefix=""):
     if not prefix:
@@ -573,7 +616,8 @@ def page_doc(page_title, nav_html, body_html, root_prefix="", bm_key="mira-bm-sa
   .release-note h3 {{
     margin:0 0 .45em; color:var(--ink); font-size:18px;
   }}
-  .release-note p {{ margin:0; font-size:14px; line-height:1.85; }}
+  .release-note p {{ margin:0; font-size:14px; line-height:1.85; text-indent:0; }}
+  .cut-note {{ margin:4em 0; }}
 </style>
 </head>
 <body>
@@ -639,7 +683,7 @@ chapter_index_body = (
     + '<aside class="next-read">'
     + '<div class="nr-label">公開範囲</div>'
     + '<div class="release-note">'
-    + '<h3>全章公開中</h3>'
+    + f'<h3>{html.escape(release_label())}</h3>'
     + '<p>改稿しながら更新しています。</p>'
     + '</div>'
     + '<a class="nr-back" href="../index.html">⌂ 入口へ戻る</a>'
@@ -657,6 +701,10 @@ chapter_index_doc = page_doc(
 (CHAPTER_DIR / "index.html").write_text(chapter_index_doc, encoding="utf-8")
 
 for i, ch in enumerate(reading_pages):
+    if ch["locked"]:
+        # 前回までに書き出したページが残っていると、URL から本文が読めてしまう
+        (CHAPTER_DIR / ch["file"]).unlink(missing_ok=True)
+        continue
     prev_ch = reading_pages[i - 1] if i > 0 else None
     next_ch = reading_pages[i + 1] if i + 1 < len(reading_pages) else None
     pager = ['<nav class="chapter-pager" aria-label="章送り">']
@@ -676,6 +724,8 @@ for i, ch in enumerate(reading_pages):
     if i == 0:
         chapter_body.append(render_blocks_for_page(front_blocks, asset_prefix="../", include_ids=False))
     chapter_body.append(render_blocks_for_page(ch["blocks"], asset_prefix="../", include_ids=False))
+    if ch["cut"]:
+        chapter_body.append(CUT_NOTE)
     chapter_body.append("".join(pager))
     if i == len(reading_pages) - 1:
         chapter_body.append(next_read_html("../"))
@@ -693,4 +743,5 @@ for i, ch in enumerate(reading_pages):
 print(
     f"wrote {OUT}  ({len(DOC):,} bytes, {len(chapters)} chapters, {len(blocks)} blocks)"
 )
-print(f"wrote {CHAPTER_DIR}/index.html and {len(reading_pages)} chapter pages")
+public_count = sum(not ch["locked"] for ch in reading_pages)
+print(f"wrote {CHAPTER_DIR}/index.html and {public_count} chapter pages ({release_label()})")
