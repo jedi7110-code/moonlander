@@ -7,7 +7,7 @@ export function createPanelClock(time,drums){
   return text=>{
     if(text===shown)return;
     shown=text;time.textContent=text;
-    [...text.replace(':','')].forEach((digit,index)=>{if(drums[index])drums[index].textContent=digit;});
+    [...text.replace(':','')].forEach((digit,index)=>{if(drums[index]&&drums[index].textContent!==digit)drums[index].textContent=digit;});
   };
 }
 

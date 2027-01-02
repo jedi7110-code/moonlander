@@ -4,6 +4,7 @@ import {StableFirstPersonCamera,maskSelfView} from './first-person-camera.js';
 import {sleepView,catSleepView} from './first-person-sleep.js';
 import {medicalView} from './first-person-medical.js';
 import {createViewingWall,cabinWallMaterials} from './viewing-wall.js';
+import {letGoOfShapes} from './phone.js';
 import {pupilShells} from '../../studies/lucy/pupil-study.js';
 import {updateMiloNeck} from './milo-neck.js';
 import {HABITAT_VIEW} from './ship.js';
@@ -41,9 +42,11 @@ export function createCharacterLookRigs(view){
   return rigs;
 }
 
+const wallOf=({ship:{staticMesh:ship}})=>createViewingWall(cabinWallMaterials(ship),{stairTower:Boolean(ship.userData.stairTower),rightTower:Boolean(ship.userData.rightStairTower),readyRoom:Boolean(ship.userData.readyRoom)});
+
 export class CharacterCamera {
-  constructor(view,{rigs=createCharacterLookRigs(view),wall=createViewingWall(cabinWallMaterials(view.ship.staticMesh),{stairTower:Boolean(view.ship.staticMesh.userData.stairTower),rightTower:Boolean(view.ship.staticMesh.userData.rightStairTower),readyRoom:Boolean(view.ship.staticMesh.userData.readyRoom)})}={}){
-    this.view=view;this.rigs=rigs;this.wall=wall;view.scene.add(wall);
+  constructor(view,{rigs=createCharacterLookRigs(view),wall=view.phone?null:wallOf(view)}={}){
+    this.view=view;this.rigs=rigs;this.standing=wall;if(wall)view.scene.add(wall);
     this.look=new LookInput();this.comfort=new StableFirstPersonCamera(view.milo,rigs.milo.eyePosition());
     this.selected=null;this.angle='front';this.firstPerson=false;this.transition=null;this.rest=inactiveRest();this.touch=null;
     this.unmask=[];
@@ -55,20 +58,30 @@ export class CharacterCamera {
       }
     });
   }
+  // A phone has the wall toward space only once somebody is to see it (phone.js): it is as large as a deck of the ship.
+  get wall(){
+    if(!this.standing){this.standing=wallOf(this.view);this.view.scene.add(this.standing);
+      this.standing.updateMatrixWorld(true);for(const mesh of [...this.standing.children])if(mesh.isMesh)this.view.drawing?.add(mesh,{fixed:true});
+      letGoOfShapes(this.standing);
+    }
+    return this.standing;
+  }
+  set wall(root){this.standing=root;}
+  showWall(on){if(on||this.standing)this.wall.visible=on;}
   get available(){return Boolean(this.selected&&!this.view.immersive?.active);}
   get active(){return this.available&&this.firstPerson;}
   restorePose(){Object.values(this.rigs).forEach(rig=>rig.restore());}
   notify(){this.view.onCameraChange?.();}
   select(mode){
     this.restorePose();this.selected=Object.hasOwn(LOOK_PROFILES,mode)?mode:null;
-    this.angle='front';this.firstPerson=false;this.transition=null;this.touch=null;this.eye=null;this.context=null;this.rest=inactiveRest();this.wall.visible=false;
+    this.angle='front';this.firstPerson=false;this.transition=null;this.touch=null;this.eye=null;this.context=null;this.rest=inactiveRest();this.showWall(false);
     if(this.selected)this.look.setProfile(this.selected);
     this.comfort.reset();this.view.onFirstPersonFrame?.(this.rest,false);
   }
   cycleAngle(){
     if(!this.available)return;
     const wasFirstPerson=this.firstPerson;
-    this.restorePose();this.firstPerson=false;this.wall.visible=false;this.touch=null;
+    this.restorePose();this.firstPerson=false;this.showWall(false);this.touch=null;
     const offset=this.view.camera.position.clone().sub(this.view.center);
     this.transition=wasFirstPerson?null:{age:0,yaw:Math.atan2(offset.x,offset.z),pitch:Math.atan2(offset.y,Math.hypot(offset.x,offset.z)),fov:this.view.camera.fov};
     this.angle=FOLLOW_ANGLES[(FOLLOW_ANGLES.indexOf(this.angle)+1)%FOLLOW_ANGLES.length];
@@ -77,7 +90,7 @@ export class CharacterCamera {
   toggleFirstPerson(){
     if(!this.available)return;
     this.restorePose();this.firstPerson=!this.firstPerson;this.transition=null;this.touch=null;
-    this.look.reset();this.comfort.reset();this.wall.visible=this.active;this.notify();
+    this.look.reset();this.comfort.reset();this.showWall(this.active);this.notify();
   }
   pointerDown(event){
     if(!this.active)return false;
@@ -99,7 +112,7 @@ export class CharacterCamera {
   // The wall toward space, which the view of the whole ship leaves out: there for his own eyes, and for a film's camera
   // that stands inside (incident-scene.js, every frame after this one's update).
   enclose(on){
-    this.wall.visible=on;
+    this.showWall(on);
     for(const part of this.view.ship?.staticMesh.userData.cutaway??[])part.visible=!on;
     this.view.deckStyle?.setFootlightsVisible(on);
   }

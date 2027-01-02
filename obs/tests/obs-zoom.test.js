@@ -117,3 +117,41 @@ test('cutaway depth distinguishes millimetre fixture layers at its 40 metre came
   const steps=Math.abs(depthAt(40)-depthAt(40.001))*(2**24-1);
   assert.ok(steps>8,`1 mm must span several depth-buffer values, received ${steps}`);
 });
+
+function touch(view,handlers){
+  view.canvas.setPointerCapture=()=>{};view.hover=()=>{};view.targetAt=()=>({type:'station',id:'lounge'});view.orders=[];view.onStation=id=>view.orders.push(id);
+  const send=(name,pointerId,{clientX,clientY})=>handlers[name]({clientX,clientY,pointerId,pointerType:'touch',isPrimary:pointerId===1,button:0});
+  return{down:(id,at)=>send('pointerdown',id,at),move:(id,at)=>send('pointermove',id,at),up:(id,at)=>{send('pointerup',id,at);send('lostpointercapture',id,at);}};
+}
+test('two fingers zoom at once, and what was between them stays between them wherever they go',()=>{
+  const {view,handlers,pointer}=setup(393,404,'all'),finger=touch(view,handlers),modes=[];view.onModeChange=mode=>modes.push(mode);
+  finger.down(1,pointer(.40,.50));finger.down(2,pointer(.60,.50));
+  const point=anchor(view,pointer(.5,.5),view.center.z),before=view.viewHeight;
+  finger.move(1,pointer(.30,.40));finger.move(2,pointer(.70,.40));update(view);
+  assert.ok(Math.abs(view.viewHeight-before/2)<1e-9,'twice as far apart: twice as large, without easing');
+  assert.ok(pixel(view,point).distanceTo(new THREE.Vector2(pointer(.5,.4).clientX,pointer(.5,.4).clientY))<1e-6);
+  assert.deepEqual(modes,['manual']);assert.ok(Math.abs(view.zoom-view.fitHeight/view.viewHeight)<1e-9);
+  // Together again: as it was. Never nearer or farther than the keys go.
+  finger.move(1,pointer(.40,.50));finger.move(2,pointer(.60,.50));update(view);assert.ok(Math.abs(view.viewHeight-before)<1e-9);
+  finger.move(1,pointer(.49,.50));finger.move(2,pointer(.51,.50));assert.equal(view.targetHeight,view.fitHeight*1.25);
+  finger.move(1,pointer(.0,.0));finger.move(2,pointer(1,1));update(view);assert.ok(view.viewHeight>=1.9);
+  finger.up(2,pointer(1,1));assert.equal(view.zoomAnchor,null);finger.up(1,pointer(0,0));
+  assert.deepEqual(view.orders,[],'a pinch gives no order');
+});
+test('the finger that stays goes on moving the picture, and the next tap is a tap again',()=>{
+  const {view,handlers,pointer}=setup(393,404,'manual'),finger=touch(view,handlers);
+  finger.down(1,pointer(.4,.5));finger.down(2,pointer(.6,.5));finger.move(2,pointer(.8,.5));update(view);finger.up(1,pointer(.4,.5));
+  const was=view.targetCenter.x;finger.move(2,pointer(.6,.5));assert.ok(view.targetCenter.x>was);finger.up(2,pointer(.6,.5));assert.deepEqual(view.orders,[]);
+  finger.down(1,pointer(.5,.5));finger.up(1,pointer(.5,.5));assert.deepEqual(view.orders,['lounge']);
+});
+test('a pinch around somebody who is followed changes the distance and goes on following him',()=>{
+  const {view,handlers,pointer}=setup(393,404,'milo'),finger=touch(view,handlers),before=view.viewHeight,centre=view.targetCenter.clone();
+  finger.down(1,pointer(.4,.5));finger.down(2,pointer(.6,.5));finger.move(1,pointer(.3,.5));finger.move(2,pointer(.7,.5));
+  assert.equal(view.mode,'milo');assert.ok(Math.abs(view.targetHeight-before/2)<1e-9);assert.deepEqual(view.targetCenter,centre);
+  finger.up(1,pointer(.3,.5));finger.move(2,pointer(.9,.5));finger.up(2,pointer(.9,.5));assert.equal(view.mode,'milo');assert.deepEqual(view.orders,[]);
+});
+test('when the end of a finger never comes, the next touch is a touch again',()=>{
+  const {view,handlers,pointer}=setup(393,404,'manual'),finger=touch(view,handlers);
+  finger.down(1,pointer(.4,.5));finger.down(2,pointer(.6,.5));finger.move(2,pointer(.8,.5));finger.up(1,pointer(.4,.5)); // (the second is lost)
+  finger.down(1,pointer(.5,.5));finger.up(1,pointer(.5,.5));assert.deepEqual(view.orders,['lounge']);
+});

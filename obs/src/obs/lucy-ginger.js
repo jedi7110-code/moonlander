@@ -12,6 +12,7 @@ import {createStride} from './lucy-ginger-stride.js';
 import {sampleCatPath} from './cat-stair-gait.js';
 import {LUCY} from './lucy.js';
 import {openPack} from './lucy-pack.js';
+import {onPhone} from './phone.js';
 
 // More layers than this cannot be told apart even close to her face, and every one of them costs its share of the lamps.
 export const SIZE=1.65,LAYERS=13;
@@ -23,7 +24,7 @@ export const LIGHT=.50,BOUNCE=[.110,.086,.068],TONE=[.80,.022];
 const SETTLED=30;                                            // seconds after which nothing of an earlier pose is left
 
 const picture=async(bytes,anisotropy)=>{
-  const map=new THREE.Texture(await createImageBitmap(new Blob([bytes],{type:'image/webp'}),{colorSpaceConversion:'none'}));
+  const map=new THREE.Texture(await createImageBitmap(new Blob([bytes],{type:'image/webp'}),{colorSpaceConversion:'none',...(onPhone()?{resizeWidth:1024,resizeQuality:'high'}:{})})); // (2048 each)
   map.colorSpace=THREE.SRGBColorSpace;map.flipY=false;map.anisotropy=anisotropy;map.needsUpdate=true;return map;
 };
 export async function loadGinger({url=address,anisotropy=8}={}){

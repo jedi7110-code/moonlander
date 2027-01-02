@@ -2,6 +2,7 @@
 // points, one pair of sheets (shared with the ships outside) carries rivets, dirt and chips. One material for all of it.
 import * as THREE from 'three';
 import {createCraftMaterial,unpackCraft} from './exterior-craft-body.js';
+import {smallerOnPhone} from './phone.js';
 
 const FILES={stairs:'stairs/tower.bin',deck:'deck/frame.bin',rooms:'rooms/rooms.bin',shell:'shell/shell.bin',ready:'ready/ready.bin',fittings:'fittings/fittings.bin',rear:'rear/rear.bin',fixtures:'fixtures/fixtures.bin',wall:'wall/wall.bin',ladder:'ladder/bay.bin',wash:'wash/wash.bin',cargo:'cargo/cargo.bin',lobby:'lobby/lobby.bin',berth:'berth/berth.bin'};
 let material=null,sheets=null,painted=null;
@@ -79,13 +80,21 @@ export function loadCabinPlate(name,{base=`${import.meta.env?.BASE_URL??'/obs/'}
   if(shapes[name])return Promise.resolve();
   return loading[name]??=(async()=>{
     const loader=new THREE.TextureLoader();
-    sheets??=Promise.all(['detail','normal'].map(sheet=>loader.loadAsync(`${base}exterior/craft-${sheet}.webp`))).then(maps=>{
+    sheets??=Promise.all(['detail','normal'].map(sheet=>loader.loadAsync(`${base}exterior/craft-${sheet}.webp`))).then(async maps=>{
       for(const map of maps){map.flipY=false;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.anisotropy=anisotropy;}
+      await Promise.all(maps.map(smallerOnPhone));
       return{detail:maps[0],relief:maps[1]};
     });
     const [maps,data]=await Promise.all([sheets,fetch(base+FILES[name]).then(response=>{if(!response.ok)throw Object.assign(new Error(`${FILES[name]} could not be loaded`),{status:response.status});return response.arrayBuffer();}).then(unpackCraft)]);
     useCabinPlate(name,data,maps);
   })().catch(error=>{delete loading[name];sheets=null;throw error;});
+}
+// The ship is put together, and what it was made of may go (phone.js): all but the files that things brought in later are
+// taken from (an extinguisher, the trolley, a lighter, the wall toward space), and the ceilings, where the cables that come
+// down are looked up.
+const LATER=new Set(['rooms','fixtures','fittings','wall']);
+export function letGoOfPlates(){
+  for(const [name,nodes]of Object.entries(shapes))if(!LATER.has(name))for(const node of Object.keys(nodes))if(!/^ceil/.test(node))delete nodes[node];
 }
 // `region`: parts of one region stay one mesh of their own when the ship is merged, so what is out of sight is skipped.
 export function cabinPlate(name,nodes,region,{surface=material,castShadow=true}={}){

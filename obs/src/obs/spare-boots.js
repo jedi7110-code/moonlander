@@ -13,7 +13,7 @@ export const SPARE_BOOTS=[
 let still={};
 // Same leather and pictures, but lit like the men and not like the cabin's drawn parts.
 function standing(material){
-  if(still[material.name]?.map!==material.map||!still[material.name]){const own=material.clone();own.userData.cabinKeepSurface=true;still[material.name]=own;}
+  if(still[material.name]?.map!==material.map||!still[material.name]){const own=material.clone();own.userData.cabinKeepSurface=own.userData.worn=true;still[material.name]=own;}
   return still[material.name];
 }
 export function createSpareBoots(){

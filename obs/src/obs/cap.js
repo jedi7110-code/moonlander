@@ -1,6 +1,7 @@
 // The caps: six gores, a bill, a strap with its buckle. Cut, sewn and let fall in studies/cap/build.py; dyed here.
 import * as THREE from 'three';
 import {parseCrewHead} from './crew-head.js';
+import {smallerOnPhone} from './phone.js';
 
 export const CAP_DYES={navy:0x1f293d,khaki:0x857651,mustard:0xa97c2e};
 let made=null,sheets=null,weave=null;
@@ -19,6 +20,7 @@ export async function loadCap({base=`${import.meta.env?.BASE_URL??'/obs/'}assets
     picture('cap/cap-normal'),picture('cap/cap-marks'),picture('fittings/weave')]);
   for(const sheet of [normal,marks])sheet.anisotropy=8;
   threads.wrapS=threads.wrapT=THREE.RepeatWrapping;threads.anisotropy=8;threads.name='Cap / twill';normal.name='Cap / stitches in relief';marks.name='Cap / shade, wear, thread';
+  await smallerOnPhone(marks);
   useCap(buffer,{normal,marks,weave:threads});
 }
 

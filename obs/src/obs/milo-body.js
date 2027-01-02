@@ -7,6 +7,7 @@ import {loadCrewBoots} from './crew-boots.js';
 import {attachHeldHand} from './held-hand.js';
 import {HAND_FIT,createForearm,updateForearm} from './milo-forearm.js';
 import {fleshLight,SHEEN,SKIN_GRAIN} from './crew-skin.js';
+import {smallerOnPhone} from './phone.js';
 
 let bodyData=null,tattooMaps=null,tattooRightUpper=null,shirtBackPrint=null;
 // Pose changes only flag the skin bounds; the next raycast recomputes them.
@@ -26,6 +27,7 @@ export async function loadMiloBody(url=`${import.meta.env?.BASE_URL??'/obs/'}ass
     const maps=await prints;
     tattooMaps=maps.slice(0,2);shirtBackPrint=maps[2];tattooRightUpper=maps[3];
     for(const map of [...tattooMaps,tattooRightUpper]){map.colorSpace=THREE.NoColorSpace;map.anisotropy=4;}
+    await Promise.all([...tattooMaps,tattooRightUpper].map(smallerOnPhone));
     // Keep the original PNG on disk; a 1K upload is enough for the garment print.
     const artwork=shirtBackPrint.image,canvas=document.createElement('canvas');
     canvas.width=Math.min(1024,artwork.width);canvas.height=Math.round(canvas.width*artwork.height/artwork.width);

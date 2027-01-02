@@ -148,36 +148,42 @@ for(const key of Object.keys(brain.statusNeeds)){
   const meter=document.createElement('span'),scale=document.createElement('i'),name=document.createElement('span');meter.className='well';name.className='plate';
   meter.append(scale);item.append(meter,name);$('needs').append(item);needElements[key]={item,name,scale};
 }
+// Seven times a second, and hardly ever anything new: to write the same again has the browser paint the whole panel anew, and
+// that took a phone longer than the cabin itself.
+const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
+const mark=(node,name,value)=>{if(node.getAttribute(name)!==String(value))node.setAttribute(name,value);};
+const show=(node,on)=>{if(node.hidden===on)node.hidden=!on;};
 function updateHUD(reopenCameraControls=false){
   const environment=environmentDisplay(brain.environment,getLang());
-  $('ship-environment').dataset.state=environment.state;$('ship-environment').title=environment.detail;
-  if($('ship-environment-label').textContent!==environment.label)$('ship-environment-label').textContent=environment.label;
+  mark($('ship-environment'),'data-state',environment.state);mark($('ship-environment'),'title',environment.detail);
+  write($('ship-environment-label'),environment.label);
   const issue=$('ship-environment-issue');
-  if(issue.textContent!==environment.issue)issue.textContent=environment.issue;
-  issue.hidden=!environment.issue;
-  $('ship-temperature').textContent=environment.temperature.replace('°C',' ℃');$('ship-pressure').textContent=environment.pressure;
+  write(issue,environment.issue);
+  show(issue,Boolean(environment.issue));
+  write($('ship-temperature'),environment.temperature.replace('°C',' ℃'));write($('ship-pressure'),environment.pressure);
   const minutes=Math.floor(brain.hour*60);setClock(`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`);
   // The panel shows no activity text; the headset's status line reads it.
-  $('milo-activity').textContent=games.open?games.title:paused?words('一時停止','Paused'):actor.waitingForDroid?words('ハシゴの空き待ち','Waiting beside the ladder'):actor.waitingForHatch?words('船内ハッチの開放待ち','Waiting for inner hatch'):brain.gamePending?words('ゲームをしにラウンジへ','Going to the lounge to play'):currentAction(brain)==='gym'?words('ジムで運動中','Exercising in the gym'):currentAction(brain)==='medical'?(brain.health.treatment?words('医療区画で治療中','Treatment in progress'):words('医療区画で健診中','Checkup in progress')):brain.state==='orderingSupply'?words('コンソールで配送を依頼中','Ordering supplies at console'):brain.actStation?stationName(brain.actStation)+(actor.busy?words('へ移動中',' / en route'):['eva','airlock','innerHatch'].includes(brain.actStation)?words('を点検中',' / inspecting'):words('で過ごしている',' / occupied')):brain.actKey==='going'?words('移動中','Walking'):t('state_'+brain.actKey);
-  if(brain.openingWake)$('milo-activity').textContent=brain.bunkVisit?.phase==='sleeping'?words('ルーシーと眠っている','Sleeping with Lucy'):words('ルーシーと目を覚ます','Waking up with Lucy');
-  if(!paused&&view?.incident?.walking)$('milo-activity').textContent=actor.busy?words('カーティスのそばへ','Approaching Curtis'):words('カーティスを見守る','Watching Curtis');
-  if(!paused&&brain.grooming)$('milo-activity').textContent=words(brain.grooming.pose.label,'Cutting hair and shaving at the washbasin');
-  if(!paused&&brain.smokingVisit)$('milo-activity').textContent=words(brain.smokingVisit.pose.gesture?.label??'灰皿の前へ移動する','Taking a smoke break');
-  if(!paused&&brain.hatchRepair)$('milo-activity').textContent=words(...HATCH_REPAIR_LABELS[brain.hatchRepair.phase]);
-  if(!paused&&brain.groomingQueued)$('milo-activity').textContent=words('ドロイドの洗濯完了を待ってから散髪へ','Waiting for the droid to finish laundry before grooming');
+  let doing=games.open?games.title:paused?words('一時停止','Paused'):actor.waitingForDroid?words('ハシゴの空き待ち','Waiting beside the ladder'):actor.waitingForHatch?words('船内ハッチの開放待ち','Waiting for inner hatch'):brain.gamePending?words('ゲームをしにラウンジへ','Going to the lounge to play'):currentAction(brain)==='gym'?words('ジムで運動中','Exercising in the gym'):currentAction(brain)==='medical'?(brain.health.treatment?words('医療区画で治療中','Treatment in progress'):words('医療区画で健診中','Checkup in progress')):brain.state==='orderingSupply'?words('コンソールで配送を依頼中','Ordering supplies at console'):brain.actStation?stationName(brain.actStation)+(actor.busy?words('へ移動中',' / en route'):['eva','airlock','innerHatch'].includes(brain.actStation)?words('を点検中',' / inspecting'):words('で過ごしている',' / occupied')):brain.actKey==='going'?words('移動中','Walking'):t('state_'+brain.actKey);
+  if(brain.openingWake)doing=brain.bunkVisit?.phase==='sleeping'?words('ルーシーと眠っている','Sleeping with Lucy'):words('ルーシーと目を覚ます','Waking up with Lucy');
+  if(!paused&&view?.incident?.walking)doing=actor.busy?words('カーティスのそばへ','Approaching Curtis'):words('カーティスを見守る','Watching Curtis');
+  if(!paused&&brain.grooming)doing=words(brain.grooming.pose.label,'Cutting hair and shaving at the washbasin');
+  if(!paused&&brain.smokingVisit)doing=words(brain.smokingVisit.pose.gesture?.label??'灰皿の前へ移動する','Taking a smoke break');
+  if(!paused&&brain.hatchRepair)doing=words(...HATCH_REPAIR_LABELS[brain.hatchRepair.phase]);
+  if(!paused&&brain.groomingQueued)doing=words('ドロイドの洗濯完了を待ってから散髪へ','Waiting for the droid to finish laundry before grooming');
   for(const [key,nodes]of Object.entries(needElements)){
-    const value=Math.round(brain.statusNeeds[key]);nodes.name.textContent=needName(key);nodes.scale.style.setProperty('--level',value);
-    if(needOrders[key])nodes.item.setAttribute('aria-label',`${needName(key)} ${value}/100: ${words('詳細を表示','Show details')}`);
+    const value=Math.round(brain.statusNeeds[key]);write(nodes.name,needName(key));if(nodes.scale.style.getPropertyValue('--level')!==String(value))nodes.scale.style.setProperty('--level',value);
+    if(needOrders[key])mark(nodes.item,'aria-label',`${needName(key)} ${value}/100: ${words('詳細を表示','Show details')}`);
   }
-  if(!paused&&brain.isSeatedInLounge()&&LEISURE_LABELS[brain.leisure])$('milo-activity').textContent=words(...LEISURE_LABELS[brain.leisure]);
-  if(!paused&&brain.loungeExit)$('milo-activity').textContent=words('ラウンジから立ち上がる','Getting up from the lounge');
+  if(!paused&&brain.isSeatedInLounge()&&LEISURE_LABELS[brain.leisure])doing=words(...LEISURE_LABELS[brain.leisure]);
+  if(!paused&&brain.loungeExit)doing=words('ラウンジから立ち上がる','Getting up from the lounge');
+  write($('milo-activity'),doing);
   updateHealthHUD();updateNeedDetails();
   $('lamp-pressure').classList.toggle('lit',environment.state==='abnormal');
   $('lamp-health').classList.toggle('lit',brain.health.needsCare||brain.health.critical);
   $('lamp-comms').classList.toggle('lit',brain.isCalling());
-  document.querySelectorAll('[id^="view-"]').forEach(button=>{if(!['view-all','view-milo','view-cat','view-droid'].includes(button.id))return;const selected=button.id==='view-'+(view?.mode??'all');button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});
+  document.querySelectorAll('[id^="view-"]').forEach(button=>{if(!['view-all','view-milo','view-cat','view-droid'].includes(button.id))return;const selected=button.id==='view-'+(view?.mode??'all');button.classList.toggle('active',selected);mark(button,'aria-pressed',selected);});
   updateCharacterCameraUI(document,view,words,{reopen:reopenCameraControls});
-  const signal=feedback.summary,status=$('station-status');status.hidden=!signal;
+  const signal=feedback.summary,status=$('station-status');show(status,Boolean(signal));
   if(signal){
     const phases={hover:['',''],inspect:['在庫確認','Inventory'],moving:['移動中','En route'],waiting:['指示待機','Queued'],active:['使用中','In use'],done:['完了','Completed'],blocked:['補給待ち','Supply required'],stocked:['在庫あり','Already stocked'],unloading:['荷受け中','Unloading'],delivered:['補給済み','Delivered'],acknowledged:['応答済み','Acknowledged']};
     status.dataset.station=signal.id;status.dataset.phase=signal.phase;status.style.setProperty('--signal-color','#'+SIGNAL_COLORS[signal.phase].toString(16));
@@ -188,27 +194,27 @@ function updateHUD(reopenCameraControls=false){
 }
 function updateHealthHUD(){
   const medical=brain.actStation==='medical',display=healthDisplay(brain.health,{lang:getLang(),medical,exam:currentAction(brain)==='medical'}),nodes=needElements.health;
-  nodes.name.textContent=display.label;nodes.item.dataset.stage=display.stage;
-  nodes.item.setAttribute('aria-label',`${display.title}, ${Math.round(brain.health.value)}/100`);
+  write(nodes.name,display.label);mark(nodes.item,'data-stage',display.stage);
+  mark(nodes.item,'aria-label',`${display.title}, ${Math.round(brain.health.value)}/100`);
 }
 function updateNeedDetails(){
   if(!selectedNeed)return;
   const panel=$('need-details');
   if(selectedNeed==='health'){
     const medical=brain.actStation==='medical',display=healthDisplay(brain.health,{lang:getLang(),medical,exam:currentAction(brain)==='medical'});
-    panel.dataset.stage=display.stage;
-    if($('need-title').textContent!==display.title)$('need-title').textContent=display.title;
-    $('need-detail').textContent=display.detail;
-    $('need-action').disabled=medical;$('need-action-label').textContent=display.treatmentLabel;
+    mark(panel,'data-stage',display.stage);
+    write($('need-title'),display.title);
+    write($('need-detail'),display.detail);
+    $('need-action').disabled=medical;write($('need-action-label'),display.treatmentLabel);
   }else{
     const order=needOrders[selectedNeed],value=Math.round(brain.statusNeeds[selectedNeed]),station=getStation(order.station);
     const active=brain.actStation===order.station,using=currentAction(brain)===order.station;
     const outOfStock=Boolean(station.supply&&!care.has(station.supply));
-    panel.dataset.stage=value<30?'warning':'healthy';
-    $('need-title').textContent=needName(selectedNeed);
-    $('need-detail').textContent=`${words('現在の値','Current level')}: ${value} / 100${words('。 ','. ')}${outOfStock?words('在庫がありません。コンソールから配送を依頼してください。','Out of stock. Order supplies at the console.'):words(...order.detail)}`;
+    mark(panel,'data-stage',value<30?'warning':'healthy');
+    write($('need-title'),needName(selectedNeed));
+    write($('need-detail'),`${words('現在の値','Current level')}: ${value} / 100${words('。 ','. ')}${outOfStock?words('在庫がありません。コンソールから配送を依頼してください。','Out of stock. Order supplies at the console.'):words(...order.detail)}`);
     $('need-action').disabled=active||outOfStock;
-    $('need-action-label').textContent=active?(using?words('使用中','In use'):words('移動中','En route')):words(...order.label);
+    write($('need-action-label'),active?(using?words('使用中','In use'):words('移動中','En route')):words(...order.label));
   }
   positionNeedDetails();
 }
@@ -471,7 +477,10 @@ async function start(){
     previous=performance.now();
     let firstVisibleFrame=true;
     const loungeCaptions=createLoungeCaptions($('viewport'),getLang);
+    let drawn=-Infinity;
     function tick(now,xrFrame){
+      // A phone draws thirty pictures a second, each after the same time: now sooner and now later looks worse than slower.
+      if(view.phone&&now-drawn<30)return;drawn=now;
       const frameDt=Math.max(0,(now-previous)/1000),dt=Math.min(frameDt,.05)*(curtisCatPreview?.rate??1);previous=now;
       const visible=!exterior.open&&(immersive.active?immersive.visible:!document.hidden);
       idleCamera.update(now,{blocked:Boolean(curtisCatPreview||incident?.gathering||incident?.active)||immersive.active||paused||!visible||games.open||document.activeElement?.matches('input,textarea,[contenteditable="true"]')});

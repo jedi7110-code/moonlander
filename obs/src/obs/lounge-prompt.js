@@ -11,10 +11,12 @@ export function loungeGamePromptPosition(point,width,height,popupWidth,popupHeig
   return{x:Math.max(inset+popupWidth/2,Math.min(width-inset-popupWidth/2,point.x)),y:bottom};
 }
 
+// (in every picture: what is so already is not written again, or the page is worked out anew each time)
 export function updateLoungeGamePrompt(element,brain,gamesOpen,view){
-  if(!view||!loungeGamePromptAvailable(brain,gamesOpen)){element.hidden=true;return;}
-  element.hidden=false;
+  const hide=hidden=>{if(element.hidden!==hidden)element.hidden=hidden;},put=(side,value)=>{if(element.style[side]!==value)element.style[side]=value;};
+  if(!view||!loungeGamePromptAvailable(brain,gamesOpen)){hide(true);return;}
+  hide(false);
   const position=loungeGamePromptPosition(view.miloHeadScreenPosition(),view.width,view.height,element.offsetWidth,element.offsetHeight);
-  element.hidden=!position;
-  if(position){element.style.left=`${position.x}px`;element.style.top=`${position.y}px`;}
+  hide(!position);
+  if(position){put('left',`${position.x}px`);put('top',`${position.y}px`);}
 }

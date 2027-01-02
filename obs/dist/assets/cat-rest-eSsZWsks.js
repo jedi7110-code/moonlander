@@ -1,1 +1,0 @@
-import{t as n}from"./three-CXbxQraB.js";const o=1.2,a=t=>{const s=n.clamp(t,0,1);return s*s*(3-2*s)},i=t=>o*(.5-Math.sin(Math.asin(n.clamp(1-2*t,-1,1))/3)),e=(t,s,r)=>a(t/r)*a(s/o);export{o as C,e as a,i as r};

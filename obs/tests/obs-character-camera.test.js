@@ -119,7 +119,7 @@ test('Lucy sleep locks the animated neck and closes POV eyes, including pause, w
 
 function ui(touch=false){
   const nodes=new Map();const node=id=>{
-    if(!nodes.has(id))nodes.set(id,{hidden:false,dataset:{},attributes:{},setAttribute(k,v){this.attributes[k]=v;},append(child){child.parentElement=this;},contains(){return false;}});
+    if(!nodes.has(id))nodes.set(id,{hidden:false,dataset:{},attributes:{},getAttribute(k){return this.attributes[k]??null;},setAttribute(k,v){this.attributes[k]=String(v);if(k.startsWith('data-'))this.dataset[k.slice(5)]=String(v);},append(child){child.parentElement=this;},contains(){return false;}});
     return nodes.get(id);
   };
   return{getElementById:node,querySelector:node,defaultView:{matchMedia:()=>({matches:touch})}};

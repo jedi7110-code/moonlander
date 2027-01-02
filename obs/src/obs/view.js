@@ -63,6 +63,10 @@ import {CharacterCamera} from './character-camera.js';
 import {createMetalDeckStyle} from './metal-deck.js';
 import {nextPreparationFrame,runPreparationSteps} from './background-preparation.js';
 import {visibleInScene} from './deferred-preparation.js';
+import {letGoOfPlates} from './cabin-plate.js';
+import {letGoOfHair,letGoOfPicture,letGoOfShapes,letGoOfTables,onPhone,phoneBitmap} from './phone.js';
+import {PhoneDrawing} from './phone-drawing.js';
+import {XRCharacterPicker} from './xr-quality.js';
 
 export class ObservationView {
   // Typical step counts of the two sliced assembly phases, so the connection
@@ -78,8 +82,8 @@ export class ObservationView {
     const [m,head,lucy]=await Promise.all(assets.map((asset,i)=>asset.then(value=>{done[i]=1;report();assetTimes[assetNames[i]]=Math.round(performance.now()-assetStart);if(globalThis.document?.documentElement)document.documentElement.dataset.cabinAssetsMs=JSON.stringify(assetTimes);return value;})));
     const deckStyle=floorBuilder?null:createMetalDeckStyle();
     Object.values(m).forEach(mat=>{if(mat.isMeshStandardMaterial)mat.envMapIntensity=CABIN_AMBIENCE.environment;});
-    const builtShip=await buildShipInBackground(m,{floorBuilder:floorBuilder??deckStyle.buildFloor,stairTower:true,nextFrame,onStep:phase(.4,.6,ObservationView.SHIP_BUILD_STEPS)});
-    onProgress(.6);
+    const builtShip=await buildShipInBackground(m,{floorBuilder:floorBuilder??deckStyle.buildFloor,stairTower:true,spare:onPhone(),nextFrame,onStep:phase(.4,.6,ObservationView.SHIP_BUILD_STEPS)});
+    onProgress(.6);if(onPhone())letGoOfPlates();
     const view=new ObservationView(canvas,m,head,lucy,{floorBuilder:floorBuilder??deckStyle.buildFloor,builtShip,deferSetup:true,deferOptional});
     const preparation=[],prepared=phase(.6,.8,ObservationView.PREPARATION_STEPS);
     await runPreparationSteps(view.preparationSteps,{nextFrame,onStep:(label,ms)=>{preparation.push({name:typeof label==='string'?label:'batch',ms:Math.round(ms)});document.documentElement.dataset.cabinAssemblyMs=JSON.stringify(preparation);prepared(preparation.length);}});
@@ -94,8 +98,9 @@ export class ObservationView {
       view.cabinSignage=await createCabinSignage(roots);
       onProgress(.86);
       await nextFrame();
-      view.closePictures=new ClosePictures(view.renderer);
-      for(const closeUp of [evaGearCloseUp(view.ship.staticMesh),droidCloseUp(view.droidBay.droid.root),head.userData.closeUp])view.closePictures.add(closeUp);
+      // (a phone stays with the small ones)
+      if(!view.phone)view.closePictures=new ClosePictures(view.renderer);
+      if(view.closePictures)for(const closeUp of [evaGearCloseUp(view.ship.staticMesh),droidCloseUp(view.droidBay.droid.root),head.userData.closeUp])view.closePictures.add(closeUp);
       view.cabinToon=createCabinToon(roots);
       view.cabinToon.setStyle(cabinStyle);
       onProgress(.92);
@@ -108,6 +113,13 @@ export class ObservationView {
       onProgress(.97);
       await nextFrame();
       if(characterViews)view.characterCamera=new CharacterCamera(view);
+      if(view.phone){
+        view.shadowThinning?.settle();
+        view.scene.updateMatrixWorld(true);view.drawing=await runPreparationSteps(PhoneDrawing.createSteps(view),{nextFrame});
+        // (the cables along the ceilings are looked up there when Curtis runs his head into them: slung-cables.js)
+        letGoOfShapes(view.ship.staticMesh,mesh=>/^ceiling/.test(mesh.userData.region??''));
+        letGoOfHair(view.milo,{scanned:true});
+      }
       onProgress(1);
       return view;
     }catch(error){view.dispose();throw error;}
@@ -124,9 +136,10 @@ export class ObservationView {
     else while(!steps.next().done){};
   }
   *setupSteps(canvas,m,head,lucy,{floorBuilder,builtShip,deferOptional=false}={}){
-    this.canvas=canvas;this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x090d0f);
+    this.canvas=canvas;this.phone=onPhone();if(this.phone)letGoOfTables();this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x090d0f);
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,stencil:true,powerPreference:'high-performance'});
     this.renderer.localClippingEnabled=true;
+    if(this.phone)this.renderer.debug.checkShaderErrors=false; // (to ask after each program makes the phone wait for it)
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,CABIN_PIXEL_RATIO));this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=CABIN_AMBIENCE.exposure;
     this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     yield;
@@ -198,6 +211,7 @@ export class ObservationView {
     if(this.disposed)return;
     const visitor=await CurtisView.create(this);
     if(this.disposed){visitor.dispose();return;}
+    if(this.phone){visitor.root.updateMatrixWorld(true);visitor.root.traverse(mesh=>{if(mesh.isMesh)this.drawing?.add(mesh,{person:true});});letGoOfHair(visitor.root);}
     this.curtis=visitor;this.scene.add(visitor.root);this.closePictures?.add(visitor.root.userData.head.userData.closeUp);
   }
   prepareGroomingMotion(){
@@ -227,6 +241,8 @@ export class ObservationView {
     this.prepareGroomingMotion();
     await nextFrame();
     try{await this.prepareMouse(mouse);}catch(error){console.warn('The mouse could not be loaded; none will appear.',error);}
+    // The wall toward space now, and not at the touch of the key; and over to the graphics card with it.
+    if(this.phone&&!this.disposed&&this.characterCamera){await nextFrame();const {wall}=this.characterCamera;await nextFrame();await this.warmDraws({within:wall});}
   }
   bind(type,fn,options){this.canvas.addEventListener(type,fn,options);this.listeners.push([type,fn,options]);}
   // Shader submission is synchronous even with compileAsync. Pace submission
@@ -272,28 +288,40 @@ export class ObservationView {
         // the whole scene submits hundreds of programs in one uninterrupted task.
         for(const object of selected)if(!planeCount(object.material))await submit(object,count);
       }
-    }finally{target.dispose();}
+    }finally{target.dispose();for(const {geometry,material}of this.primers?.values()??[]){geometry.dispose();material.dispose();}this.primers=null;}
     // Keep the probes' depth materials until dispose(): they hold the programs
     // for casters that only appear later (eyelids, grooming tools).
     await Promise.all(pending);
     // Upload textures individually; leaving them for the first cabin draw makes
     // that single frame block the movie even after shader compilation finishes.
-    const textures=new Set();
+    const textures=new Set(),near=new Set(),followed=new Set([...characters,this.droidBay?.droid?.root,this.curtis?.root]);
+    const onSomebody=object=>{for(let o=object;o;o=o.parent)if(followed.has(o))return true;return false;};
     scene.traverse(object=>{
       if(!included(object))return;
       for(const material of (Array.isArray(object.material)?object.material:[object.material]).filter(Boolean)){
-        for(const value of Object.values(material))if(value?.isTexture&&!value.isRenderTargetTexture)textures.add(value);
-        for(const uniform of Object.values(material.uniforms??{}))if(uniform.value?.isTexture&&!uniform.value.isRenderTargetTexture)textures.add(uniform.value);
+        // (worn: it stands about in the ship as well, in the same pictures: spare-boots.js)
+        const close=this.phone&&(material.userData.worn||onSomebody(object)),add=texture=>{textures.add(texture);if(close)near.add(texture);};
+        for(const value of Object.values(material))if(value?.isTexture&&!value.isRenderTargetTexture)add(value);
+        for(const uniform of Object.values(material.uniforms??{}))if(uniform.value?.isTexture&&!uniform.value.isRenderTargetTexture)add(uniform.value);
       }
     });
-    const uploads=await this.uploadTextures(textures,{nextFrame,onProgress:share=>onProgress(.8+.2*share)});
+    const uploads=await this.uploadTextures(textures,{near,nextFrame,onProgress:share=>onProgress(.8+.2*share)});
     if(globalThis.document?.documentElement)document.documentElement.dataset[visibleOnly?'cabinTextureUploadMs':'cabinDeferredTextureUploadMs']=JSON.stringify(uploads);
     for(const object of selected)this.preparedMeshes.add(object);
   }
-  async uploadTextures(textures,{nextFrame=nextPreparationFrame,onProgress=()=>{}}={}){
-    this.preparedTextures??=new WeakSet();
+  // near: those on somebody the camera goes up to, for a phone (phone.js); without it, all of them.
+  async uploadTextures(textures,{near=textures,nextFrame=nextPreparationFrame,onProgress=()=>{}}={}){
+    this.preparedTextures??=new WeakSet();near=new Set(near);
     const uploads=[],decoded=new WeakMap(),queue=[...textures].filter(texture=>!this.preparedTextures.has(texture));
+    // (what was painted here may be painted anew; a picture from a file is done with once all who show it have it)
+    const whose=new Map(queue.map(texture=>[texture,texture.source])),left=new Map();for(const source of whose.values())left.set(source,(left.get(source)??0)+1);
+    const handedOver=texture=>{
+      const source=whose.get(texture),more=left.get(source)-1;if(more){left.set(source,more);return;}
+      left.delete(source);if(source.data?.tagName==='IMG')decoded.get(source)?.forEach(letGoOfPicture);
+    };
     for(const texture of queue){
+      // (two of these may go on side by side, for the cabin and for somebody who comes in, and the other one may have been quicker)
+      if(this.phone&&this.preparedTextures.has(texture)){handedOver(texture);continue;}
       const image=texture.image;
       if(typeof createImageBitmap==='function'&&['IMG','CANVAS'].includes(image?.tagName)){
         let variants=decoded.get(texture.source);if(!variants)decoded.set(texture.source,variants=new Map());
@@ -301,29 +329,34 @@ export class ObservationView {
         if(!variants.has(key)){
           // Decode/convert off the main thread instead of paying for it inside
           // texImage2D. ImageBitmap owns orientation and premultiplication.
-          const bitmap=await createImageBitmap(image,{imageOrientation:texture.flipY?'flipY':'none',premultiplyAlpha:texture.premultiplyAlpha?'premultiply':'none',colorSpaceConversion:'none'});
+          const options={imageOrientation:texture.flipY?'flipY':'none',premultiplyAlpha:texture.premultiplyAlpha?'premultiply':'none',colorSpaceConversion:'none'};
+          const bitmap=await(this.phone?phoneBitmap(image,options,near.has(texture)):createImageBitmap(image,options));
           variants.set(key,new THREE.Source(bitmap));
         }
+        if(this.phone&&this.preparedTextures.has(texture)){handedOver(texture);continue;}
         texture.source=variants.get(key);texture.needsUpdate=true;
       }
       const start=performance.now();this.renderer.initTexture(texture);
       this.preparedTextures.add(texture);
+      if(this.phone)handedOver(texture);
       uploads.push(Math.round(performance.now()-start));onProgress(uploads.length/queue.length);await nextFrame();
     }
     return uploads;
   }
-  async warmDraws({visibleOnly=false}={}){
+  // within: only what is under it, whether it is shown or not.
+  async warmDraws({visibleOnly=false,within=null}={}){
     const {scene,camera,renderer}=this,objects=[];
     scene.traverse(object=>{if(object.material&&(!visibleOnly||visibleInScene(object)))objects.push({object,mask:object.layers.mask,culled:object.frustumCulled});});
-    const autoUpdate=renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate=false;
+    const autoUpdate=renderer.shadowMap.autoUpdate,shown=within?.visible;
+    renderer.shadowMap.autoUpdate=false;if(within)within.visible=true;
+    const wanted=new Set(objects);if(within){const own=new Set();within.traverse(o=>own.add(o));for(const one of objects)if(!own.has(one.object))wanted.delete(one);}
     for(const {object}of objects){object.layers.mask=0;object.frustumCulled=false;}
     try{
       // Warm real geometry/VAOs and program uniforms in small draws. Lights,
       // environment, canvas and camera are the actual cabin's, so the first
       // complete draw reuses these programs rather than recompiling variants.
-      for(let i=0;i<objects.length;i+=8){
-        const batch=objects.slice(i,i+8);
+      const list=[...wanted];for(let i=0;i<list.length;i+=8){
+        const batch=list.slice(i,i+8);
         for(const {object,mask}of batch)object.layers.mask=mask;
         renderer.render(scene,camera);
         for(const {object}of batch)object.layers.mask=0;
@@ -331,15 +364,17 @@ export class ObservationView {
       }
     }finally{
       for(const {object,mask,culled}of objects){object.layers.mask=mask;object.frustumCulled=culled;}
-      renderer.shadowMap.autoUpdate=autoUpdate;
+      renderer.shadowMap.autoUpdate=autoUpdate;if(within)within.visible=shown;
     }
   }
   primeClipping(count,target){
-    const planes=count?Array.from({length:count},()=>new THREE.Plane()):null;
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({clippingPlanes:planes}));
-    mesh.frustumCulled=false;
+    // (kept until all programs are there: let go each time, its own program was linked anew for every batch, and waited for)
+    this.primers??=new Map();let mesh=this.primers.get(count);
+    if(!mesh){
+      const planes=count?Array.from({length:count},()=>new THREE.Plane()):null;
+      this.primers.set(count,mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({clippingPlanes:planes})));mesh.frustumCulled=false;
+    }
     this.renderer.setRenderTarget(target);this.renderer.render(new THREE.Scene().add(mesh),this.camera);
-    mesh.geometry.dispose();mesh.material.dispose();
   }
   // Mirror WebGLShadowMap.getDepthMaterial: one detached probe per distinct
   // depth program the first shadow pass will build (custom depth materials,
@@ -384,6 +419,8 @@ export class ObservationView {
     return target?{type:target.type,id:target.id}:null;
   }
   targetFromRay(raycaster){
+    // (to go through every triangle of somebody stops a phone for seconds: there it is by the boxes a headset goes by)
+    if(this.phone){this.picker??=new XRCharacterPicker(this);this.picker.update();return this.picker.pick(raycaster);}
     // Station hit volumes extend in front of furniture, so visible characters win.
     const droid=this.droidBay?.droid?.root,characters=[this.milo,this.cat];if(droid)characters.push(droid);
     for(const hit of raycaster.intersectObjects(characters,true)){
@@ -398,14 +435,30 @@ export class ObservationView {
   hover(id){if(this.feedback)this.feedback.hovered=id;this.canvas.style.cursor=id?'pointer':'grab';}
   hoverTarget(target){this.hover(target?.type==='station'?target.id:null);if(target?.type==='character')this.canvas.style.cursor='zoom-in';}
   bindControls(){
-    let drag=null;
-    this.bind('pointerdown',e=>{if(this.characterCamera?.pointerDown(e))return;if(e.button!==0||e.isPrimary===false||drag)return;this.zoomAnchor=null;drag={pointerId:e.pointerId,x:e.clientX,y:e.clientY,cx:this.targetCenter.x,cy:this.targetCenter.y,target:this.targetAt(e),moved:false};this.canvas.setPointerCapture(e.pointerId);});
-    this.bind('pointermove',e=>{if(this.characterCamera?.pointerMove(e))return;if(!drag){this.hoverTarget(this.targetAt(e));return;}if(e.pointerId!==drag.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;if(drag.moved){this.hover(null);this.canvas.style.cursor='grabbing';if(this.mode!=='manual'){this.mode='manual';this.characterCamera?.select('manual');this.onModeChange?.(this.mode);}this.targetCenter.x=THREE.MathUtils.clamp(drag.cx-dx*this.viewHeight/this.height,-16.5,16.5);this.targetCenter.y=THREE.MathUtils.clamp(drag.cy+dy*this.viewHeight/this.height,HABITAT_VIEW.panMinY,HABITAT_VIEW.panMaxY);}});
+    let drag=null,pinch=null;
+    // Two fingers zoom. What a finger does is kept apart by its number: the first one down is the one that drags and taps.
+    const touches=new Map(),fingers=()=>{const [a,b]=[...touches.values()];return{clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2,apart:Math.max(24,Math.hypot(a.x-b.x,a.y-b.y))};};
+    const lift=e=>{
+      if(!touches.delete(e.pointerId)||!pinch)return;
+      pinch=null;this.endPinch();
+      // The finger that stays may go on moving the picture, but not away from somebody who is being followed.
+      const [[pointerId,{x,y}]]=touches;if(this.mode==='manual')drag={pointerId,x,y,cx:this.targetCenter.x,cy:this.targetCenter.y,target:null,moved:false};
+    };
+    // (true: it is the second one, and the two of them have the picture between them)
+    const second=e=>{
+      if(e.pointerType!=='touch')return false;
+      if(e.isPrimary){touches.clear();pinch=drag=null;} // (whatever was held before, its end never came)
+      if(touches.size<2)touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(touches.size===2&&!pinch){drag=null;this.hover(null);this.canvas.setPointerCapture(e.pointerId);pinch=this.startPinch(fingers());}
+      return touches.size===2;
+    };
+    this.bind('pointerdown',e=>{if(this.characterCamera?.pointerDown(e))return;if(second(e))return;if(e.button!==0||e.isPrimary===false||drag)return;this.zoomAnchor=null;drag={pointerId:e.pointerId,x:e.clientX,y:e.clientY,cx:this.targetCenter.x,cy:this.targetCenter.y,target:this.targetAt(e),moved:false};this.canvas.setPointerCapture(e.pointerId);});
+    this.bind('pointermove',e=>{const finger=touches.get(e.pointerId);if(finger){finger.x=e.clientX;finger.y=e.clientY;}if(this.characterCamera?.pointerMove(e))return;if(pinch){if(finger)this.movePinch(pinch,fingers());return;}if(!drag){this.hoverTarget(this.targetAt(e));return;}if(e.pointerId!==drag.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;if(drag.moved){this.hover(null);this.canvas.style.cursor='grabbing';if(this.mode!=='manual'){this.mode='manual';this.characterCamera?.select('manual');this.onModeChange?.(this.mode);}this.targetCenter.x=THREE.MathUtils.clamp(drag.cx-dx*this.viewHeight/this.height,-16.5,16.5);this.targetCenter.y=THREE.MathUtils.clamp(drag.cy+dy*this.viewHeight/this.height,HABITAT_VIEW.panMinY,HABITAT_VIEW.panMaxY);}});
     // The first dark-scene tap powers the lights, not a station order with a
     // pitched acknowledgement. Clear drag normally so subsequent taps work.
-    this.bind('pointerup',e=>{if(this.characterCamera?.pointerEnd(e))return;if(!drag||e.pointerId!==drag.pointerId)return;const {target,moved}=drag;drag=null;this.hover(null);if(moved||!target)return;if(target.type==='character')this.setMode(target.id);else if(!this.startupLighting?.waiting)this.onStation?.(target.id);});
-    this.bind('pointercancel',e=>{this.characterCamera?.pointerEnd(e);if(drag&&e.pointerId!==drag.pointerId)return;drag=null;this.hover(null);});
-    this.bind('lostpointercapture',e=>{this.characterCamera?.pointerEnd(e);if(drag&&e.pointerId!==drag.pointerId)return;drag=null;this.hover(null);});
+    this.bind('pointerup',e=>{lift(e);if(this.characterCamera?.pointerEnd(e))return;if(!drag||e.pointerId!==drag.pointerId)return;const {target,moved}=drag;drag=null;this.hover(null);if(moved||!target)return;if(target.type==='character')this.setMode(target.id);else if(!this.startupLighting?.waiting)this.onStation?.(target.id);});
+    this.bind('pointercancel',e=>{lift(e);this.characterCamera?.pointerEnd(e);if(drag&&e.pointerId!==drag.pointerId)return;drag=null;this.hover(null);});
+    this.bind('lostpointercapture',e=>{lift(e);this.characterCamera?.pointerEnd(e);if(drag&&e.pointerId!==drag.pointerId)return;drag=null;this.hover(null);});
     this.bind('pointerleave',()=>this.hover(null));
     this.bind('wheel',e=>{if(e.deltaY===0)return;e.preventDefault();this.changeZoom(e.deltaY<0?1.15:1/1.15,e);},{passive:false});
   }
@@ -427,16 +480,41 @@ export class ObservationView {
     this.hover(null);
     if(pointer){
       const rect=this.canvas.getBoundingClientRect();if(rect.width<=0||rect.height<=0)return;
-      const x=(pointer.clientX-rect.left)/rect.width*2-1,y=1-(pointer.clientY-rect.top)/rect.height*2;
-      const ndc=new THREE.Vector2(x,y),plane=new THREE.Plane(new THREE.Vector3(0,0,1),-this.center.z);
-      const ray=new THREE.Raycaster();ray.setFromCamera(ndc,this.camera);
-      this.zoomAnchor={ndc,plane,point:ray.ray.intersectPlane(plane,new THREE.Vector3()),ray};
+      this.zoomAnchor=this.anchorAt(pointer,rect);
       // Pin the focus plane; other depths retain their natural perspective shift.
       this.targetCenter.copy(this.center);
       if(this.mode!=='manual'){this.mode='manual';this.characterCamera?.select('manual');this.onModeChange?.(this.mode);}
     }else this.zoomAnchor=null;
+    this.setHeight(height);
+  }
+  setHeight(height){
     const base=this.mode==='all'||this.mode==='manual'?this.fitHeight:this.mode==='cat'?3.3:this.mode==='droid'?3.5:5.3;
     this.targetHeight=height;this.zoom=base/height;
+  }
+  // Where on the picture, and what is there in the plane looked at.
+  anchorAt({clientX,clientY},rect=this.canvas.getBoundingClientRect()){
+    const ndc=new THREE.Vector2((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2),plane=new THREE.Plane(new THREE.Vector3(0,0,1),-this.center.z);
+    const ray=new THREE.Raycaster();ray.setFromCamera(ndc,this.camera);
+    return {ndc,plane,point:ray.ray.intersectPlane(plane,new THREE.Vector3()),ray};
+  }
+  // Two fingers: what was between them stays between them, nearer or farther, wherever they go; at once, as it is held. Around
+  // somebody who is being followed only the distance changes, and he is still followed.
+  startPinch(at){
+    const follows=['milo','cat','droid'].includes(this.mode);this.zoomAnchor=null;
+    return {apart:at.apart,height:this.viewHeight,follows,anchor:follows?null:this.anchorAt(at)};
+  }
+  movePinch({apart,height,follows,anchor},at){
+    if(this.characterCamera?.active)return;
+    if(!follows){
+      if(this.mode!=='manual'){this.mode='manual';this.characterCamera?.select('manual');this.onModeChange?.(this.mode);}
+      this.zoomAnchor={...anchor,ndc:this.anchorAt(at).ndc};
+    }
+    this.viewHeight=THREE.MathUtils.clamp(height*apart/at.apart,1.9,this.fitHeight*1.25);this.setHeight(this.viewHeight);
+  }
+  endPinch(){
+    this.zoomAnchor=null;if(this.mode!=='manual')return;
+    // (held like this the ship may be pushed farther than a finger alone can: it comes back)
+    this.targetCenter.x=THREE.MathUtils.clamp(this.center.x,-16.5,16.5);this.targetCenter.y=THREE.MathUtils.clamp(this.center.y,HABITAT_VIEW.panMinY,HABITAT_VIEW.panMaxY);
   }
   setFrustum(){
     // WebXR supplies a projection and pose for each eye; desktop following must
@@ -477,6 +555,7 @@ export class ObservationView {
     // cabin freezes the sky too; rendering never accumulates a second clock.
     this.scene.userData.cabinSkySeconds=time;
     this.characterCamera?.restorePose();
+    if(this.phone)this.milo.userData.neckUnseen=this.viewHeight>12&&!this.incident?.active&&!this.characterCamera?.active;
     this.emergencyLighting?.update(paused?0:dt,brain.environment,
       paused?null:this.audio?.loopTime('hatch-alarm'),this.incident?.fight?.sprayAlarm);
     this.ship.consoleScreens?.update({brain,care,airlock,droid:this.droidRoutine,clock:time});
@@ -649,7 +728,7 @@ export class ObservationView {
     const width=eye?.z||this.width,height=eye?.w||this.height;
     this.characterToon.forEach(toon=>toon.update(width,height));
     // A headset draws her twice at a high rate, and a phone has less to spend: a thinner coat there.
-    this.catDress?.setDetail(this.camera,height*(eye?1:this.renderer.getPixelRatio()),this.immersive?.active?8:this.touchScreen?12:undefined);
+    this.catDress?.setDetail(this.camera,height*(eye?1:this.renderer.getPixelRatio()),this.immersive?.active?8:this.phone&&this.viewHeight>9?3:this.touchScreen?12:undefined);
     this.cabinToon?.update(width,height,this.viewHeight,this.fitHeight);
     if(prepareOnly)return;
     if(this.incident?.active)this.incidentScene.render();
@@ -664,8 +743,13 @@ export class ObservationView {
     this.scene.updateMatrixWorld();this.shadowProxies?.update();this.shadowThinning?.update();
     quality?.beginFrame(this.mode);
     this.fixtureInstances?.beginFrame(camera);
+    // (the washroom mirror looks the other way, and picks for itself)
+    if(!quality)this.drawing?.beginFrame(camera,{whole:Boolean(this.groomingMirror?.visible),
+      point:this.incident?.active||this.characterCamera?.active?0:this.viewHeight/(this.height*this.renderer.getPixelRatio())});
+    // (everything stands where it is to be drawn: once is enough)
+    const again=this.scene.matrixWorldAutoUpdate;if(this.drawing)this.scene.matrixWorldAutoUpdate=false;
     try{this.renderer.render(this.scene,camera);}
-    finally{this.fixtureInstances?.endFrame();quality?.endFrame();}
+    finally{this.scene.matrixWorldAutoUpdate=again;this.drawing?.endFrame();this.fixtureInstances?.endFrame();quality?.endFrame();}
   }
   dispose(){this.disposed=true;this.closePictures?.dispose();this.incidentScene?.dispose();this.catRunPreparation?.return();this.catRunPreparation=null;this.fixtureInstances?.dispose();this.shadowProxies?.dispose();this.curtisRoutine?.dispose();this.curtis?.dispose();this.depthProbeMaterials?.forEach(material=>material.dispose());this.shadowThinning?.dispose();this.shadowProxy?.geometry.dispose();this.shadowProxy?.material.dispose();this.characterCamera?.dispose();this.catRun?.dispose();this.emergencyLighting?.dispose();this.startupLighting?.dispose();this.renderer.setAnimationLoop(null);this.groomingMotion?.dispose();this.groomingMirror?.dispose();this.immersive?.dispose();this.cabinToon?.dispose();this.cabinSignage?.dispose();this.characterToon.forEach(toon=>toon.dispose());this.catDress?.dispose();this.mouse?.dispose();this.milo.userData.bodySkin?.skeleton.dispose();disposeLucy(this.cat);this.observer.disconnect();this.listeners.forEach(([type,fn,options])=>this.canvas.removeEventListener(type,fn,options));const geometries=new Set(),mats=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>mats.add(m));});for(const fit of [this.milo.userData.tabletHandFit,this.milo.userData.ladderHandFit])if(fit){geometries.add(fit.original);geometries.add(fit.geometry);for(const worn of fit.worn??[]){geometries.add(worn.original);geometries.add(worn.geometry);}}mats.forEach(m=>Object.values(m).forEach(v=>{if(v?.isTexture)textures.add(v);}));geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.envTarget.dispose();this.renderer.dispose();}
 }

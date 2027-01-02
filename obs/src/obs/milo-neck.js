@@ -104,7 +104,7 @@ function nearRest({elements}){for(let i=0;i<16;i++)if(Math.abs(elements[i]-REST[
 // looking ahead during a deep reach cannot pull the neck out of the shoulders.
 // (attached: false lets a head go that has left its trunk, as in the change)
 export function updateMiloNeck(root,{attached=true}={}){
-  const {head,spine,spineCurve,neckProtraction:fit}=root.userData;if(!fit)return;
+  const {head,spine,spineCurve,neckProtraction:fit,neckUnseen}=root.userData;if(!fit||neckUnseen)return; // (unseen: from so far that it is less than a point of the picture, on a phone: view.js)
   const {position,normal}=fit.mesh.geometry.attributes;
   if((!spineCurve&&!attached)||!spine){
     if(!fit.deformed)return;

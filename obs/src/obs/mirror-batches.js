@@ -13,6 +13,8 @@ export function registerMirrorSections(geometry,parts){
   sectionsByGeometry.set(geometry,sections);
 }
 
+export const mirrorSections=geometry=>sectionsByGeometry.get(geometry)??null;
+
 function releaseFiltered(state){
   if(!state.filtered)return;
   // Geometry.dispose deletes its GPU attributes. Those belong to the real

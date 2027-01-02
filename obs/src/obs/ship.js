@@ -372,7 +372,8 @@ export function createDiningStation(m,action){
   return{root,propsRoot,docks,stationX};
 }
 
-function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDeckFloor,stairTower=false}={}) {
+// spare: only what is shown is kept, not what the merged hull was made of (phone.js). A headset's coarse hull is then not to be had.
+function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDeckFloor,stairTower=false,spare=false}={}) {
   const m=industrialMaterials(sourceMaterials);
   const staticRoot=new THREE.Group(),animated=new THREE.Group(),targets=[],frame=deckFrameReady(),shell=cabinShellReady();
   // Leave clearance behind the fitted jambs: aperture reveal faces must not
@@ -630,13 +631,15 @@ function* buildShipSteps(sourceMaterials,{mergeStatic=true,floorBuilder=createDe
   // Leave the pedestal and tabletop movable independently of the cabin batch.
   const loungeTable=lounge.getObjectByName('Lounge table');
   animated.attach(loungeTable);
-  const staticMesh=mergeStatic?(yield* batchStaticSteps(staticRoot,{xrLOD:true})):staticRoot;
+  const staticMesh=mergeStatic?(yield* batchStaticSteps(staticRoot,{xrLOD:!spare,regions:spare?new RegExp(`^(ceiling|${CUTAWAY})`):null})):staticRoot;
   staticMesh.userData.cutaway=[];staticMesh.traverse(part=>{if(part.isMesh&&part.userData.region===CUTAWAY)staticMesh.userData.cutaway.push(part);});
   // (the window wall in first person keeps its own plain bundle)
   const pipes=staticRoot.getObjectByName('Rear wall pipe bundle / 運動区画と機関部の間')?.clone()??rearWallPipeRun(m,1);pipes.position.set(0,0,0);
   staticMesh.userData.viewingWallFixtures={...dressing.userData.viewingWallFixtures,pipes};
   // The character view's window wall continues across the stair tower.
   staticMesh.userData.stairTower=stairTower;staticMesh.userData.rightStairTower=stairTower;staticMesh.userData.readyRoom=stairTower;
+  // (one part that is still asked for would otherwise hold on to all the others, by way of what they hung on)
+  if(spare&&mergeStatic)staticRoot.clear();
   return {staticMesh,animated,consoleChair,rescueBottle,loungeTable,targets,indicators,cargo,catFoodPackage,hatchDoor:supplyHatch.door,hatchLamp:supplyHatch.lamp,foodGroup,gym,medical,innerDoor,innerSignal,transferDoor,outerSignal,spaceDoor,bathrooms,catPorts,diningDocks,loungeProps,plants,bunk,washerDoor,washerClothes,coffeeMug,incinerator,groomingStation,consoleScreens,aiSupervision:aiRack.screens,gateFinish};
 }
 

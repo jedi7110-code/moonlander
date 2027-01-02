@@ -76,6 +76,8 @@ function cameraCut(view,cast,frame,t,fight){
 }
 export async function createIncidentScene({view,incident,audio,words,study=false,setPause,isPaused}){
   const sound=incidentAudio(audio),calls=new BattleCalls(),enclosed=enclosing(),cast=await createIncidentCast(view);
+  // A phone puts the wall toward space up when it is asked for (phone.js); the film must not wait for that, nor for its shaders.
+  if(view.phone&&view.characterCamera?.wall)await view.renderer.compileAsync(view.characterCamera.wall,view.camera,view.scene);
   const layout=document.getElementById('observation'),layer=document.createElement('div');
   layer.className='incident';layer.hidden=true;
   layer.innerHTML=`

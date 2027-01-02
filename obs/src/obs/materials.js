@@ -198,7 +198,9 @@ function indexedCopy(source){
 
 // Ship fixtures are static; merge by material so rivets and switches stay inexpensive.
 export function batchStatic(root,options){return finishPreparationSteps(batchStaticSteps(root,options));}
-export function* batchStaticSteps(root,{xrLOD=false}={}) {
+// regions: which parts stay a mesh of their own; a phone leaves out what is out of sight by smaller blocks (phone-drawing.js),
+// and has fewer meshes for it.
+export function* batchStaticSteps(root,{xrLOD=false,regions=null}={}) {
   root.updateMatrixWorld(true);
   const grouped=new Map();
   const sources=[];root.traverse(mesh=>{if(mesh.isMesh&&!Array.isArray(mesh.material))sources.push(mesh);});
@@ -207,7 +209,7 @@ export function* batchStaticSteps(root,{xrLOD=false}={}) {
     if(performance.now()-batchStart>=4){yield;batchStart=performance.now();}
     const geometry=indexedCopy(mesh.geometry);geometry.applyMatrix4(mesh.matrixWorld);geometry.deleteAttribute('uv2');
     // (parts with a region of their own stay a mesh of their own: it can be culled, or hidden)
-    const region=mesh.userData.region??'',key=mesh.material.uuid+region;
+    const own=mesh.userData.region??'',region=regions&&!regions.test(own)?'':own,key=mesh.material.uuid+region+(regions&&mesh.userData.castShadow===false?' still':'');
     // A mirrored part (negative scale) turns its triangles inside out once its
     // matrix is baked in; restore their winding so front faces stay in front.
     if(mesh.matrixWorld.determinant()<0){const index=geometry.index.array;for(let i=0;i+2<index.length;i+=3){const t=index[i+1];index[i+1]=index[i+2];index[i+2]=t;}}
@@ -228,7 +230,7 @@ export function* batchStaticSteps(root,{xrLOD=false}={}) {
     if(region==='cutaway'||still)mesh.castShadow=false;
     registerMirrorSections(geometry,geometries);
     if(xrLOD)deferXRWideGeometry(mesh,wide);
-    merged.add(mesh);geometries.forEach(g=>g.dispose());}return merged;
+    merged.add(mesh);geometries.forEach(g=>g.dispose());geometries.length=0;}return merged;
 }
 
 // Only Quest's wide view swaps in the coarse cabin, so build it on first use

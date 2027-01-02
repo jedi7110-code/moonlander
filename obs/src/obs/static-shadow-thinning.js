@@ -139,10 +139,17 @@ export class StaticShadowThinning {
     if(this.bakes>=MAX_BAKES)return this.retire();
     try{finishPreparationSteps(this.bakeSteps());}catch(error){console.warn('Static shadow thinning skipped',error);this.retire();}
   }
+  // Nothing will move the hull or its light any more: the thinned copy stays for good, and the complete one goes (phone.js).
+  settle(){
+    const {light,proxy,full}=this;if(this.retired||!this.key||proxy.geometry===full)return;
+    light.updateWorldMatrix(true,false);light.target.updateWorldMatrix(true,false);proxy.updateWorldMatrix(true,false);
+    if(!sameKey(this.key,shadowViewKey(light,proxy,this.eye,this.probe)))return;
+    this.retired=true;full.dispose();this.full=null;
+  }
   dispose(){
     this.retired=true;
     if(this.proxy.geometry!==this.full)this.proxy.geometry.dispose();
-    this.full.dispose();
+    this.full?.dispose();
   }
 }
 

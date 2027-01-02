@@ -294,6 +294,10 @@ export async function createIncidentCast(view){
   // The hide's images are large. Left to the first frame that shows them,
   // they stop the film just as his arm gives way.
   await view.uploadTextures(creature.textures);
+  if(view.phone){ // (and what he wears, made small on the way)
+    const worn=new Set();carrier.traverse(({material})=>{for(const m of [material].flat())for(const value of Object.values(m??{}))if(value?.isTexture&&!value.isRenderTargetTexture&&!value.isDataTexture)worn.add(value);});
+    await view.uploadTextures(worn);
+  }
   carrier.visible=false;view.scene.add(carrier);
   const homeRotation=bottle.quaternion.clone();
   return {carrier,bottle,actor,curtis:root,
